@@ -129,7 +129,7 @@ Consequently a smoke run's =PROCESS= candidates are manufactured, not observed, 
 
 ** API reviews
 
-The table and version notes below are historical review checkpoints. The supported Pi minimum is 1.5.0, as declared in [[file:README.org::*Requirements]]; the repository SDK uses the same exact release. Installed-runtime adapter tests check the built-in catalogue API and Pi 1.5 provider encoding.
+The table and version notes below are historical review checkpoints. The supported Pi minimum is 1.5.0, as declared in [[file:README.org::*Requirements]]; the repository development SDK is pinned to 1.7.0, so the type declarations do not check the minimum. Installed-runtime adapter tests check the built-in catalogue API and Pi 1.5 provider encoding.
 
 Each column is reviewed separately. herdr-app is the desktop app (packaged as =herdr-desktop= up to 0.1.10), whose bundled mods the =orch-spaces= mod derives from. herdr-core provides the core and the =hc= CLI that the herdr-app runtime of =oh= uses.
 
@@ -138,7 +138,7 @@ Each column is reviewed separately. herdr-app is the desktop app (packaged as =h
 | Last review | 2026-11-27 | 2026-11-27 | 2026-11-27, changelog only; bundled mods 2026-11-11 | 2026-11-27 |
 | Reviewed source/API | [[https://github.com/ogulcancelik/herdr/tree/v0.9.5][0.9.5]] (=2ecf19a92fc3a7fff75b6ce3655ef04f4625ec01=); also =master= at =e8d7d970= for unreleased changes | [[https://github.com/earendil-works/pi/tree/v1.7.0][1.7.0]] (=fb0fe823539f6d04850f6e34748c01f01f212e1f=), from the installed package | 0.1.18 =CHANGELOG.md= (=9a9ae13d998e6ed74c76e8eb13bdeb2e1420f50c=). The bundled =spaces= and =agents= mods were last reviewed at 0.1.15; hashes in [[file:../../herdr-app/mods/orch-spaces/UPSTREAM.md][orch-spaces UPSTREAM.md]] | 0.1.22 =CHANGELOG.md= (=6e2984629fcd600b0165f69b2e5b0bda5985ec1c=) and =hc= help; the 0.1.15 capability spike and Terminal schema are in the [[file:../../design/log/2026-11-04-herdr-orch-herdr-app-support.org][herdr-app support record]] |
 | Minimum required API | 0.9.1, client and server; enforced by =oh= preflight (=minimum-version= in [[file:scripts/src/herdr_orch/herdr.clj][herdr.clj]]) | 0.80.4; not enforced; set by the =agent_settled= event that =herdr-agent-state.ts= uses | None declared; not enforced. =orch-spaces= uses calls copied from the 0.1.15 bundled mod and is not tested on an older app | None declared; not enforced |
-| Installed version inspected | 0.9.5 client (protocol 22); no server was running | 1.7.0 | 0.1.18 in the Home Manager profile; 0.1.15 running, through a manual =~/.local/bin/herdr-app= link that shadows the profile | =hc= 0.1.22; core 0.1.21 running (=hc server status=) |
+| Installed version inspected | 0.9.5 client (protocol 22); no server was running | 1.7.0 | 0.1.18 in the Home Manager profile; 0.1.15 running, through a manual =~/.local/bin/herdr-app= link that shadowed the profile; the link was removed on 2026-11-28 | =hc= 0.1.22; core 0.1.21 running (=hc server status=) |
 | Previous review | 0.9.3 (2026-10-13) | 1.2.0 (2026-10-13) | 0.1.15 (2026-11-11) | 0.1.15 (2026-11-04) |
 
 The reviewed versions are not compatibility certification. At this checkpoint, the API baseline and feature requirements differed: the feature minimum was Pi 1.2.0 for the reasons below. These notes do not lower the supported minimum in [[file:README.org::*Requirements]].

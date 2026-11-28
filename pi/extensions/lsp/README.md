@@ -70,7 +70,7 @@ The extension has no custom keybindings and requires the relevant language serve
 
 ## Development prerequisite
 
-The focused LSP suite imports pi's public `generateDiffString` API, so the root development dependencies include `@earendil-works/pi-coding-agent`, pinned to the supported Pi release (1.5.0).
+The focused LSP suite imports pi's public `generateDiffString` API, so the root development dependencies include `@earendil-works/pi-coding-agent`, pinned to 1.7.0. The supported Pi minimum is 1.5.0.
 
 Test tooling: [../test/README.md](../test/README.md). `test.sh` runs `languages.test.ts` (catalogue characterisation), `lsp.test.ts` (rename preview and apply, refusal checks, mutation queues and result rendering) and `dispatch.test.ts` (language and file validation, shared clangd routing, by-name ranking and fallback, truncation notices, the `rename`/`apply_rename` tool flow, and client document IDs and indexing waits against `fixtures/fake-lsp-server.mjs`). No test starts a real language server.
 
