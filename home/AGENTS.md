@@ -41,6 +41,7 @@
 - When a matched skill owns a domain, read that skill before you probe the domain.
 - Run CI pipelines locally if possible, and only when impacted by the change. Do not push and poll a remote pipeline for a commit that changes no file a job reads; run the job steps locally instead.
 - Before you offer an action, confirm that the mechanism supports it: read its contract or run a dry check.
+- When a provided tool fails during setup, report the failure and its likely fix to the user before you build a replacement.
 - Do not cite a green suite as coverage until you confirm that it executes the changed file. Confirm which namespaces the test task runs before you attribute its total to one component.
 - Run `date` before you write a new timestamp into a file. Do not infer the date from context.
 - Do not trust a guard or ad-hoc verifier that you have seen only pass. Establish the passing baseline, then trigger it with known-bad input.

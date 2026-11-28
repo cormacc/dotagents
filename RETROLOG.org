@@ -516,3 +516,15 @@ Two sessions spent about six calls each separating =TASKS.org= hunks into separa
 :SIGNAL_SOURCE: pi/claude-opus-5-5
 :END:
 About five reviewer sessions in the window rebuilt baselines by hand from =git archive= exports; in one, a git-aware checker in the export ran against the enclosing worktree. The user ruled that a read-only reviewer writes only to =.tmp/= and does not create worktrees; the orchestrator supplies one when needed (task =5d2a9f5b=).
+
+* 2026-11-28 Sat -- connect portal analytics layout
+
+** Verification discipline
+:PROPERTIES:
+:KIND: rule
+:PREVENTS: An agent silently builds a substitute for a provided tool that failed on setup, and the user loses the chance to fix the setup or to supply missing access.
+:SIGNAL_SOURCE: pi/claude-opus-5-5
+:SIGNAL: After a provided tool fails on setup, the agent's next reply names the failure and a likely fix before any substitute tooling appears.
+:END:
+
+Every =browser_*= call failed because the user's Chrome listened on port 9222 without the =/json/*= discovery endpoints. The agent did not report this. It drove a headless Chrome through its own Node CDP script, first against portfolio scenes because it assumed the live app needed credentials. The user then had to say that local login is passwordless. The extension gaps are filed as the dotagents task "Chromium extension improvements" (=917b499c-c66d-4803-9327-9c1bc6801d3f=).
