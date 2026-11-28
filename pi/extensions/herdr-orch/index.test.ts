@@ -30,6 +30,7 @@ function same(actual: unknown, expected: unknown, message: string): void {
 const tools = new Map<string, Tool>();
 const execCalls: string[][] = [];
 let backendRefusal = false;
+let execStop: "timeout" | "truncated" | null = null;
 let multiAccountUsage = false;
 const accountUsage = "- **anthropic-1** -- fresh; all_models 99% remaining\n- **anthropic-2** -- fresh; all_models 1% remaining\n";
 const execOptions: Array<Record<string, unknown> | undefined> = [];
@@ -57,6 +58,7 @@ register({
     ok(_bin.endsWith("oh"), "only the oh launcher is executed");
     execCalls.push(args);
     execOptions.push(options);
+    if (execStop) return { stdout: "", stderr: "", code: 143, killed: true, truncated: execStop === "truncated" };
     if (backendRefusal) return { stdout: JSON.stringify({ ok: false, schema: "herdr-orch/v1", error: { message: "backend-mismatch: fixture" } }), stderr: "", code: 1, killed: false };
     // `oh roster` and `oh usage` markdown output are renderings, not envelopes.
     if (args[0] === "roster" && args.includes("json")) return { stdout: JSON.stringify({ ok: true, schema: "herdr-orch/v1", result: { pools: [{ pool: "light" }, { pool: "heavy" }] } }), stderr: "", code: 0, killed: false };
@@ -296,6 +298,17 @@ same(await argv("herdr_layout", { action: "pane_split", focus: false }), ["pane"
   ok(help.includes("does not run it or grant permission to delegate"), "catalogue membership does not grant execution authority");
   same(composeHelp("traits", "- `a` -- b\n", true), "- `a` -- b", "a section is the oh listing alone");
   same(composeHelp("workflows", "- `flow` -- description\n", false), "- `flow` -- description", "workflow section adds no delegation framing");
+}
+
+// Pi sets `killed` for a timeout and for maxBuffer truncation too; neither is reported as a user abort.
+for (const stop of ["timeout", "truncated"] as const) {
+  execStop = stop;
+  let message = "";
+  try { await tools.get("herdr_agent")!.execute("call", { action: "list" }); }
+  catch (error) { message = error instanceof Error ? error.message : String(error); }
+  finally { execStop = null; }
+  ok(message !== "" && message !== "Aborted", `${stop}: reported as ${stop}, not as an abort (${message})`);
+  ok(message.includes(stop === "timeout" ? "stopped by pi" : "exec buffer"), `${stop}: message names the cause`);
 }
 
 // Every listing uses the CLI's common backend gate; there is no installer path.

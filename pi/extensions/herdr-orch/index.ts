@@ -169,7 +169,10 @@ export default function (pi: ExtensionAPI) {
 
   async function execute(args: string[], signal?: AbortSignal, options: { cwd?: string; timeout?: number } = {}) {
     const result = await pi.exec(launcherPath(), args, { signal, ...options });
-    if (signal?.aborted || result.killed) throw new Error("Aborted");
+    if (signal?.aborted) throw new Error("Aborted");
+    // Pi also sets `killed` for a timeout or `maxBuffer` truncation; report those as such, not as a user abort.
+    if (result.truncated) throw new Error(`oh ${args.join(" ")} output exceeded the exec buffer`);
+    if (result.killed) throw new Error(`oh ${args.join(" ")} was stopped by pi${options.timeout === undefined ? "" : ` (timeout ${options.timeout} ms)`}`);
     if (result.code !== 0) {
       throw new Error(errorMessage(result.stdout, result.stderr) ?? `oh ${args.join(" ")} failed with exit code ${result.code}`);
     }
