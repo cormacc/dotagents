@@ -285,7 +285,7 @@ export default async function (pi: ExtensionAPI) {
     let code = 0;
     try {
       const request = process.env.HERDR_ORCH_ADAPTER_REQUEST ? JSON.parse(readFileSync(process.env.HERDR_ORCH_ADAPTER_REQUEST, "utf8")) : {};
-      if (op === "fork-capability") out = { ok: true, ...forkCapability(), runtime: runtimeIdentity() };
+      if (op === "fork-capability") out = { ...forkCapability(), runtime: runtimeIdentity() };
       else if (op === "fork-create") out = createFork(request);
       else if (op === "fork-discard") out = { ok: true, ...discardFork(request) };
       else refuse(`unknown adapter operation ${op}`);
