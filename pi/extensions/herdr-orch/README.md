@@ -98,8 +98,9 @@ Test tooling: [../test/README.md](../test/README.md).
 
 ## Compatibility review
 
-Last review: 2026-10-29, against pi 1.4.0.
+Last review: 2026-11-27, against pi 1.7.0. Previous review: 2026-10-29, against pi 1.4.0.
 
-- Herdr 0.9.5: the `herdr_agent` and `herdr_layout` tools worked live in a pi 1.4.0 session.
-- Babashka 1.13.228 runs `oh`.
-- Checks: `test.sh`, type-check against the pi 1.4.0 declarations, and `pi --mode rpc` load with empty stderr and `/oh` registered.
+- Checks: `test.sh` exited 0 with the installed pi 1.7.0. A strict type-check against the pi 1.7.0 declarations gave no error in this extension; its one error, in `scripts/pi/fork-adapter.ts`, also occurs against the 1.5.0 SDK.
+- herdr-app runtime: `oh task list` worked in a pi 1.7.0 session with herdr-core 0.1.21. Raw `herdr_agent` and `herdr_layout` control refuses on that runtime, as documented, so it was not checked again. The last live check of those tools was on Herdr 0.9.5 with pi 1.4.0.
+- Babashka 1.13.230 runs `oh`.
+- Changelog findings for pi 1.2.0 to 1.7.0 are in [../../../skills/herdr-orch/design.org](../../../skills/herdr-orch/design.org) section 'API reviews'.
