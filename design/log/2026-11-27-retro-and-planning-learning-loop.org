@@ -1,6 +1,6 @@
 #+TITLE: Retro and planning learning loop: ideas adapted from compound-engineering-plugin
 #+DATE: 2026-11-27 Fri
-#+PARENT: [[task:d6dd7ba3-71f5-43e7-8a60-83b87d9490e7][Adapt ideas from compound-engineering-plugin]]
+#+PARENT: [[archive:d6dd7ba3-71f5-43e7-8a60-83b87d9490e7][Adapt ideas from compound-engineering-plugin]]
 #+SETUPFILE: ../../TASKS.setup.org
 #+STATUS: Accepted
 #+SPEC: [[proj:skills/retro/SKILL.md]]

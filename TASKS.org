@@ -169,21 +169,6 @@ Port the pi-slopchop review workflow (https://github.com/robzolkos/pi-slopchop) 
 :END:
 Follow-up from [[archive:b9d2a8f2-4380-492f-a8bc-9644afcba9c3][Emacs tabs in Herdr]] (design/log/2026-11-27-herdr-emacs-tabs.org): three acceptance criteria were not verified. 1) herdr TUI on a remote host over SSH: prefix+m / prefix+i open a frame of that host's Emacs server. 2) A herdr-app space on another machine: ctrl-shift-m / cmd-shift-m create the tab in that space with that machine's Emacs server; record whether tab.rename and pane.focus reach the window, or come back as warnings. 3) With no Emacs server running, emacsclient -a "" starts one and the tab opens. Record results in the record's Validation section, or fix and record a Gotcha.
 
-** DONE Adapt ideas from compound-engineering-plugin :skill:retro:self_improvement:org_plan:org_execute:
-CLOSED: [2026-11-27 Fri 11:09]
-:PROPERTIES:
-:CUSTOM_ID: d6dd7ba3-71f5-43e7-8a60-83b87d9490e7
-:CREATED: [2026-11-27 Fri 09:50]
-:STARTED: [2026-11-27 Fri 10:14]
-:END:
-:LOGBOOK:
-- Created [2026-11-27 Fri 09:50]
-- State "STARTED" from "TODO" [2026-11-27 Fri 10:14]
-- State "DONE" from "STARTED" [2026-11-27 Fri 11:09]
-:END:
-#+IMPORT: [[plan:2026-11-27-retro-and-planning-learning-loop.org]]
-Adopt six ideas from the EveryInc compound-engineering-plugin (evaluated at commit ee3695a) into retro, self-improvement, org-plan and org-execute: retro decision records and success signals, a cheapest-fix ladder, prior-record lookup and a durability test, settled-decision labels, durable review residuals, and a wide-scope retro.
-
 ** TODO Consider porting the design-source figma-cdp host code to Babashka :design_source:
 :PROPERTIES:
 :CUSTOM_ID: d7164fb4-a3e4-4dff-9077-8eda01617004
@@ -198,70 +183,6 @@ skills/design-source/scripts/figma-cdp.mjs is Node host code (CDP transport, inp
 * Upstream issues
 
 * Chores
-** DONE herdr-orch: follow-ups from the 2026-11-27 Pi 1.7.0 / Herdr 0.9.5 review
-CLOSED: [2026-11-28 Sat 15:11]
-:PROPERTIES:
-:CUSTOM_ID: a72ad196-1426-4d3b-9b78-ecdfc51af1ff
-:CREATED: [2026-11-28 Sat 01:27]
-:END:
-:LOGBOOK:
-- Created [2026-11-28 Sat 01:27]
-- State "DONE" from "TODO" [2026-11-28 Sat 15:11]
-:END:
-Open items from the API review recorded in skills/herdr-orch/design.org section 'API reviews' (2026-11-27 bullet). Work happens on branch herdr-housekeeping. Done there: fork-adapter ok literal (TS2783), pi exec timeout/truncation reporting, hc send draft hold in scripts/docs/contract.md. Assessed, no change: hc send already refuses a blocked target (exit 9) without --force, so continue/poke need no `--if idle` guard.
-
-*** DONE Check herdr-app >= 0.1.16 program-named tabs against unnamed-tab?
-CLOSED: [2026-11-28 Sat 15:09]
-:PROPERTIES:
-:CUSTOM_ID: 12a834e0-7e6d-45f8-af2f-f0ea8ce35090
-:CREATED: [2026-11-28 Sat 01:27]
-:HANDOFF: 2026-11-28: on herdr-app 0.1.18, a new unnamed tab (tab.new, argv sleep, no name) lists as "3" in herdr-app ls, not as a program name. core/unnamed-tab? matches it, so name-root-tab! still names orch-<n>. No change needed. Probe tab closed.
-:END:
-:LOGBOOK:
-- Created [2026-11-28 Sat 01:27]
-- State "DONE" from "TODO" [2026-11-28 Sat 15:09]
-:END:
-herdr-app 0.1.16 names an unnamed tab after its program. If `herdr-app ls` reports that name, `core/unnamed-tab?` (skills/herdr-orch/scripts/src/herdr_orch/core.clj) treats the tab as user-named and `hc/name-root-tab!` never names the root tab orch-<n>. Unverified: the running app is 0.1.15. Needs the 0.1.18 app running (see the ~/.local/bin/herdr-app task), then `herdr-app ls` on an unnamed pi tab.
-
-*** DONE Decide on the manual ~/.local/bin/herdr-app link that shadows the Home Manager 0.1.18 app
-CLOSED: [2026-11-28 Sat 09:59]
-:PROPERTIES:
-:CUSTOM_ID: 5fd4ada9-a0fc-425d-a396-7f605a7e8576
-:CREATED: [2026-11-28 Sat 01:27]
-:HANDOFF: 2026-11-28: removed the link (nothing tracked creates it); herdr-app on PATH is the profile 0.1.18. The running app stays 0.1.15 until the user restarts it.
-:END:
-:LOGBOOK:
-- Created [2026-11-28 Sat 01:27]
-- State "DONE" from "TODO" [2026-11-28 Sat 09:59]
-:END:
-On 2026-11-27, ~/.local/bin/herdr-app was a manual symlink to the 0.1.15 store path, ahead of the Home Manager profile 0.1.18 on PATH. hc.clj app-invoke! resolves herdr-app with fs/which, so oh uses 0.1.15. 0.1.18 fixes closing a tab that ends --outlive-parent agents. External user state: ask the user before changing it.
-
-*** DONE Check whether Anthropic message threads make measurement request-N.json hold only new messages
-CLOSED: [2026-11-28 Sat 15:11]
-:PROPERTIES:
-:CUSTOM_ID: 87f27e3e-7bb6-44d1-8fe6-0e4f5f2d4479
-:CREATED: [2026-11-28 Sat 01:27]
-:HANDOFF: 2026-11-28: no. Pi 1.7.0 calls onPayload (before_provider_request) at pi-ai dist/api/anthropic-messages.js line 542, before prepareThreadRequest (line 547) slices messages, so request-N.json always holds the full request. Live probe (claude-haiku-4-5, OAuth, subject flags, bash tool): 2 requests; hook saw 1 then 3 messages with no thread field; wire sent message-threads beta and thread create both times with 1 and 3 messages (why the second was not a continue is not known). Recorded in scripts/docs/contract.md section 'Pi measurement adapter'. Measurement launch itself is Linux-only, so the probe ran pi directly with a probe extension.
-:END:
-:LOGBOOK:
-- Created [2026-11-28 Sat 01:27]
-- State "DONE" from "TODO" [2026-11-28 Sat 15:11]
-:END:
-Pi 1.5.1 sends Anthropic requests on api.anthropic.com as message threads (compat.supportsMessageThreads), which lets a request with a session id send only new messages. The measurement adapter (skills/herdr-orch/scripts/pi/measurement-adapter.ts) records each request as sent; the subject runs pi --offline --no-session. The fake-anthropic fixture uses loopback, so tests do not exercise this. Check one real Anthropic measurement record.
-
-*** DONE Bump the root package.json pi SDK devDependency from 1.5.0
-CLOSED: [2026-11-28 Sat 09:59]
-:PROPERTIES:
-:CUSTOM_ID: 049a0a27-3062-4e3e-b0d3-810ac0e4921f
-:CREATED: [2026-11-28 Sat 01:27]
-:HANDOFF: 2026-11-28: pin moved to 1.7.0 (npm install --ignore-scripts). All TS suites, SDK 1.5.0 vs 1.7.0: same exit status except lsp, whose slow-initialisation timing test failed once on 1.7.0 and passed on two reruns. chromium, nested-context and tasks fail on both. Supported minimum stays 1.5.0; docs updated.
-:END:
-:LOGBOOK:
-- Created [2026-11-28 Sat 01:27]
-- State "DONE" from "TODO" [2026-11-28 Sat 09:59]
-:END:
-Root package.json pins @earendil-works/pi-coding-agent 1.5.0 as a devDependency; installed pi is 1.7.0, and extension and adapter suites pass against 1.7.0. README.org section 'Requirements', design.org section 'API reviews' and pi/extensions/herdr-orch/README.md say the repository SDK uses the supported minimum. Decide: keep 1.5.0 as the tested minimum, or bump (npm install, rerun every extension suite, update those docs).
-
 * Agent feedback
 
 ** STARTED Guard against a parallel tool batch that writes and reads the same path :agents_md:
@@ -387,3 +308,28 @@ Origin:
 
 Evidence:
 Wide retro 2026-11-27: reviewers rebuilt baselines by hand in about 5 sessions with git archive exports and ad-hoc runners; one git-aware check in an export silently ran against the enclosing worktree.
+
+** TODO Chromium extension improvements :ext:chromium:
+:PROPERTIES:
+:CUSTOM_ID: 917b499c-c66d-4803-9327-9c1bc6801d3f
+:CREATED: [2026-11-28 Sat 15:14]
+:END:
+:LOGBOOK:
+- Created [2026-11-28 Sat 15:14]
+:END:
+The chromium extension (pi/extensions/chromium) cannot reach a Chrome whose remote debugging was enabled from chrome://inspect, and it cannot emulate a viewport size. Both gaps push an agent into writing its own CDP driver.
+
+Desired outcome:
+1. Connection without HTTP discovery. Make the CDP endpoint configurable (it is hard-coded as http://localhost:9222 in index.ts). When /json/version is unavailable, connect through the browser WebSocket (ws://127.0.0.1:9222/devtools/browser, which Chrome confirms with a prompt). This path is untested; verify it first.
+2. Clear failure diagnosis. Separate "port closed" from "port open but no HTTP discovery", and name the fix in each error. Make browser-start.js treat a listening port without discovery as occupied, not as absent: it currently tries to start a second browser on the occupied port.
+3. Viewport emulation. Add a browser_viewport action (width, height, device scale factor), or a viewport option on browser_screenshot, through Emulation.setDeviceMetricsOverride. Layout checks need several window sizes in one batch.
+
+Origin:
+- cwd: /Users/cormacc/nmd/products/connect/portal
+- git: git@git.nmd.ie:products/connect/portal @ staging
+- timestamp: [2026-11-28 Sat 15:14]
+- sender: agent
+
+Evidence:
+- The running Google Chrome had no --remote-debugging-port flag but listened on 9222. GET /json/version returned 404 and /json/list returned an empty body, so every browser_* call failed with "Failed to fetch browser webSocket URL". The chrome://inspect mode is an inference: macOS denied the read of DevToolsActivePort.
+- Workaround: a headless Chrome on port 9333 driven by a short Node CDP script (Runtime.evaluate, Page.captureScreenshot, Emulation.setDeviceMetricsOverride). It verified one layout at five window sizes, at the cost of extra login and navigation calls and fixed sleeps in place of waitFor.

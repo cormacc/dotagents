@@ -6649,3 +6649,82 @@ CLOSED: [2026-11-27 Fri 16:08]
 :END:
 #+IMPORT: [[plan:2026-11-27-herdr-emacs-tabs.org]]
 Precursor for the Emacs diff review (66fea944). One host-neutral way to open or focus a named Emacs tab running emacsclient -t on the machine that owns the space, in herdr TUI and herdr-app. Candidate uses: a Plan tab on the selected task's change-record, a Magit tab that could replace the herdr-app Changes panel, and the review frame. Needs its own change-record.
+
+** DONE Adapt ideas from compound-engineering-plugin :skill:retro:self_improvement:org_plan:org_execute:
+CLOSED: [2026-11-27 Fri 11:09]
+:PROPERTIES:
+:CUSTOM_ID: d6dd7ba3-71f5-43e7-8a60-83b87d9490e7
+:CREATED: [2026-11-27 Fri 09:50]
+:STARTED: [2026-11-27 Fri 10:14]
+:ARCHIVED: [2026-11-27 Fri 11:09]
+:ARCHIVE_OLPATH: Improvements
+:END:
+:LOGBOOK:
+- Created [2026-11-27 Fri 09:50]
+- State "STARTED" from "TODO" [2026-11-27 Fri 10:14]
+- State "DONE" from "STARTED" [2026-11-27 Fri 11:09]
+:END:
+#+IMPORT: [[plan:2026-11-27-retro-and-planning-learning-loop.org]]
+Adopt six ideas from the EveryInc compound-engineering-plugin (evaluated at commit ee3695a) into retro, self-improvement, org-plan and org-execute: retro decision records and success signals, a cheapest-fix ladder, prior-record lookup and a durability test, settled-decision labels, durable review residuals, and a wide-scope retro.
+
+** DONE herdr-orch: follow-ups from the 2026-11-27 Pi 1.7.0 / Herdr 0.9.5 review
+CLOSED: [2026-11-28 Sat 15:11]
+:PROPERTIES:
+:CUSTOM_ID: a72ad196-1426-4d3b-9b78-ecdfc51af1ff
+:CREATED: [2026-11-28 Sat 01:27]
+:ARCHIVED: [2026-11-28 Sat 15:11]
+:ARCHIVE_OLPATH: Chores
+:END:
+:LOGBOOK:
+- Created [2026-11-28 Sat 01:27]
+- State "DONE" from "TODO" [2026-11-28 Sat 15:11]
+:END:
+Open items from the API review recorded in skills/herdr-orch/design.org section 'API reviews' (2026-11-27 bullet). Work happens on branch herdr-housekeeping. Done there: fork-adapter ok literal (TS2783), pi exec timeout/truncation reporting, hc send draft hold in scripts/docs/contract.md. Assessed, no change: hc send already refuses a blocked target (exit 9) without --force, so continue/poke need no `--if idle` guard.
+*** DONE Check herdr-app >= 0.1.16 program-named tabs against unnamed-tab?
+CLOSED: [2026-11-28 Sat 15:09]
+:PROPERTIES:
+:CUSTOM_ID: 12a834e0-7e6d-45f8-af2f-f0ea8ce35090
+:CREATED: [2026-11-28 Sat 01:27]
+:HANDOFF: 2026-11-28: on herdr-app 0.1.18, a new unnamed tab (tab.new, argv sleep, no name) lists as "3" in herdr-app ls, not as a program name. core/unnamed-tab? matches it, so name-root-tab! still names orch-<n>. No change needed. Probe tab closed.
+:END:
+:LOGBOOK:
+- Created [2026-11-28 Sat 01:27]
+- State "DONE" from "TODO" [2026-11-28 Sat 15:09]
+:END:
+herdr-app 0.1.16 names an unnamed tab after its program. If `herdr-app ls` reports that name, `core/unnamed-tab?` (skills/herdr-orch/scripts/src/herdr_orch/core.clj) treats the tab as user-named and `hc/name-root-tab!` never names the root tab orch-<n>. Unverified: the running app is 0.1.15. Needs the 0.1.18 app running (see the ~/.local/bin/herdr-app task), then `herdr-app ls` on an unnamed pi tab.
+*** DONE Decide on the manual ~/.local/bin/herdr-app link that shadows the Home Manager 0.1.18 app
+CLOSED: [2026-11-28 Sat 09:59]
+:PROPERTIES:
+:CUSTOM_ID: 5fd4ada9-a0fc-425d-a396-7f605a7e8576
+:CREATED: [2026-11-28 Sat 01:27]
+:HANDOFF: 2026-11-28: removed the link (nothing tracked creates it); herdr-app on PATH is the profile 0.1.18. The running app stays 0.1.15 until the user restarts it.
+:END:
+:LOGBOOK:
+- Created [2026-11-28 Sat 01:27]
+- State "DONE" from "TODO" [2026-11-28 Sat 09:59]
+:END:
+On 2026-11-27, ~/.local/bin/herdr-app was a manual symlink to the 0.1.15 store path, ahead of the Home Manager profile 0.1.18 on PATH. hc.clj app-invoke! resolves herdr-app with fs/which, so oh uses 0.1.15. 0.1.18 fixes closing a tab that ends --outlive-parent agents. External user state: ask the user before changing it.
+*** DONE Check whether Anthropic message threads make measurement request-N.json hold only new messages
+CLOSED: [2026-11-28 Sat 15:11]
+:PROPERTIES:
+:CUSTOM_ID: 87f27e3e-7bb6-44d1-8fe6-0e4f5f2d4479
+:CREATED: [2026-11-28 Sat 01:27]
+:HANDOFF: 2026-11-28: no. Pi 1.7.0 calls onPayload (before_provider_request) at pi-ai dist/api/anthropic-messages.js line 542, before prepareThreadRequest (line 547) slices messages, so request-N.json always holds the full request. Live probe (claude-haiku-4-5, OAuth, subject flags, bash tool): 2 requests; hook saw 1 then 3 messages with no thread field; wire sent message-threads beta and thread create both times with 1 and 3 messages (why the second was not a continue is not known). Recorded in scripts/docs/contract.md section 'Pi measurement adapter'. Measurement launch itself is Linux-only, so the probe ran pi directly with a probe extension.
+:END:
+:LOGBOOK:
+- Created [2026-11-28 Sat 01:27]
+- State "DONE" from "TODO" [2026-11-28 Sat 15:11]
+:END:
+Pi 1.5.1 sends Anthropic requests on api.anthropic.com as message threads (compat.supportsMessageThreads), which lets a request with a session id send only new messages. The measurement adapter (skills/herdr-orch/scripts/pi/measurement-adapter.ts) records each request as sent; the subject runs pi --offline --no-session. The fake-anthropic fixture uses loopback, so tests do not exercise this. Check one real Anthropic measurement record.
+*** DONE Bump the root package.json pi SDK devDependency from 1.5.0
+CLOSED: [2026-11-28 Sat 09:59]
+:PROPERTIES:
+:CUSTOM_ID: 049a0a27-3062-4e3e-b0d3-810ac0e4921f
+:CREATED: [2026-11-28 Sat 01:27]
+:HANDOFF: 2026-11-28: pin moved to 1.7.0 (npm install --ignore-scripts). All TS suites, SDK 1.5.0 vs 1.7.0: same exit status except lsp, whose slow-initialisation timing test failed once on 1.7.0 and passed on two reruns. chromium, nested-context and tasks fail on both. Supported minimum stays 1.5.0; docs updated.
+:END:
+:LOGBOOK:
+- Created [2026-11-28 Sat 01:27]
+- State "DONE" from "TODO" [2026-11-28 Sat 09:59]
+:END:
+Root package.json pins @earendil-works/pi-coding-agent 1.5.0 as a devDependency; installed pi is 1.7.0, and extension and adapter suites pass against 1.7.0. README.org section 'Requirements', design.org section 'API reviews' and pi/extensions/herdr-orch/README.md say the repository SDK uses the supported minimum. Decide: keep 1.5.0 as the tested minimum, or bump (npm install, rerun every extension suite, update those docs).
