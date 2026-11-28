@@ -208,14 +208,16 @@ skills/design-source/scripts/figma-cdp.mjs is Node host code (CDP transport, inp
 :END:
 Open items from the API review recorded in skills/herdr-orch/design.org section 'API reviews' (2026-11-27 bullet). Work happens on branch herdr-housekeeping. Done there: fork-adapter ok literal (TS2783), pi exec timeout/truncation reporting, hc send draft hold in scripts/docs/contract.md. Assessed, no change: hc send already refuses a blocked target (exit 9) without --force, so continue/poke need no `--if idle` guard.
 
-*** TODO Check herdr-app >= 0.1.16 program-named tabs against unnamed-tab?
+*** DONE Check herdr-app >= 0.1.16 program-named tabs against unnamed-tab?
+CLOSED: [2026-11-28 Sat 15:09]
 :PROPERTIES:
 :CUSTOM_ID: 12a834e0-7e6d-45f8-af2f-f0ea8ce35090
 :CREATED: [2026-11-28 Sat 01:27]
-:HANDOFF: Unblocked once the user restarts Herdr.app on 0.1.18.
+:HANDOFF: 2026-11-28: on herdr-app 0.1.18, a new unnamed tab (tab.new, argv sleep, no name) lists as "3" in herdr-app ls, not as a program name. core/unnamed-tab? matches it, so name-root-tab! still names orch-<n>. No change needed. Probe tab closed.
 :END:
 :LOGBOOK:
 - Created [2026-11-28 Sat 01:27]
+- State "DONE" from "TODO" [2026-11-28 Sat 15:09]
 :END:
 herdr-app 0.1.16 names an unnamed tab after its program. If `herdr-app ls` reports that name, `core/unnamed-tab?` (skills/herdr-orch/scripts/src/herdr_orch/core.clj) treats the tab as user-named and `hc/name-root-tab!` never names the root tab orch-<n>. Unverified: the running app is 0.1.15. Needs the 0.1.18 app running (see the ~/.local/bin/herdr-app task), then `herdr-app ls` on an unnamed pi tab.
 
