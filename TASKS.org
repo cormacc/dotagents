@@ -317,6 +317,7 @@ Wide retro 2026-11-27: reviewers rebuilt baselines by hand in about 5 sessions w
 :LOGBOOK:
 - Created [2026-11-28 Sat 15:14]
 :END:
+#+IMPORT: [[plan:2026-11-28-chromium-cdp-updates.org]]
 The chromium extension (pi/extensions/chromium) cannot reach a Chrome whose remote debugging was enabled from chrome://inspect, and it cannot emulate a viewport size. Both gaps push an agent into writing its own CDP driver.
 
 Desired outcome:
