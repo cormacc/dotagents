@@ -2,13 +2,44 @@
 
 import { spawn, execSync } from "node:child_process";
 import { existsSync } from "node:fs";
+import { connect } from "node:net";
 import { platform, homedir } from "node:os";
 import { join } from "node:path";
+
+// The chromium extension reads the same setting. The probes use its host and
+// port; the launched browser is always local and listens on that port.
+const ENDPOINT_ENV = "PI_CHROMIUM_CDP";
+const endpoint = process.env[ENDPOINT_ENV] || "http://localhost:9222";
+let HOST;
+let PORT;
+try {
+	const url = new URL(endpoint);
+	if (!["http:", "https:", "ws:", "wss:"].includes(url.protocol)) throw new Error();
+	HOST = url.hostname;
+	PORT = Number(url.port) || (url.protocol === "https:" || url.protocol === "wss:" ? 443 : 80);
+} catch {
+	console.error(`✗ ${ENDPOINT_ENV} must be an http(s):// or ws(s):// URL; got "${endpoint}"`);
+	process.exit(1);
+}
+
+/** True when something accepts a TCP connection on the debugging port. */
+function portOpen() {
+	return new Promise((resolve) => {
+		const socket = connect({ host: HOST.replace(/^\[(.*)\]$/, "$1"), port: PORT });
+		const finish = (open) => {
+			socket.destroy();
+			resolve(open);
+		};
+		socket.setTimeout(1000, () => finish(false));
+		socket.once("connect", () => finish(true));
+		socket.once("error", () => finish(false));
+	});
+}
 
 /** CDP liveness probe: /json/version is served by the debugging port itself. */
 async function debugPortLive() {
 	try {
-		const res = await fetch("http://localhost:9222/json/version");
+		const res = await fetch(`http://${HOST}:${PORT}/json/version`);
 		return res.ok;
 	} catch {
 		return false;
@@ -26,10 +57,18 @@ if (process.argv[2] && process.argv[2] !== "--profile") {
 
 const SCRAPING_DIR = join(homedir(), ".cache", "chromium-debug");
 
-// Check if already running on :9222
 if (await debugPortLive()) {
-	console.log("✓ Chrome/Chromium already running on :9222");
+	console.log(`✓ Chrome/Chromium already running on :${PORT}`);
 	process.exit(0);
+}
+
+// A second browser cannot bind an occupied port. A Chrome with remote debugging
+// enabled from chrome://inspect listens without serving /json/version.
+if (await portOpen()) {
+	console.error(`✗ Port ${PORT} is occupied, but serves no CDP discovery (/json/version).`);
+	console.error("  It may be a Chrome with remote debugging enabled from chrome://inspect.");
+	console.error(`  Accept its prompt and use it, or set ${ENDPOINT_ENV}=http://localhost:<free port> to start a separate browser.`);
+	process.exit(1);
 }
 
 // ---------------------------------------------------------------------------
@@ -156,7 +195,7 @@ if (useProfile && profileDir) {
 spawn(
 	bin,
 	[
-		"--remote-debugging-port=9222",
+		`--remote-debugging-port=${PORT}`,
 		`--user-data-dir=${SCRAPING_DIR}`,
 		"--no-first-run",
 		"--no-default-browser-check",
@@ -179,5 +218,5 @@ if (!connected) {
 	process.exit(1);
 }
 
-console.log(`✓ Browser started on :9222${useProfile ? " with your profile" : ""}`);
+console.log(`✓ Browser started on :${PORT}${useProfile ? " with your profile" : ""}`);
 console.log(`  ${bin}`);

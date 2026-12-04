@@ -9,6 +9,9 @@ import puppeteer from "puppeteer-core";
 import register from "./index.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+// Captured at load so that a test which times out with its override still
+// installed cannot redirect later tests to its own browser.
+const realConnect = puppeteer.connect;
 
 test("real CDP: cross-origin iframe routing, screenshots, picking, cookies and stale targets", { timeout: 60000 }, async (t) => {
   assert.ok(process.env.CHROMIUM, "Set CHROMIUM to a Chrome/Chromium executable");
@@ -186,6 +189,94 @@ test("real CDP: cross-origin iframe routing, screenshots, picking, cookies and s
     if (previousTmp === undefined) delete process.env.TMPDIR;
     else process.env.TMPDIR = previousTmp;
     // Keep the screenshot for visual verification; discard the disposable profile.
+    await rm(join(work, "profile"), { recursive: true, force: true });
+  }
+});
+
+/** Width and height from a PNG IHDR chunk. */
+function pngSize(base64: string) {
+  const png = Buffer.from(base64, "base64");
+  return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
+}
+
+test("real CDP: a ws endpoint connects directly, and browser_viewport emulates, persists per tab and clears", { timeout: 60000 }, async () => {
+  assert.ok(process.env.CHROMIUM, "Set CHROMIUM to a Chrome/Chromium executable");
+  await mkdir(join(root, ".tmp"), { recursive: true });
+  const work = await mkdtemp(join(root, ".tmp/chromium-viewport-"));
+  const previousTmp = process.env.TMPDIR;
+  const previousEndpoint = process.env.PI_CHROMIUM_CDP;
+  process.env.TMPDIR = work;
+  const server = createServer((req, res) => {
+    res.setHeader("Content-Type", "text/html");
+    res.end(`<title>Viewport ${req.url}</title><body style="margin:0;background:#2a6"><h1>Viewport fixture</h1></body>`);
+  });
+  const connections: unknown[] = [];
+  let owner: Awaited<ReturnType<typeof puppeteer.launch>> | undefined;
+  let shutdown: (() => Promise<void>) | undefined;
+  try {
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    owner = await puppeteer.launch({
+      executablePath: process.env.CHROMIUM,
+      headless: true,
+      userDataDir: join(work, "profile"),
+      args: ["--no-sandbox", "--no-proxy-server"],
+    });
+    process.env.PI_CHROMIUM_CDP = owner.wsEndpoint();
+    // Record the options but connect for real: a direct WebSocket connection needs no HTTP discovery.
+    puppeteer.connect = (options) => { connections.push(options); return realConnect.call(puppeteer, options); };
+    const tools = new Map<string, any>();
+    register({
+      registerTool: (tool: any) => tools.set(tool.name, tool),
+      on: (event: string, handler: any) => { if (event === "session_shutdown") shutdown = handler; },
+    } as any);
+    const call = (name: string, params: Record<string, unknown> = {}) => tools.get(name).execute("test", params);
+    const size = async (params: Record<string, unknown> = {}) =>
+      JSON.parse((await call("browser_eval", { ...params, code: "JSON.stringify([innerWidth, innerHeight, devicePixelRatio])" }))
+        .content[0].text.split("\n").slice(1).join("\n"));
+
+    const nav = await call("browser_nav", { url: `${base}/one`, newTab: true });
+    // Puppeteer adds its own keys (such as logger) to the options object.
+    assert.equal(connections.length, 1);
+    const used = connections[0] as Record<string, unknown>;
+    assert.equal(used.browserWSEndpoint, owner.wsEndpoint());
+    assert.equal(used.browserURL, undefined);
+    const tabId = nav.details.target.tabId;
+    const natural = await size();
+    assert.notDeepEqual(natural.slice(0, 2), [517, 389], "fixture size must differ from the browser default");
+
+    const set = await call("browser_viewport", { width: 517, height: 389 });
+    assert.deepEqual(set.details.target, nav.details.target);
+    assert.deepEqual(await size(), [517, 389, 1]);
+
+    await call("browser_viewport", { width: 517, height: 389, deviceScaleFactor: 2 });
+    assert.deepEqual(await size(), [517, 389, 2]);
+    const shot = await call("browser_screenshot");
+    assert.deepEqual(pngSize(shot.content[1].data), { width: 1034, height: 778 });
+    await writeFile(join(work, "viewport-2x.png"), Buffer.from(shot.content[1].data, "base64"));
+    console.log(`Viewport screenshot: ${join(work, "viewport-2x.png")}`);
+
+    await call("browser_nav", { url: `${base}/two` });
+    assert.deepEqual(await size(), [517, 389, 2], "override stays across navigation");
+
+    const other = await call("browser_nav", { url: `${base}/other`, newTab: true });
+    assert.notEqual(other.details.target.tabId, tabId);
+    assert.deepEqual(await size(), natural, "override does not apply to another tab");
+
+    const cleared = await call("browser_viewport", { tabId, clear: true });
+    assert.equal(cleared.details.viewport, null);
+    assert.deepEqual(await size({ tabId }), natural);
+    console.log("Verified direct ws:// connection and per-tab viewport emulation on disposable Chromium.");
+  } finally {
+    puppeteer.connect = realConnect;
+    await shutdown?.();
+    await owner?.close();
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    if (previousTmp === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = previousTmp;
+    if (previousEndpoint === undefined) delete process.env.PI_CHROMIUM_CDP;
+    else process.env.PI_CHROMIUM_CDP = previousEndpoint;
     await rm(join(work, "profile"), { recursive: true, force: true });
   }
 });

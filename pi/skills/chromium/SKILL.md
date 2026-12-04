@@ -5,7 +5,9 @@ description: Interactive browser automation via Chrome DevTools Protocol. Use wh
 
 # Chromium Browser Tools
 
-Browser automation is provided by the `browser_nav`, `browser_eval`, `browser_tabs`, `browser_screenshot`, `browser_inspect`, `browser_pick`, and `browser_cookies` tools. These connect to Chromium/Chrome on `localhost:9222`; the browser must be running with `--remote-debugging-port=9222`.
+Browser automation is provided by the `browser_nav`, `browser_eval`, `browser_tabs`, `browser_screenshot`, `browser_viewport`, `browser_inspect`, `browser_pick`, and `browser_cookies` tools. These connect to the CDP endpoint in `PI_CHROMIUM_CDP`, default `http://localhost:9222`; normally the browser runs with `--remote-debugging-port=9222`. A `ws://.../devtools/browser/<id>` value connects directly to a browser WebSocket without HTTP discovery. A Chrome whose remote debugging was enabled from chrome://inspect is the user's own browser, with their logged-in sessions and open tabs. The default endpoint reaches it when it listens on 9222; for another port, set `PI_CHROMIUM_CDP=http://localhost:<port>`. The extension falls back to the browser WebSocket, shows the user a notification, and waits up to 60 seconds for them to accept Chrome's prompt. Chrome asks once for each connection; the extension keeps its connection for the pi session. If the first browser tool call times out on the prompt, ask the user to watch for it, then retry. For work that does not need the user's sessions, prefer a separate browser from `browser-start.js` on another port.
+
+Connection errors name their fix. "No browser listens" means the port is closed: start a browser (see [#Starting the Browser](#starting-the-browser)) or correct `PI_CHROMIUM_CDP`. "GET /json/version returned ..." means the port is open without HTTP discovery, as with a Chrome whose remote debugging was enabled from chrome://inspect: ask the user to accept the Chrome prompt, or set `PI_CHROMIUM_CDP` to the browser WebSocket URL. Do not write your own CDP driver for these cases. Full contract: [../../extensions/chromium/README.md#Connection](../../extensions/chromium/README.md#connection).
 
 ## Stable targets
 
@@ -51,6 +53,21 @@ browser_screenshot
   waitTimeout: 10                                  (optional, seconds)
 ```
 
+### browser_viewport
+
+Emulate a viewport size and device scale factor on the selected target's tab, or clear the override. The override stays across navigation and affects `browser_eval`, `browser_inspect` and `browser_screenshot` on that tab until cleared. It does not apply to other tabs.
+
+```
+browser_viewport
+  width:             390     (with height)
+  height:            844     (with width)
+  deviceScaleFactor: 2       (optional, default 1)
+  mobile:            true    (optional, default false)
+  clear:             true    (alone: remove the override)
+```
+
+For a layout check at several sizes, call `browser_viewport` then `browser_screenshot` for each size in one codemode script, then `browser_viewport` with `clear: true`.
+
 ### browser_inspect
 
 Extract rendered text, attributes, or element state by CSS selector in the selected frame. Lighter than a screenshot when you just need to check content. Text extraction excludes normal script/style bodies and hidden data; use `action: "raw"` explicitly for DOM source text. Results are bounded and report truncation. Full contract: [../../extensions/chromium/README.md#Inspection](../../extensions/chromium/README.md#inspection).
@@ -82,8 +99,13 @@ browser_eval
 
 ## Starting the Browser
 
-The browser must be running with `--remote-debugging-port=9222`. Use the
-included start script (works on Linux, macOS, and Windows):
+The browser must be running with `--remote-debugging-port=9222`, or on the port
+in `PI_CHROMIUM_CDP`. Use the included start script (works on Linux, macOS, and
+Windows). It reuses a browser that serves CDP discovery on the port, and exits
+with an "occupied" error, without starting a browser, when the port listens
+without discovery (for example, a Chrome in chrome://inspect mode). To start a
+separate browser then, set `PI_CHROMIUM_CDP=http://localhost:<free port>` for
+both the script and pi.
 
 ```bash
 node browser-start.js             # Start with a clean profile

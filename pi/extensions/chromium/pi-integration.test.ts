@@ -33,7 +33,7 @@ test("installed Pi loads Chromium and exposes all targeting schemas without a br
     const notice = await harness.waitFor(event => event.type === "extension_ui_request" && event.method === "notify", "schema notification");
     const tools = JSON.parse(notice.message);
     assert.deepEqual(tools.map((tool: any) => tool.name).sort(), [
-      "browser_cookies", "browser_eval", "browser_inspect", "browser_nav", "browser_pick", "browser_screenshot", "browser_tabs",
+      "browser_cookies", "browser_eval", "browser_inspect", "browser_nav", "browser_pick", "browser_screenshot", "browser_tabs", "browser_viewport",
     ]);
     for (const tool of tools) {
       assert.ok(tool.parameters.properties.tabId, tool.name);

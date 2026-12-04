@@ -2,7 +2,7 @@
 #+DATE: 2026-11-28 Sat
 #+PARENT: [[task:917b499c-c66d-4803-9327-9c1bc6801d3f][Chromium extension improvements]]
 #+SETUPFILE: ../../TASKS.setup.org
-#+STATUS: Accepted
+#+STATUS: Complete
 #+SPEC: [[proj:pi/extensions/chromium/README.md]]
 #+SPEC: [[proj:pi/skills/chromium/SKILL.md]]
 
@@ -12,42 +12,47 @@ Let the chromium extension reach a Chrome whose remote debugging was enabled fro
 * Summary
 *Level:* production · *Tests:* thorough · *Docs:* README
 
-Accepted. Spike first: the chrome://inspect WebSocket path is unverified. Diagnosis and viewport work do not depend on the spike result, except for the fallback step in the connection logic.
+Complete. The extension connects to `PI_CHROMIUM_CDP` (default `http://localhost:9222`), attaches to the user's own Chrome in chrome://inspect mode through a WebSocket fallback with one prompt per pi session, diagnoses each connection failure with its fix, and emulates viewports with `browser_viewport`.
 
 ** Scope
 *** In scope
 - A configurable CDP endpoint for `index.ts`, with the same setting read by `browser-start.js`.
-- A WebSocket fallback when HTTP discovery is unavailable, in the form that the spike confirms.
+- A WebSocket fallback when HTTP discovery is unavailable.
 - Separate errors for "port closed" and "port open, no HTTP discovery", each naming the fix.
 - `browser-start.js` treats a listening port without discovery as occupied.
 - A `browser_viewport` tool through `Emulation.setDeviceMetricsOverride` (Puppeteer `Page.setViewport`).
-- Contract updates: `pi/extensions/chromium/README.md` and `pi/skills/chromium/SKILL.md`, which both state the `localhost:9222` / `--remote-debugging-port` requirement.
+- Low-friction attach to the user's chrome://inspect Chrome: a notification while the prompt waits, a 60 s wait, and one reused connection per pi session.
+- Contract updates: `pi/extensions/chromium/README.md` and `pi/skills/chromium/SKILL.md`.
 *** Out of scope
-- Reading `DevToolsActivePort` from the default profile on macOS (the evidence shows the read was denied). Use it only if the spike shows it is the sole way to get the browser WebSocket path.
+- Reading `DevToolsActivePort` from the default profile: macOS denied the read, and the fallback's bare `/devtools/browser` path needs no browser ID.
 - Device presets (named phones), touch emulation, user-agent override.
 - Persisting the viewport across a reconnect or extension reload.
 - Remote (non-loopback) CDP hosts beyond what the endpoint URL already allows.
-
+- A shared relay process that lets several pi sessions use one accepted connection. Reconsider if several pi sessions often drive the user's Chrome.
+- Port discovery through `lsof` for a chrome://inspect Chrome off 9222: the user's Chrome listens on 9222.
 ** Acceptance
 *** Core functionality
-- [ ] With no configuration, the extension connects to `http://localhost:9222` as before → test:`pi/extensions/chromium/index.test.ts`
-- [ ] An `http://` endpoint setting connects through HTTP discovery at that host and port → test:`pi/extensions/chromium/index.test.ts`
-- [ ] A `ws://` endpoint setting connects directly through that browser WebSocket, without an HTTP discovery request → test:`pi/extensions/chromium/browser.test.ts`
-- [ ] When the port is open and `/json/version` fails, the extension tries the WebSocket fallback confirmed by the spike → test:`pi/extensions/chromium/index.test.ts`
-- [ ] A closed port gives an error that names the endpoint, says no browser listens, and names `browser-start.js` and the endpoint setting → test:`pi/extensions/chromium/index.test.ts`
-- [ ] An open port without discovery gives an error that names the `/json/version` status, names chrome://inspect mode, and says to accept the Chrome prompt or set a `ws://` endpoint → test:`pi/extensions/chromium/index.test.ts`
-- [ ] `browser-start.js` exits non-zero with an "occupied" message when the port listens but discovery fails → test:`pi/extensions/chromium/index.test.ts`
-- [ ] `browser_viewport` with `width` and `height` changes `window.innerWidth` and `window.innerHeight` of the selected tab → test:`pi/extensions/chromium/browser.test.ts`
-- [ ] `browser_viewport` with `deviceScaleFactor: 2` gives `window.devicePixelRatio` 2 and a screenshot twice the CSS size → test:`pi/extensions/chromium/browser.test.ts`
-- [ ] `browser_viewport` with `clear: true` removes the override → test:`pi/extensions/chromium/browser.test.ts`
+- [X] With no configuration, the extension connects to `http://localhost:9222` as before → test:`pi/extensions/chromium/index.test.ts`
+- [X] An `http://` endpoint setting connects through HTTP discovery at that host and port → test:`pi/extensions/chromium/index.test.ts`
+- [X] A `ws://` endpoint setting connects directly through that browser WebSocket, without an HTTP discovery request → test:`pi/extensions/chromium/browser.test.ts`
+- [X] When the port is open and `/json/version` fails, the extension tries the WebSocket fallback confirmed by the spike → test:`pi/extensions/chromium/index.test.ts`
+- [X] A closed port gives an error that names the endpoint, says no browser listens, and names `browser-start.js` and the endpoint setting → test:`pi/extensions/chromium/index.test.ts`
+- [X] An open port without discovery gives an error that names the `/json/version` status, names chrome://inspect mode, and says to accept the Chrome prompt or set a `ws://` endpoint → test:`pi/extensions/chromium/index.test.ts`
+- [X] `browser-start.js` exits non-zero with an "occupied" message when the port listens but discovery fails → test:`pi/extensions/chromium/index.test.ts`
+- [X] `browser_viewport` with `width` and `height` changes `window.innerWidth` and `window.innerHeight` of the selected tab → test:`pi/extensions/chromium/browser.test.ts`
+- [X] `browser_viewport` with `deviceScaleFactor: 2` gives `window.devicePixelRatio` 2 and a screenshot twice the CSS size → test:`pi/extensions/chromium/browser.test.ts`
+- [X] `browser_viewport` with `clear: true` removes the override → test:`pi/extensions/chromium/browser.test.ts`
 *** Edge cases
-- [ ] The viewport override stays on its tab across navigation and does not apply to another tab → test:`pi/extensions/chromium/browser.test.ts`
-- [ ] `browser_viewport` rejects `clear: true` together with dimensions, and dimensions without both `width` and `height` → test:`pi/extensions/chromium/index.test.ts`
-- [ ] A malformed endpoint setting (not `http(s)://` or `ws(s)://`) fails with an error that names the setting → test:`pi/extensions/chromium/index.test.ts`
+- [X] The viewport override stays on its tab across navigation and does not apply to another tab → test:`pi/extensions/chromium/browser.test.ts`
+- [X] `browser_viewport` rejects `clear: true` together with dimensions, and dimensions without both `width` and `height` → test:`pi/extensions/chromium/index.test.ts`
+- [X] A malformed endpoint setting (not `http(s)://` or `ws(s)://`) fails with an error that names the setting → test:`pi/extensions/chromium/index.test.ts`
+- [X] When the WebSocket fallback starts, the user gets a pi notification and a footer status that say to accept the Chrome prompt; the status clears when the attempt ends → test:`pi/extensions/chromium/index.test.ts` `an http endpoint without HTTP discovery connects through the bare browser WebSocket path`
+- [X] Browser tools reuse an open connection and replace a closed one → test:`pi/extensions/chromium/index.test.ts` `an open connection is reused, a closed one is replaced, and concurrent calls share one connection attempt`
+- [X] Concurrent browser tool calls share one connection attempt → test:`pi/extensions/chromium/index.test.ts` `an open connection is reused, a closed one is replaced, and concurrent calls share one connection attempt`
 *** Anti-criteria
-- [ ] Must not: start a second browser when the configured port is occupied.
-- [ ] Must not: make the live test use the browser on port 9222.
-- [ ] Must not: change the targeting contract (`tabId` / `frameId` semantics) or the existing tool parameters.
+- [X] Must not: start a second browser when the configured port is occupied.
+- [X] Must not: make the live test use the browser on port 9222.
+- [X] Must not: change the targeting contract (`tabId` / `frameId` semantics) or the existing tool parameters.
 
 ** Decisions
 - Endpoint from environment variable `PI_CHROMIUM_CDP` (a URL; default `http://localhost:9222`) :: `http(s)://` selects HTTP discovery (`browserURL`); `ws(s)://` selects a direct connection (`browserWSEndpoint`). `browser-start.js` takes the port from the same variable, which also lets a test use a free port. (settled: user-approved)
@@ -58,61 +63,91 @@ Accepted. Spike first: the chrome://inspect WebSocket path is unverified. Diagno
 - A separate `browser_viewport` tool :: the override also matters for `browser_eval` and `browser_inspect` layout checks, not only screenshots. A batch of sizes is a codemode sequence of `browser_viewport` and `browser_screenshot` calls. The override lives on the tab until cleared, the tab closes, or the connection is replaced. (settled: user-approved)
   Rejected:
   - A `viewport` option on `browser_screenshot`: other tools could not see the emulated size, and each screenshot would set and reset the override.
+- Attach to the user's own Chrome in chrome://inspect mode, with one connection per pi session :: interactive and exploratory work needs the user's logged-in sessions and the tabs they refer to. Chrome asks to confirm each new connection, so the extension keeps one connection, notifies the user while the prompt waits, and waits 60 s. (settled: user-approved 2026-12-04)
+  Rejected:
+  - Start a disposable browser automatically: it cannot see the user's sessions or tabs. It stays the choice for orthogonal work, through `browser-start.js`.
+  - A persistent debug profile started with `--remote-debugging-port`: no prompt, but the user would have to browse in a second Chrome.
+  - A shared relay process: one prompt per Chrome launch instead of per pi session, at the cost of multiplexing CDP clients and a background process.
 
-** Risks
-- The chrome://inspect mode may need the browser GUID path (`/devtools/browser/<id>`, as in `DevToolsActivePort`), not the bare `/devtools/browser` that the task assumes. The spike decides; if no path works without the GUID, the fallback reduces to a clear error plus `ws://` configuration.
-- The Chrome confirmation prompt needs a person. The spike and any live check of this mode are manual; automated tests cover it only with a fake server.
+** Shipped
+- MODIFIED :: `pi/extensions/chromium/README.md` -- `## Connection` documents `PI_CHROMIUM_CDP`, the chrome://inspect mode and its fallback, prompt and reuse behaviour, and the three connection errors; `## Tools` adds `browser_viewport`; `## Tests` covers the new regressions.
+- MODIFIED :: `pi/skills/chromium/SKILL.md` -- the intro states the endpoint setting, the chrome://inspect attach and what to do when the prompt times out; adds `browser_viewport`; `browser-start.js` usage names the occupied-port exit.
+- New module `pi/extensions/chromium/connection.ts`; new tool `browser_viewport`.
 
+** Gotchas
+- The chrome://inspect path cannot be tested automatically, because Chrome's prompt needs a person. `index.test.ts` covers it with a local 404 server and a mocked `puppeteer.connect`; a change to that path needs a manual check against a real Chrome.
+- A mutation of the occupied-port check in `browser-start.js` makes its test launch a real Chrome on the test port.
+
+** Follow-ups
+- [[task:10a6c52d-53a5-4ab6-91af-c8963fd84194][Chromium pi-integration test fails on pi's "No models available" stderr warning]]
+- [[task:c63432ce-f066-4ba3-891c-3724deeeeb16][Chromium live OOPIF test fails on macOS without a 127.0.0.2 loopback alias]]
 * Plan
 
-** TODO Spike: connect to a chrome://inspect-enabled Chrome :spike:
+** DONE Spike: connect to a chrome://inspect-enabled Chrome :spike:
+CLOSED: [2026-12-04 Fri 18:49]
 :PROPERTIES:
 :CUSTOM_ID: 25d92822-cc4a-437e-8914-0562e934f4ca
 :CREATED: [2026-11-28 Sat 16:25]
 :END:
-Acceptance criteria:
-- Record in `* Implementation`: the listening port, the `/json/version` and `/json/list` responses, and the `DevToolsActivePort` content for a disposable-profile Chrome with remote debugging enabled from chrome://inspect.
-- Record whether Puppeteer `connect({browserWSEndpoint})` succeeds with `ws://127.0.0.1:<port>/devtools/browser`, and with the GUID path, after the user accepts the prompt.
-- Record whether `Target.getTargets` and a page attach work on that connection.
-- Must not: use the user's default Chrome profile or the browser on port 9222.
+:LOGBOOK:
+- State "DONE" from "TODO" [2026-12-04 Fri 18:49]
+:END:
 
-Needs the user to enable the toggle and accept the prompt. Probe script under `.tmp/`.
-
-** TODO Configurable endpoint, WebSocket fallback and failure diagnosis :ext:
+** DONE Configurable endpoint, WebSocket fallback and failure diagnosis :ext:
+CLOSED: [2026-12-04 Fri 18:49]
 :PROPERTIES:
 :CUSTOM_ID: bd7fd06d-5b52-4239-9032-607ed452bd2f
 :CREATED: [2026-11-28 Sat 16:25]
 :BLOCKED-BY: 25d92822-cc4a-437e-8914-0562e934f4ca
+:STARTED: [2026-11-28 Sat 16:43]
 :END:
-Acceptance criteria:
-- The endpoint, fallback and diagnosis criteria in `** Acceptance`.
-- `browser_nav` description no longer hard-codes `localhost:9222`.
-- README `## Tests` and connection paragraph, and SKILL.md intro, describe `PI_CHROMIUM_CDP` and both errors.
+:LOGBOOK:
+- State "DONE" from "STARTED" [2026-12-04 Fri 18:49]
+- State "STARTED" from "TODO" [2026-11-28 Sat 16:43]
+:END:
 
-Change `ensureBrowser` in `pi/extensions/chromium/index.ts`; put the probe and error text in a small exported module so `index.test.ts` can test it with a local `node:http` server and a closed port.
-
-** TODO browser-start.js: occupied-port detection and configurable port :skill:
+** DONE browser-start.js: occupied-port detection and configurable port :skill:
+CLOSED: [2026-11-28 Sat 16:43]
 :PROPERTIES:
 :CUSTOM_ID: 543c8f59-34e5-4f6c-be41-04b3050166fc
 :CREATED: [2026-11-28 Sat 16:25]
 :END:
-Acceptance criteria:
-- With a listening port whose `/json/version` returns 404, `browser-start.js` exits non-zero, names the port and chrome://inspect mode, and spawns nothing.
-- With `PI_CHROMIUM_CDP` set, it probes and launches on that port.
-- Must not: change the no-configuration behaviour on a free or discovery-enabled 9222.
+:LOGBOOK:
+- State "DONE" from "TODO" [2026-11-28 Sat 16:43]
+:END:
 
-`debugPortLive` in `pi/skills/chromium/browser-start.js`. The test spawns the script against a 404 server on a free port; it exits before `findBrowser`.
-
-** TODO browser_viewport tool :ext:
+** DONE browser_viewport tool :ext:
+CLOSED: [2026-11-28 Sat 16:43]
 :PROPERTIES:
 :CUSTOM_ID: 5d7040d3-19c5-4f41-9f9d-cbde4db4e3b7
 :CREATED: [2026-11-28 Sat 16:25]
 :END:
-Acceptance criteria:
-- The viewport criteria in `** Acceptance`.
-- Parameters: target IDs, `width`, `height`, optional `deviceScaleFactor` (default 1), optional `mobile`, optional `clear`. The result reports the applied metrics and the target.
-- README `## Tools` and SKILL.md list `browser_viewport`, with a batch example of several sizes.
+:LOGBOOK:
+- State "DONE" from "TODO" [2026-11-28 Sat 16:43]
+:END:
 
-Use `page.setViewport(viewport | null)` (puppeteer-core 25.16.0 accepts `null` to clear).
+** DONE Low-friction attach to the user's chrome://inspect Chrome :ext:
+CLOSED: [2026-12-04 Fri 19:07]
+:PROPERTIES:
+:CUSTOM_ID: faa9796b-74ad-45fe-aaaa-28b7be440dc1
+:CREATED: [2026-12-04 Fri 19:01]
+:STARTED: [2026-12-04 Fri 19:01]
+:END:
+:LOGBOOK:
+- Created [2026-12-04 Fri 19:01]
+- State "STARTED" from "TODO" [2026-12-04 Fri 19:01]
+- State "DONE" from "STARTED" [2026-12-04 Fri 19:07]
+:END:
 
 * Implementation
+- `pi/extensions/chromium/connection.ts` holds `parseEndpoint`, `connectBrowser` and `fallbackEndpoint`; the internal `probe` and `explain` build the errors. `connectBrowser` probes only after a failed connection, so a working browser costs no extra request.
+- The diagnosis has a third case: port open, discovery 200, connection failed. Its error points to the README section on keeping puppeteer-core in step with Chrome.
+- `browser-start.js` probes the host and port of `PI_CHROMIUM_CDP` but always launches a local browser on that port.
+- The fallback notice needs the running tool call's `ctx`: tools register through a local `registerTool` wrapper in `index.ts` that records it, because a `ctx` captured at session start goes stale after session replacement.
+
+* Validation
+- chrome://inspect mode, Google Chrome 158.0.8127.108, 2026-12-04:
+  - `/json/version` and `/json/list` return 404. Puppeteer connects through both the bare `ws://127.0.0.1:<port>/devtools/browser` and the GUID path after the user accepts the prompt; `Target.getTargets` and a page attach work.
+  - Four sequential connections to the user's Chrome on 9222: only the accepted first one succeeded; the user saw a prompt for each of the others. The setting survived a restart of a disposable-profile Chrome, on the same port.
+- End to end in pi 1.8.0 against the user's Chrome on 9222, after `/reload`: one prompt for the first browser tool call, none for the next; the warning notification and footer status showed while Chrome waited, and the status cleared after acceptance. `browser_tabs` listed only the user's page, not the `browser_ui` targets.
+- Mutation checks, one at a time, each failing its own test: no TCP probe in the diagnosis; no occupied check in `browser-start.js`; no fallback; no connection reuse; no shared connection attempt (`=` for `??=`); no `onFallback` notice.

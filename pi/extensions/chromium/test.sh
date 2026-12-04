@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 source ../test/support/locked-tools.sh
 
 "$TSC" --noEmit --strict --target es2022 --module nodenext --moduleResolution nodenext \
-  --allowImportingTsExtensions --skipLibCheck index.ts targets.ts index.test.ts browser.test.ts pi-integration.test.ts
+  --allowImportingTsExtensions --skipLibCheck index.ts targets.ts connection.ts index.test.ts browser.test.ts pi-integration.test.ts
 "$TSX" --test ./index.test.ts ./pi-integration.test.ts
 
 if [[ -n "${CHROMIUM:-}" ]]; then

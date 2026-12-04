@@ -2,7 +2,21 @@
 
 Controls an existing Chromium instance through Chrome DevTools Protocol (CDP).
 Chromium must be reachable at `http://localhost:9222`, normally by starting it
-with `--remote-debugging-port=9222`.
+with `--remote-debugging-port=9222`, or at the endpoint in `PI_CHROMIUM_CDP`.
+
+## Connection
+
+The environment variable `PI_CHROMIUM_CDP` sets the CDP endpoint as a URL. Unset or empty selects `http://localhost:9222`. An `http://` or `https://` URL selects HTTP discovery (`GET /json/version`) at that host and port. A `ws://` or `wss://` URL connects directly to that browser WebSocket, for example `ws://127.0.0.1:9222/devtools/browser/<id>`, and makes no HTTP request. Any other value fails with an error that names the setting. The extension reads the setting at each connection, so a change applies at the next reconnect. The chromium skill's `browser-start.js` takes its port from the same setting.
+
+Chrome with remote debugging enabled from chrome://inspect lets the extension drive the user's own browser, with its logged-in sessions and open tabs. In this mode Chrome serves no HTTP discovery (`/json/version` and `/json/list` return 404) and asks the user to accept a prompt for each new CDP connection. The setting survives a Chrome restart. Chrome can listen on 9222 or on a port of its own choice (in tests, a second Chrome chose another port while 9222 was busy). The port is the first line of `DevToolsActivePort` in the browser's profile directory. With the default endpoint, or `PI_CHROMIUM_CDP=http://localhost:<port>` for another port, the extension tries the bare browser WebSocket `ws://<host>:<port>/devtools/browser` when HTTP discovery fails on an open port. That path needs no browser ID. While it waits, up to 60 seconds, for the user to accept the prompt, the extension shows a pi notification and a footer status.
+
+To keep prompts to one for each pi session, the extension keeps its connection open and reuses it for all browser tools; concurrent calls share one connection attempt. A new prompt appears after an extension reload, a new pi session, a Chrome restart, or a lost connection, and for each other pi session that uses the browser.
+
+When a connection fails, a TCP probe and the `/json/version` status select the error:
+
+- Port closed :: the error says that no browser listens on the endpoint, and names `browser-start.js` and `PI_CHROMIUM_CDP`.
+- Port open, no HTTP discovery, WebSocket fallback failed :: the error names the `/json/version` status, the fallback failure and chrome://inspect mode. A Chrome with remote debugging enabled from chrome://inspect listens without HTTP discovery. Accept the Chrome prompt, or set `PI_CHROMIUM_CDP` to the browser WebSocket URL.
+- Discovery works, connection fails :: usually a puppeteer-core that is too old for the running Chrome; see [#Keep puppeteer-core in step with Chrome](#keep-puppeteer-core-in-step-with-chrome).
 
 ## Tools
 
@@ -13,6 +27,17 @@ with `--remote-debugging-port=9222`.
 - `browser_inspect`: query rendered text, explicit raw text, HTML, attributes, counts, visibility, or existence in the selected frame.
 - `browser_cookies`: list cookies for the selected frame's URL.
 - `browser_pick`: show an overlay inside the selected frame so the user can select DOM elements.
+- `browser_viewport`: emulate a viewport (`width`, `height`, optional `deviceScaleFactor`, default 1, and `mobile`, default false) on the selected target's tab through `Emulation.setDeviceMetricsOverride`, or remove the override with `clear: true`. `width` and `height` are both required unless `clear` is set, and `clear` cannot be combined with them. The override applies to the whole tab, stays across navigation, and affects all browser tools on that tab until it is cleared, the tab closes, or the connection is replaced. The result reports the applied metrics in `details.viewport` (`null` after clear).
+
+A layout check at several sizes is a sequence of `browser_viewport` and `browser_screenshot` (or `browser_eval`) calls, for example in one codemode script:
+
+```json
+{"tool":"browser_viewport","arguments":{"width":390,"height":844,"deviceScaleFactor":2,"mobile":true}}
+{"tool":"browser_screenshot","arguments":{"waitFor":"main"}}
+{"tool":"browser_viewport","arguments":{"width":1280,"height":800}}
+{"tool":"browser_screenshot","arguments":{"waitFor":"main"}}
+{"tool":"browser_viewport","arguments":{"clear":true}}
+```
 
 There are no slash commands or default keybindings. The extension has no custom
 Pi TUI component; `browser_pick` instead needs a visible browser page and a
@@ -64,7 +89,7 @@ bash pi/extensions/chromium/test.sh
 CHROMIUM=$(command -v chromium) bash pi/extensions/chromium/test.sh
 ```
 
-Run from the repository root after installing the locked Node dependencies. The runner type-checks the extension and executes routing regressions plus an installed-Pi RPC loading check. `scripts/check.sh` includes this runner. Set `CHROMIUM` to enable the live test, which starts a disposable headless browser and local HTTP server, verifies an out-of-process cross-origin iframe, and exercises frame actions and stale-target rejection. It also checks rendered versus raw inspection beside script/style/hidden siblings, hidden roots, result-string contracts, and output boundaries below, at and above the limit. It does not use the browser on port 9222. Screenshots remain under repository-root `.tmp/` for visual inspection; the disposable profile is removed.
+Run from the repository root after installing the locked Node dependencies. The runner type-checks the extension and executes routing regressions plus an installed-Pi RPC loading check. `scripts/check.sh` includes this runner. Set `CHROMIUM` to enable the live test, which starts a disposable headless browser and local HTTP server, verifies an out-of-process cross-origin iframe, and exercises frame actions and stale-target rejection. It also checks rendered versus raw inspection beside script/style/hidden siblings, hidden roots, result-string contracts, and output boundaries below, at and above the limit. A second live test connects through a `ws://` `PI_CHROMIUM_CDP` endpoint and checks `browser_viewport` size, device scale factor, screenshot size, persistence across navigation, isolation from another tab, and clear. The live tests do not use the browser on port 9222. The routing regressions also cover the endpoint setting, both connection errors (against a closed port and a local 404 server), the WebSocket fallback (attempted, successful, and skipped when discovery works), and `browser-start.js` against a 404 server. Screenshots remain under repository-root `.tmp/` for visual inspection; the disposable profile is removed.
 
 ## Dependencies
 

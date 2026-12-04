@@ -1,13 +1,16 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { StringEnum } from "@earendil-works/pi-ai";
 import { Text } from "@earendil-works/pi-tui";
 import puppeteer, { type Browser } from "puppeteer-core";
 import { BrowserTargets, targetText } from "./targets.ts";
+import { connectBrowser, parseEndpoint } from "./connection.ts";
 import { readFile } from "node:fs/promises";
 
-const CDP_URL = "http://localhost:9222";
 const CONNECT_TIMEOUT = 5000;
+// The chrome://inspect fallback waits for a person to accept Chrome's prompt.
+const FALLBACK_TIMEOUT = 60000;
+const STATUS_KEY = "chromium";
 const INSPECT_RESULT_LIMIT = 12000;
 const INSPECT_TRUNCATION_MARKER = `\n[truncated: result limited to ${INSPECT_RESULT_LIMIT} characters]`;
 
@@ -25,31 +28,45 @@ const targetParameters = {
 
 export default function (pi: ExtensionAPI) {
   let browser: Browser | null = null;
+  let connecting: Promise<Browser> | null = null;
+  // The context of the running tool call. A context captured at session start
+  // goes stale after session replacement, so each call supplies its own.
+  let toolContext: ExtensionContext | undefined;
+
+  const registerTool: ExtensionAPI["registerTool"] = tool => pi.registerTool({
+    ...tool,
+    async execute(toolCallId, params, signal, onUpdate, ctx) {
+      toolContext = ctx;
+      try {
+        return await tool.execute(toolCallId, params, signal, onUpdate, ctx);
+      } finally {
+        toolContext = undefined;
+      }
+    },
+  });
+
+  /** Tells the user that Chrome waits for them; each new connection to a chrome://inspect Chrome asks again. */
+  function promptNotice(url: string) {
+    const ctx = toolContext;
+    if (!ctx?.hasUI) return;
+    ctx.ui.notify(`Chrome asks to allow remote debugging (${url}). Accept the prompt in Chrome within ${FALLBACK_TIMEOUT / 1000} s.`, "warning");
+    ctx.ui.setStatus(STATUS_KEY, "Accept the Chrome remote-debugging prompt");
+    return { done: () => ctx.ui.setStatus(STATUS_KEY, undefined) };
+  }
 
   async function ensureBrowser(): Promise<Browser> {
-    // Check if existing connection is still alive
-    if (browser) {
-      try {
-        // Quick liveness check
-        await browser.version();
-        return browser;
-      } catch {
-        browser = null;
-      }
-    }
-
-    let timer: ReturnType<typeof setTimeout>;
-    try {
-      browser = await Promise.race([
-        puppeteer.connect({ browserURL: CDP_URL, defaultViewport: null }),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error("Connection timeout")), CONNECT_TIMEOUT);
-        }),
-      ]);
-      return browser;
-    } finally {
-      clearTimeout(timer!);
-    }
+    // Reuse an open connection: to a chrome://inspect Chrome, every new connection needs the user to accept a prompt.
+    if (browser?.connected) return browser;
+    browser = null;
+    // Concurrent callers share one attempt, so that they cause one prompt, not several.
+    connecting ??= connectBrowser(
+      // Read per connection so that a changed setting applies on the next reconnect.
+      parseEndpoint(),
+      options => puppeteer.connect(options),
+      { timeout: CONNECT_TIMEOUT, fallbackTimeout: FALLBACK_TIMEOUT, onFallback: promptNotice },
+    ).finally(() => { connecting = null; });
+    browser = await connecting;
+    return browser;
   }
 
   const targets = new BrowserTargets(ensureBrowser);
@@ -67,11 +84,11 @@ export default function (pi: ExtensionAPI) {
   // ------------------------------------------------------------------
   // browser_nav — Navigate to a URL
   // ------------------------------------------------------------------
-  pi.registerTool({
+  registerTool({
     name: "browser_nav",
     label: "Browser Navigate",
     description:
-      "Navigate the selected tab/frame to a URL and return its stable target IDs. Connects to Chromium on localhost:9222 (must be started with --remote-debugging-port=9222).",
+      "Navigate the selected tab/frame to a URL and return its stable target IDs. Connects to the CDP endpoint in PI_CHROMIUM_CDP (default http://localhost:9222).",
     promptSnippet: "Navigate a stable browser target, optionally in a new tab",
     promptGuidelines: [
       "Browser tools reuse the exact selected tab/frame when IDs are omitted. Use browser_tabs to choose a tabId; browser_tabs({tabId}) selects its main frame and lists its frameIds. Missing targets fail without fallback.",
@@ -107,7 +124,7 @@ export default function (pi: ExtensionAPI) {
   // ------------------------------------------------------------------
   // browser_eval — Evaluate JavaScript in the selected frame
   // ------------------------------------------------------------------
-  pi.registerTool({
+  registerTool({
     name: "browser_eval",
     label: "Browser Eval",
     description:
@@ -153,7 +170,7 @@ export default function (pi: ExtensionAPI) {
   // ------------------------------------------------------------------
   // browser_tabs — List open tabs grouped by window
   // ------------------------------------------------------------------
-  pi.registerTool({
+  registerTool({
     name: "browser_tabs",
     label: "Browser Tabs",
     description: "List stable tab IDs grouped by window, without URLs. Supply tabId to select that tab's main frame and enumerate only its frames and URLs.",
@@ -204,7 +221,7 @@ export default function (pi: ExtensionAPI) {
   // ------------------------------------------------------------------
   // browser_screenshot — Capture current viewport
   // ------------------------------------------------------------------
-  pi.registerTool({
+  registerTool({
     name: "browser_screenshot",
     label: "Browser Screenshot",
     description:
@@ -290,9 +307,62 @@ export default function (pi: ExtensionAPI) {
   });
 
   // ------------------------------------------------------------------
+  // browser_viewport — Emulate a viewport size on the selected tab
+  // ------------------------------------------------------------------
+  registerTool({
+    name: "browser_viewport",
+    label: "Browser Viewport",
+    description:
+      "Emulate a viewport size and device scale factor on the selected target's tab, or clear the override with clear: true. " +
+      "The override applies to the whole tab, stays across navigation, and affects all other browser tools on that tab until cleared, " +
+      "the tab closes, or the connection is replaced.",
+    promptSnippet: "Emulate or clear a viewport size on the selected tab",
+    executionMode: "sequential",
+    parameters: Type.Object({
+      ...targetParameters,
+      width: Type.Optional(Type.Integer({ minimum: 1, description: "Viewport width in CSS pixels. Requires height." })),
+      height: Type.Optional(Type.Integer({ minimum: 1, description: "Viewport height in CSS pixels. Requires width." })),
+      deviceScaleFactor: Type.Optional(Type.Number({ exclusiveMinimum: 0, description: "Device pixels per CSS pixel. Default: 1." })),
+      mobile: Type.Optional(Type.Boolean({ description: "Emulate a mobile viewport (meta viewport, overlay scrollbars). Default: false." })),
+      clear: Type.Optional(Type.Boolean({ description: "Remove the override. Cannot be combined with width, height, deviceScaleFactor or mobile." })),
+    }),
+    async execute(_toolCallId, params) {
+      const metrics = [params.width, params.height, params.deviceScaleFactor, params.mobile];
+      if (params.clear) {
+        if (metrics.some(value => value !== undefined)) {
+          throw new Error("clear: true cannot be combined with width, height, deviceScaleFactor or mobile.");
+        }
+      } else if (params.width === undefined || params.height === undefined) {
+        throw new Error("Supply both width and height, or clear: true.");
+      }
+      const { page, target } = await targets.resolve(params);
+      const viewport = params.clear ? null : {
+        width: params.width!,
+        height: params.height!,
+        deviceScaleFactor: params.deviceScaleFactor ?? 1,
+        isMobile: params.mobile ?? false,
+      };
+      await page.setViewport(viewport);
+      const text = viewport
+        ? `Viewport: ${viewport.width}x${viewport.height} at ${viewport.deviceScaleFactor}x${viewport.isMobile ? ", mobile" : ""}`
+        : "Viewport override cleared";
+      return {
+        content: [{ type: "text", text: `${targetText(target)}\n${text}` }],
+        details: { target, viewport },
+      };
+    },
+    renderCall(args, theme) {
+      let text = theme.fg("toolTitle", theme.bold("browser_viewport "));
+      text += theme.fg("muted", args.clear ? "clear" : `${args.width}x${args.height}`);
+      if (args.deviceScaleFactor) text += theme.fg("dim", ` @${args.deviceScaleFactor}x`);
+      return new Text(text, 0, 0);
+    },
+  });
+
+  // ------------------------------------------------------------------
   // browser_inspect — Extract text/attributes from elements
   // ------------------------------------------------------------------
-  pi.registerTool({
+  registerTool({
     name: "browser_inspect",
     label: "Browser Inspect",
     description:
@@ -408,7 +478,7 @@ export default function (pi: ExtensionAPI) {
   // ------------------------------------------------------------------
   // browser_cookies — Show cookies for the selected frame URL
   // ------------------------------------------------------------------
-  pi.registerTool({
+  registerTool({
     name: "browser_cookies",
     label: "Browser Cookies",
     description: "Display cookies for the selected frame's URL, including domain, path, httpOnly and secure flags.",
@@ -434,7 +504,7 @@ export default function (pi: ExtensionAPI) {
   // ------------------------------------------------------------------
   // browser_pick — Interactive element picker
   // ------------------------------------------------------------------
-  pi.registerTool({
+  registerTool({
     name: "browser_pick",
     label: "Browser Pick",
     description:

@@ -195,6 +195,26 @@ CLOSED: [2026-12-04 Fri 17:42]
 Bring the herdr-orch and org-tasks surfaces (herdr-app mods and layout, Herdr TUI plugins, Pi extensions, oh) in line with herdr-app 0.1.20, herdr-core 0.1.23 and Pi 1.8.0. Track upstream closely: prefer bundled mods, layouts and APIs to local forks, and raise version floors freely, because every client is synced. Review evidence: .tmp/upstream-review/ (gitignored, this machine only).
 
 * Fixes
+** TODO Chromium pi-integration test fails on pi's "No models available" stderr warning :ext:chromium:
+:PROPERTIES:
+:CUSTOM_ID: 10a6c52d-53a5-4ab6-91af-c8963fd84194
+:CREATED: [2026-12-04 Fri 20:12]
+:END:
+:LOGBOOK:
+- Created [2026-12-04 Fri 20:12]
+:END:
+pi/extensions/chromium/pi-integration.test.ts asserts empty stderr. pi 1.7.0 and 1.8.0 write "Warning: No models available ..." to stderr under the isolated test HOME, so bash pi/extensions/chromium/test.sh exits 1 although the tool-list assertion passes. Seen before and after the chrome://inspect attach and viewport change (design/log/2026-11-28-chromium-cdp-updates.org).
+
+** TODO Chromium live OOPIF test fails on macOS without a 127.0.0.2 loopback alias :ext:chromium:
+:PROPERTIES:
+:CUSTOM_ID: c63432ce-f066-4ba3-891c-3724deeeeb16
+:CREATED: [2026-12-04 Fri 20:12]
+:END:
+:LOGBOOK:
+- Created [2026-12-04 Fri 20:12]
+:END:
+The cross-origin iframe test in pi/extensions/chromium/browser.test.ts navigates to 127.0.0.2, which macOS does not route without an lo0 alias, so CHROMIUM=... bash pi/extensions/chromium/test.sh fails there. Seen before and after the chrome://inspect attach and viewport change (design/log/2026-11-28-chromium-cdp-updates.org).
+
 * Upstream issues
 
 * Chores
@@ -324,13 +344,17 @@ Origin:
 Evidence:
 Wide retro 2026-11-27: reviewers rebuilt baselines by hand in about 5 sessions with git archive exports and ad-hoc runners; one git-aware check in an export silently ran against the enclosing worktree.
 
-** TODO Chromium extension improvements :ext:chromium:
+** DONE Chromium extension improvements :ext:chromium:
+CLOSED: [2026-12-04 Fri 20:13]
 :PROPERTIES:
 :CUSTOM_ID: 917b499c-c66d-4803-9327-9c1bc6801d3f
 :CREATED: [2026-11-28 Sat 15:14]
+:STARTED: [2026-11-28 Sat 16:43]
 :END:
 :LOGBOOK:
 - Created [2026-11-28 Sat 15:14]
+- State "STARTED" from "TODO" [2026-11-28 Sat 16:43]
+- State "DONE" from "STARTED" [2026-12-04 Fri 20:13]
 :END:
 #+IMPORT: [[plan:2026-11-28-chromium-cdp-updates.org]]
 The chromium extension (pi/extensions/chromium) cannot reach a Chrome whose remote debugging was enabled from chrome://inspect, and it cannot emulate a viewport size. Both gaps push an agent into writing its own CDP driver.
