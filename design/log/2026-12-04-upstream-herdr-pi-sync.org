@@ -1,0 +1,297 @@
+#+TITLE: Upstream herdr / pi changes sync - 261204
+#+DATE: 2026-12-04 Fri
+#+PARENT: [[task:38ca0ab5-2f79-4749-908a-34f8f838e5df][Upstream herdr / pi changes sync - 261204]]
+#+SETUPFILE: ../../TASKS.setup.org
+#+STATUS: Complete
+#+SPEC: [[proj:herdr-app/README.md]]
+#+SPEC: [[proj:skills/herdr-orch/design.org]]
+#+SPEC: [[proj:skills/herdr-orch/README.org]]
+
+* Intent
+Align the herdr-orch and org-tasks surfaces with herdr-app 0.1.20, herdr-core 0.1.23 and Pi 1.8.0. Use upstream layouts, mods and APIs in place of local forks wherever upstream covers the need, so that each upstream release costs less to take in. All clients are synced, so version floors move freely and no backward-compatibility path is kept.
+
+* Summary
+*Level:* MVP · *Tests:* smoke · *Docs:* README
+
+herdr-orch and org-tasks track herdr-app 0.1.20, herdr-core 0.1.23 and Pi 1.8.0. The desktop layout `herdr-app/layouts/herdr-orch.json` is a generated copy of shipped 0.1.20 `main` (shipped `sheet-*` mods) with the org-tasks, quota and CPU/RAM blocks; the `orch-spaces` fork is gone. The local mods use the 0.1.16 to 0.1.20 mod APIs. `oh` turns core keep off for its children, so herdr-core's OSC 7577 resume cannot bring one back without its environment. The herdr-orch Pi extension adds delegated Pi child usage to the parent session with `pi.appendUsage`. The Herdr TUI plugins are unchanged, because Herdr is still 0.9.5. Review evidence was in gitignored `.tmp/upstream-review/` and `.tmp/upstream-sync/` on xps15.
+
+** Scope
+*** In scope
+- herdr-app: replace `herdr-app/layouts/herdr-orch.json` with a copy of the 0.1.20 shipped `main` plus three local blocks; retire `herdr-app/mods/orch-spaces/` (with its tests and the dotfiles `agents.nix` leaf).
+- herdr-app mods `herdr-orch`, `org-tasks`, `system`: hosting in that layout, and the 0.1.16 to 0.1.20 mod APIs (`checking()`, `window()?.visible`, `FolderWatch.cancel()`, `mod.json` `palette`).
+- `oh` under herdr-core 0.1.23: OSC 7577 resume of kept terminals, which includes every `oh` child (the `herdr.space`/`herdr.tab` labels make a terminal kept); child names in the sheet-side helper rows.
+- Pi 1.8.0: development SDK pin; `pi.appendUsage` for delegated child usage in the herdr-orch Pi extension.
+- Review checkpoint in `skills/herdr-orch/design.org` section 'API reviews'; Pi minimum in `skills/herdr-orch/README.org` section 'Requirements'; `herdr-app/README.md`.
+*** Out of scope
+- Herdr TUI plugins (`herdr/plugins/`): no upstream change since 0.9.5.
+- `emacs-magit` and `emacs-plan` mods, and layout `link_handlers`.
+- Filing upstream issues: the plan drafts the text; the user files it.
+- macOS validation beyond what the owner reports.
+
+** Acceptance
+*** Core functionality
+- [X] The repository tracks no `orch-spaces` mod. → cmd:`test -z "$(git ls-files herdr-app/mods/orch-spaces)"`
+- [X] The dotfiles `agents.nix` links no `orch-spaces` leaf. → cmd:`! grep -q orch-spaces ../agents.nix`
+- [X] `herdr-app/layouts/herdr-orch.json` uses the shipped `sheet-side`, `sheet-tabs` and `sheet-pane` mods. → cmd:`jq -e '[..|objects|.mod?|strings] as $m | all(("sheet-side","sheet-tabs","sheet-pane"); IN($m[]))' herdr-app/layouts/herdr-orch.json`
+- [X] `herdr-app/layouts/herdr-orch.json` names no local mod other than `org-tasks`, `herdr-orch` and `system`. → cmd:`jq -e '[..|objects|.mod?|strings] - ["sheet-side","sheet-tabs","sheet-pane","files","changes","org-tasks","herdr-orch","system"] == []' herdr-app/layouts/herdr-orch.json`
+- [X] On Linux, herdr-app 0.1.20 shows the org-tasks widget at the foot of the work column.
+- [X] On Linux, herdr-app 0.1.20 shows the quota widget.
+- [X] On Linux, herdr-app 0.1.20 shows the CPU/RAM widget.
+- [X] The three widgets are still present after an app restart.
+- [X] No local mod runs a process while `herdr-app check` runs. → test:`herdr-app/tests/` (checking guard tests)
+- [X] Each polling mod stops its timer work while `window()?.visible` is false. → test:`herdr-app/tests/` (visibility tests)
+- [X] The org-tasks mod cancels a superseded folder watch. → test:`herdr-app/tests/org-tasks-ui.test.mjs`
+- [X] The command palette lists the org-tasks select and toggle entries.
+- [X] The command palette lists the quota popup entry.
+- [X] After a disposable core stops and starts, no `oh` child comes back as an unmanaged Pi session. → test:`skills/herdr-orch/scripts/test/herdr_orch/hc_test.clj` `hc-launch-turns-core-keep-off-after-adoption`
+- [X] An `oh` child's row in the sheet-side helper list shows its persona and task prefix (`hc run --name <persona>-<task8>`). Revised 2026-12-04 from "shows its `oh` label"; see ** Decisions.
+- [X] The development SDK pin is Pi 1.8.0. → cmd:`jq -e '.devDependencies["@earendil-works/pi-coding-agent"] == "1.8.0"' package.json`
+- [X] A delivered Pi child's usage growth since its previous item reaches the parent session through `pi.appendUsage`. → test:`pi/extensions/herdr-orch/usage.test.ts`
+- [X] `skills/herdr-orch/design.org` section 'API reviews' records the 2026-12-04 review. → cmd:`grep -q '^- 2026-12-04 ::' skills/herdr-orch/design.org`
+*** Edge cases
+- [X] A fresh `~/.config/herdr-app` (no `seen.json` entry for the local mods) gets the same widget placement as this machine.
+- [X] Switching to the layout leaves the tracked layout file unchanged (no docked copy). → cmd:`jq -e '[..|objects|.mod?|strings] | (index("org-tasks") != null) and (map(select(. == "org-tasks")) | length == 1)' herdr-app/layouts/herdr-orch.json`
+*** Anti-criteria
+- [X] Must not: edit a shipped herdr-app layout or mod file in place (the app moves it aside as `<name>-edited`).
+- [X] Must not: change the Herdr TUI plugins under `herdr/plugins/`.
+- [X] Must not: stop, restart or kill the user's running herdr-core or its terminals; resume tests use a disposable core.
+- [X] Must not: make a live provider call from an automated test.
+
+** Decisions
+- Layout: a copy of the 0.1.20 shipped `main` as `herdr-app/layouts/herdr-orch.json`, using the shipped `sheet-*` mods, plus three blocks: `org-tasks` at the foot of the work column (as in the 0.1.10-based layout), and `herdr-orch` (quota) and `system` (CPU/RAM) at the foot of the sidebar. Retire `orch-spaces`. Only the layout JSON is local; the shipped mod code updates with the app. (settled: user-directed -- over shipped `main` with popup-only widgets)
+  Rejected:
+  - Shipped `main` with no copy: it takes no local block (hosting spike), so the widgets would be popups or one tab's split pane only.
+  - Carry the 0.1.15 to 0.1.20 bundled changes into `orch-spaces` and keep the 0.1.10-based layout: highest recurring cost; the layout still misses Settings > Look options.
+  - A copy of 0.1.20 `main` with `orch-spaces` in place of sheet-side: keeps the mod fork that this change removes.
+- Accepted losses with `orch-spaces` :: `oh worktree` state on child rows, `oh.label` as the only row name (sheet-side helper rows show the terminal `name`, which `oh` sets with `hc run --name`), and submodule worktree nesting (upstream `spaces.js` still tests `repo !== top/.git`). No local mod keeps any of them. (settled: user-approved)
+- Child names in the shipped Agents list :: no `oh` change. A child in its own tab is an agent row named by its tab, which `oh` names with the `oh.label` (`name-child-tab!`). A child in a split is a helper row named by the terminal `name`, which `oh` already sets to `<persona>-<task8>` (`child-name` in `cli.clj`). An `oh.label` cannot be the terminal name: nested labels contain `/`, outside the `hc run --name` alphabet, and labels such as `planner-1` repeat across roots, but names must be unique among live terminals.
+  Rejected:
+  - Name the terminal with a slug of the label plus the task prefix: nested labels exceed the 32-character limit.
+- `oh` children are not kept :: after herdr-app adopts a child's terminal, `release-keep!` in `hc.clj` turns core keep off. A core loss then ends the child, and `oh task continue` resumes its session with the round environment. Upstream's `hc keep --off` is the documented switch.
+  Rejected:
+  - Let the child resume and have `oh` adopt it: the resumed Pi has no `HERDR_ORCH_*` variables and a new process witness, so it cannot publish and `close` refuses it; restoring the environment needs a resume path that core does not offer.
+  - Unset `OSC7577_TOKEN` for the child: the kept terminal then comes back as a shell in the child's pane, which `close` also refuses (witness mismatch).
+- Child usage through a child-written sidecar :: the child's Pi extension writes cumulative totals to `<HERDR_ORCH_RESULT>.usage.json`; the parent adds the growth at each delivered item. hc cannot name another terminal's session file, and the herdr-app runtime ledger has no `:child-session`, so the parent cannot read the child transcript.
+  Rejected:
+  - The final assistant message's usage, as in the Pi example: counts one call, not the run.
+  - Add at `oh task collect`: the extension never sees collection.
+- No backward-compatibility path :: floors move to herdr-app 0.1.20, herdr-core 0.1.23 and Pi 1.8.0; old-API fallbacks are removed, not guarded.
+
+** Shipped
+- ADDED :: `scripts/herdr-app-layout.bb` (`write`, `check`) and its test; it generates `herdr-app/layouts/herdr-orch.json` from installed shipped `main`.
+- REMOVED :: `herdr-app/mods/orch-spaces/`, its tests, and the bundled-mod extraction script; the dotfiles `agents.nix` links `AGENTS.local.md` in place of `mods/orch-spaces`.
+- ADDED :: `herdr-app/AGENTS.local.md`, which tells herdr-app agents about the local mods and layout.
+- MODIFIED :: `herdr-app/mods/{herdr-orch,org-tasks,system}`: `checking()` guards, visibility-gated timers, `FolderWatch` cancel, `palette` entries.
+- MODIFIED :: `skills/herdr-orch/scripts/src/herdr_orch/hc.clj` `release-keep!`; `skills/herdr-orch/scripts/docs/contract.md` (placement row, Delivery watcher 'Child usage').
+- ADDED :: `pi/extensions/herdr-orch/usage.ts` and `usage.test.ts`; `delivery.ts` adds child usage at delivery.
+- MODIFIED :: `herdr-app/README.md` (layout and update procedure); `skills/herdr-orch/README.org` section 'Requirements' (Pi 1.8.0); `skills/herdr-orch/design.org` section 'API reviews' (2026-12-04 entry); `package.json` and `package-lock.json` (Pi 1.8.0).
+- Upstream issue text for submodule worktree detection in the shipped mods: [[file:2026-12-04-upstream-herdr-pi-sync/upstream-issue-submodule-linked.md]]. Not filed.
+
+** Risks
+- The layout copy does not receive later changes to shipped `main`. After each app release, compare it with the new shipped `main`; `herdr-app/README.md` gives the procedure.
+- Look options of the layout are saved in `settings.json` `layouts.herdr-orch`; that file is a tracked symlink, so such writes appear as diffs to review and commit.
+- A local `mod.json` `place` other than `none` makes the app dock a copy into the layout and rewrite the tracked file (hosting spike).
+- A child that the window adopts more than 3 s after its launch stays kept (adoption turns keep on again). Measured adoption in the sandbox was well inside that wait.
+
+** Follow-ups
+- File the drafted upstream issue (owner).
+- macOS check of the layout copy and widgets (owner, after `darwin-rebuild`).
+
+* Plan
+** DONE Spike: host the local widgets in the shipped main layout :herdr_app:
+CLOSED: [2026-12-04 Fri 16:23]
+:PROPERTIES:
+:CUSTOM_ID: 16953c4f-5b89-43c0-8cd7-f74c76fe5ca6
+:CREATED: [2026-12-04 Fri 16:07]
+:STARTED: [2026-12-04 Fri 16:20]
+:END:
+:LOGBOOK:
+- Created [2026-12-04 Fri 16:07]
+- State "STARTED" from "TODO" [2026-12-04 Fri 16:20]
+- State "DONE" from "STARTED" [2026-12-04 Fri 16:23]
+:END:
+Acceptance criteria:
+- Implementation records, for `org-tasks`, `herdr-orch` and `system`, whether a `mod.json` `place` docks the mod into shipped `main`, where it lands, and whether it stays after an app restart.
+- Implementation records whether docking needs a folder that `seen.json` does not list, and the one-time manual step for a new machine if docking does not happen by itself.
+- Implementation names the host for the quota widget (dock, floating block or palette popup only).
+- Implementation names the chosen path: shipped `main`, or the fallback clone of 0.1.20 `main`.
+- Must not: edit a shipped layout or mod file. Record `shared.json` `layout` and `layouts/.state/` before the spike and restore them after.
+Docking rule: `~/.config/herdr-app/AGENTS.md` section `Mods: mods/<name>/`.
+
+** DONE Replace the herdr-orch layout with a copy of 0.1.20 main and retire orch-spaces :herdr_app:
+CLOSED: [2026-12-04 Fri 17:17]
+:PROPERTIES:
+:CUSTOM_ID: 4c40cde0-2cc8-4948-a8e7-5858b5e023d3
+:CREATED: [2026-12-04 Fri 16:07]
+:BLOCKED-BY: task:16953c4f-5b89-43c0-8cd7-f74c76fe5ca6
+:STARTED: [2026-12-04 Fri 16:27]
+:END:
+:LOGBOOK:
+- Created [2026-12-04 Fri 16:07]
+- State "STARTED" from "TODO" [2026-12-04 Fri 16:27]
+- State "DONE" from "STARTED" [2026-12-04 Fri 17:17]
+:END:
+Acceptance criteria:
+- `herdr-app/layouts/herdr-orch.json` is the 0.1.20 shipped `main` (with its `options`) plus blocks `org-tasks` (foot of the work column), `herdr-orch` and `system` (foot of the sidebar).
+- `herdr-app/mods/orch-spaces/` and `orch-spaces-*.test.mjs` are removed; `layout-wiring.test.mjs` checks the new layout.
+- The dotfiles `agents.nix` leaf list drops `mods/orch-spaces`; the activation check reports no stale occupant.
+- Every local `mod.json` keeps `place: none`.
+- `herdr-app/README.md` describes the layout and the per-release comparison with shipped `main`; the bundled-mod hash procedure for `orch-spaces` is removed.
+- In the running app, the three widgets show in the layout (screenshot).
+- Each mod sizes its own block in the new layout with no `layout.resize` error.
+- A tracked `herdr-app/AGENTS.local.md`, linked to `~/.config/herdr-app/AGENTS.local.md`, tells app agents which local mods exist and that `oh` owns the `oh.*` labels.
+- `bb scripts/test-herdr-app.bb` exits 0.
+Must not: delete the bundled-mod extraction script unless nothing else uses it.
+
+** DONE Adopt the herdr-app 0.1.16 to 0.1.20 mod APIs in the local mods :herdr_app:
+CLOSED: [2026-12-04 Fri 17:23]
+:PROPERTIES:
+:CUSTOM_ID: b8aca558-e583-4fb2-ae04-274ecc8ee30f
+:CREATED: [2026-12-04 Fri 16:07]
+:BLOCKED-BY: task:4c40cde0-2cc8-4948-a8e7-5858b5e023d3
+:STARTED: [2026-12-04 Fri 17:17]
+:END:
+:LOGBOOK:
+- Created [2026-12-04 Fri 16:07]
+- State "STARTED" from "TODO" [2026-12-04 Fri 17:17]
+- State "DONE" from "STARTED" [2026-12-04 Fri 17:23]
+:END:
+Acceptance criteria:
+- `herdr-orch`, `org-tasks` and `system` start no process when `checking()` is true.
+- Each polling loop in those mods skips its work while `window()?.visible` is false and catches up when the window shows again.
+- The org-tasks watch loop calls `cancel()` on the superseded `FolderWatch`.
+- `mod.json` `palette` lists org-tasks select and toggle, and the quota popup.
+- Each behaviour has a test in `herdr-app/tests/` that fails with the change removed.
+Pattern: the shipped `sheet-side` mod for `watchFolder` cancel and `checking()`.
+
+** DONE Name oh children for the shipped Agents list :herdr_orch:
+CLOSED: [2026-12-04 Fri 17:23]
+:PROPERTIES:
+:CUSTOM_ID: 0074d107-49c6-44e6-bc63-bd56f39e0e92
+:CREATED: [2026-12-04 Fri 16:07]
+:END:
+:LOGBOOK:
+- Created [2026-12-04 Fri 16:07]
+- State "DONE" from "TODO" [2026-12-04 Fri 17:23]
+:END:
+Acceptance criteria:
+- The sheet-side helper row of an `oh` child shows a name derived from its `oh` label.
+- The name meets the `hc run --name` rule (1-32 of a-z 0-9 - _, unique among live terminals) for every label that `oh` can generate.
+- Must not: remove the `oh.label` label; the Herdr TUI tree and `oh` read it.
+See `launch!` in `skills/herdr-orch/scripts/src/herdr_orch/hc.clj` and `subRow` in the shipped `sheet-side/agents.js`.
+
+** DONE Handle OSC 7577 resume of kept oh children :herdr_orch:
+CLOSED: [2026-12-04 Fri 17:34]
+:PROPERTIES:
+:CUSTOM_ID: 9f55c731-e66c-4632-a4d4-ef05c4490071
+:CREATED: [2026-12-04 Fri 16:07]
+:STARTED: [2026-12-04 Fri 17:23]
+:END:
+:LOGBOOK:
+- Created [2026-12-04 Fri 16:07]
+- State "STARTED" from "TODO" [2026-12-04 Fri 17:23]
+- State "DONE" from "STARTED" [2026-12-04 Fri 17:34]
+:END:
+Acceptance criteria:
+- Implementation records, from a disposable herdr-core 0.1.23, what an `oh` child becomes after `hc server stop` and start: its argv, environment, labels and `oh task` status.
+- The chosen policy (keep off at launch, or adopt the resumed child) is recorded in Decisions with the evidence.
+- A regression test in `skills/herdr-orch/scripts/test/` fails without the fix.
+- Must not: stop or restart the user core; use a separate core home.
+Resume contract: Pi `docs/terminal-setup.md` section `Program resume`.
+
+** DONE Move to Pi 1.8.0 and report child usage with appendUsage :pi:
+CLOSED: [2026-12-04 Fri 17:39]
+:PROPERTIES:
+:CUSTOM_ID: cd612de5-7f06-4fe9-b135-459fa63650f7
+:CREATED: [2026-12-04 Fri 16:07]
+:STARTED: [2026-12-04 Fri 17:35]
+:END:
+:LOGBOOK:
+- Created [2026-12-04 Fri 16:07]
+- State "STARTED" from "TODO" [2026-12-04 Fri 17:35]
+- State "DONE" from "STARTED" [2026-12-04 Fri 17:39]
+:END:
+Acceptance criteria:
+- `package.json` `devDependencies` pins `@earendil-works/pi-coding-agent` 1.8.0, and `package-lock.json` matches.
+- `skills/herdr-orch/README.org` section Requirements states Pi 1.8.0 as the minimum.
+- At delivery, `pi/extensions/herdr-orch/delivery.ts` calls `pi.appendUsage` with `kind: "subagent"`, once for each child session and model whose usage grew since the previous item.
+- A test in `pi/extensions/herdr-orch/delivery.test.ts` asserts the call.
+- `pi/extensions/herdr-orch/test.sh` and `skills/herdr-orch/scripts/pi/test.sh` exit 0.
+API: Pi `docs/extensions.md`, `appendUsage`.
+
+** DONE Draft the upstream issue for submodule worktree nesting :herdr_app:
+CLOSED: [2026-12-04 Fri 17:40]
+:PROPERTIES:
+:CUSTOM_ID: 156bb084-fa53-4bb5-bb63-8dcc9fc1f223
+:CREATED: [2026-12-04 Fri 16:07]
+:END:
+:LOGBOOK:
+- Created [2026-12-04 Fri 16:07]
+- State "DONE" from "TODO" [2026-12-04 Fri 17:40]
+:END:
+Acceptance criteria:
+- The record folder holds the issue text: the `linked: repo !== top/.git` test in shipped `sheet-side/spaces.js`, a reproduction with a submodule checkout, and the `git rev-parse --absolute-git-dir` / `--git-common-dir` comparison that `orch-spaces` used.
+- Must not: file the issue; the user files it.
+
+** DONE Record the 2026-12-04 API review :herdr_orch:
+CLOSED: [2026-12-04 Fri 17:41]
+:PROPERTIES:
+:CUSTOM_ID: 1cad0432-665d-4cbe-b43a-daacc96500ac
+:CREATED: [2026-12-04 Fri 16:07]
+:BLOCKED-BY: task:4c40cde0-2cc8-4948-a8e7-5858b5e023d3
+:END:
+:LOGBOOK:
+- Created [2026-12-04 Fri 16:07]
+- State "DONE" from "TODO" [2026-12-04 Fri 17:41]
+:END:
+Acceptance criteria:
+- `skills/herdr-orch/design.org` section API reviews has a 2026-12-04 entry: Herdr 0.9.5 unchanged, Pi 1.7.0 to 1.8.0, herdr-app 0.1.18 to 0.1.20 (bundled mods 0.1.15 to 0.1.20), herdr-core 0.1.22 to 0.1.23.
+- The table rows show the new versions and minimums, and no longer refer to `orch-spaces` UPSTREAM.md.
+- `scripts/check-section-links.bb` exits 0.
+
+* Implementation
+** Hosting spike (2026-12-04, herdr-app 0.1.20, core 0.1.23)
+Isolated app home, core (`HC_SESSION=spike`, scratch `HOME` and `XDG_*`) and Xvfb display; harness `.tmp/upstream-sync/spike.clj`, screenshots in `.tmp/upstream-sync/s1/`. The user core id and live count were the same before and after; the spike core was stopped.
+- The shipped `main` layout takes no local block. With `mod.json` `place` set to `right` or `bottom`, the app neither docked the local mods nor added them to `seen.json`, at first start, for a folder added while running, or after an app restart. `layout.set` accepts only click and look fields on a shipped layout. `main` has no slot that a third-party mod can fill.
+- In shipped `main`, a local mod can show only as a tab pane (`pane.split {mod}` or `tab.new {mod}`, saved with that tab) or as an overlay (`mod.open`, palette). The org-tasks mod renders as a split pane; its `layout.resize` of block `org-tasks` then fails, because no such node exists.
+- A personal layout takes the mods: on the first switch to it, the app docked one copy of each mod with a non-`none` `place` and rewrote the layout file (new root column). A tracked layout must therefore keep every local `mod.json` at `place: none`.
+- A `layout.clone` of 0.1.20 `main` with three sidebar blocks (`org-tasks` 140 px, `herdr-orch` 32 px, `system` 32 px, between `sidebar-lists` and `sidebar-footer`) rendered all three, beside the shipped `sheet-side` and `sheet-tabs`, with no layout error. The clone references the shipped mods by name, so their code still updates with the app; only the layout JSON is local. `cloned_from` was absent from the clone file.
+
+** Layout generation
+- `scripts/herdr-app-layout.bb` builds `herdr-app/layouts/herdr-orch.json` from the installed shipped `main.json` (`write`), or reports drift (`check`, exit 1). It inserts before fixed anchors (`work-bottom`, `sidebar-footer`) and fails (exit 2) when shipped `main` drops one, so a structural upstream change stops the update instead of producing a wrong layout. Output has sorted keys, so a regeneration diff shows only real changes.
+- The app does not reload a linked layout file when its target changes; `herdr-app do layout.switch '{"name":"herdr-orch"}'` reloads it.
+- Live check on this machine (Linux, app 0.1.20): after the switch, the window showed shipped sheet-side and sheet-tabs, the org-tasks rows at the foot of the work column, and CPU/RAM/GPU plus two quota rows at the foot of the sidebar (`.tmp/upstream-sync/live2.png`). Two quota accounts fill the 28 px block; more accounts would clip.
+
+** OSC 7577 resume (2026-12-04, core 0.1.23, Pi 1.8.0)
+Disposable cores with private (0700) state directories; harness `.tmp/upstream-sync/resume.clj`, evidence `.tmp/upstream-sync/r4.txt`, `k1`, `k2`. The user core id and live count were checked before and after each run.
+- A kept terminal (`hc run --keep`, launched as `env HERDR_ORCH_TASK=... pi --session <file> -t read,grep`) came back after `hc server stop`/`start` as Pi with the same address, name, labels and `created_ms`, a new pid, and none of the `env` variables.
+- Pi reports no resume command when it was started with flags in a folder other than the session's (`getProgramResumeCommand` in Pi `dist/modes/interactive/interactive-mode.js`); the first two probes failed for that reason. An `oh` child starts its session in its own folder, so it does report one.
+- A terminal with `herdr.space`/`herdr.tab` labels reported `keep: true` once the window adopted it. `hc keep --off` after adoption held across an app restart, and a core stop then finished the terminal and removed its tab. `hc keep --off` before adoption was undone: three of three terminals were kept again within 5 s.
+
+** Mod APIs
+- `checking()` guards: `herdr-app check` of the previous `system` mod logged "mod exec'd `sh`; the child runs for real"; the changed mods log no exec. Each mod returns from `init` before its first command and its timers.
+- Visibility: each timer checks `window()?.visible`, as the shipped `sheet-side` timers do, and records a missed tick; `render` runs one catch-up refresh when the window shows again (the d.ts contract: "use `render` to restart when true").
+- org-tasks keeps the pending `FolderWatch` and cancels it when the shown root changes, because the app shares at most 64 watches across all mods.
+- Palette: in an isolated app, "Quota" and "Org tasks" in the palette listed the five entries; "Quota: show details" opened the quota popup and "Org tasks: show or hide the widget" hid the block (`hidden: true` in the layout state).
+- Tests: one new test for each behaviour in `quota-ui`, `system-ui`, `org-tasks-ui` and `layout-wiring`; each fails when its guard is removed.
+** Pi 1.8.0 (2026-12-04)
+- Pi 1.8.0 removed `claude-sonnet-4-5` from the `anthropic` catalogue; the installed-runtime tests that named it failed with "Model not found" and now use `claude-sonnet-4-6`. Persona and config model ids are all in the 1.8.0 catalogue.
+- The root `node_modules` held Pi 1.5.0 although the lock pinned 1.7.0; `npm install` now installs the pinned 1.8.0.
+- Pi persists an assistant message only after the `message_end` extension handlers return, so the child adds the pending message to the stored entries before it writes the report.
+
+* Open questions
+** DECIDED Accept the loss of the orch-spaces-only features (worktree state on child rows, `oh.label` naming, submodule nesting)?
+:PROPERTIES:
+:DECIDED: [2026-12-04 Fri 16:11]
+:END:
+Decision: accepted; no local mod keeps them. See ** Decisions.
+** DECIDED Keep the vendored `system` mod (CPU/RAM) without a status row, or retire it? Decide from the hosting spike result.
+:PROPERTIES:
+:DECIDED: [2026-12-04 Fri 16:26]
+:END:
+Decision: keep it, at the foot of the sidebar in the layout copy.
+** DECIDED For a resumed `oh` child: turn core keep off at launch, or let it resume and have `oh` adopt it? Decide from the OSC 7577 task evidence.
+:PROPERTIES:
+:DECIDED: [2026-12-04 Fri 17:34]
+:END:
+Decision: keep off after adoption; see ** Decisions and * Implementation 'OSC 7577 resume'.

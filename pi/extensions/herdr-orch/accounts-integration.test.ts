@@ -9,7 +9,7 @@ import { createHarness, type Harness } from "../test/support/rpc.ts";
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../../..");
 const alias = "anthropic-2";
-const model = "claude-sonnet-4-5";
+const model = "claude-sonnet-4-6";
 const isolatedOrchEnv = Object.fromEntries(Object.keys(process.env)
   .filter((key) => key === "ORCH_ASSIGNMENT_ROOT" || key.startsWith("HERDR_ORCH_"))
   .map((key) => [key, undefined]));

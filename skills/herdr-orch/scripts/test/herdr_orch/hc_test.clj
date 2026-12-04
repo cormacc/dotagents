@@ -359,3 +359,23 @@
     (is (= "prompted" (:status saved)))
     (is (str/includes? (:tab-name-error saved) "no tab for the new terminal"))
     (is (= "orch-0" (get-in saved [:root-tab :name])))))
+
+(deftest hc-launch-turns-core-keep-off-after-adoption
+  (testing "an adopted child is not kept, so a core loss cannot resume it without its round environment"
+    (let [fixture (hc-env {})
+          saved (entry fixture (:task (start! fixture "--tab")))
+          calls (cli/calls (:hc-log fixture))]
+      (is (some #(= ["keep" (:pane-id saved) "--off"] %) calls))
+      (is (false? (get-in (state fixture) [(:pane-id saved) :keep])))
+      (is (nil? (:keep-error saved)))))
+  (testing "a child that no window adopts is left alone after the wait"
+    (let [fixture (hc-env {"FAKE_HC_NO_ADOPT" "1"})
+          saved (entry fixture (:task (start! fixture "--tab")))]
+      (is (not-any? #(= "keep" (first %)) (cli/calls (:hc-log fixture))))
+      (is (false? (get-in (state fixture) [(:pane-id saved) :keep])))
+      (is (nil? (:keep-error saved)))))
+  (testing "keep that stays on is recorded and never fails the spawn"
+    (let [fixture (hc-env {"FAKE_HC_KEEP_STUCK" "1"})
+          saved (entry fixture (:task (start! fixture "--tab")))]
+      (is (= "prompted" (:status saved)))
+      (is (str/includes? (:keep-error saved) "core keep stayed on")))))

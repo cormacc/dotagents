@@ -5,7 +5,7 @@ import { coordinator, elapsed, EVERY, EXPIRE, visibleWindows } from "./quota-sta
 import { roles, level, readable } from "./colors.js";
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { exec, theme, settings, shared, setShared, props, openOverlay, knownAgents, nextCommand, home, run, readTextFile } from "herdr";
+import { exec, theme, settings, shared, setShared, props, openOverlay, knownAgents, nextCommand, home, run, readTextFile, checking, window } from "herdr";
 
 const DEFAULTS = { kinds: { session: true, weekly: true, monthly: true, model: false, unknown: true }, hidden: [], signedOut: false, names: false, remaining: false };
 const ICONS = { claude: "claude", codex: "codex" };
@@ -73,9 +73,15 @@ export default class Quota extends View {
     });
     this.handle = cx.focus_handle();
     if (props()?.menu) { this.handle.focus(); return; }
+    // `herdr-app check` runs init too: `oh usage` would call every provider.
+    if (checking()) return;
     this.armExpiry(cx);
     this.refresh(cx);
-    cx.timer.every(EVERY, cx => this.refresh(cx));
+    // A hidden window skips the provider calls; render catches up when it shows again.
+    cx.timer.every(EVERY, cx => {
+      if (window()?.visible) this.refresh(cx);
+      else this.missed = true;
+    });
     // Key commands reach the status owner; the popup also accepts R to refresh.
     cx.spawn(async cx => {
       for (;;) {
@@ -131,6 +137,10 @@ export default class Quota extends View {
   render(cx) {
     const t = theme();
     if (props()?.menu) return this.menu(t);
+    if (this.missed && window()?.visible) {
+      this.missed = false;
+      this.refresh(cx);
+    }
     this.armExpiry(cx);
     const r = roles(t, t.chrome);
     const data = this.quota.snapshot(), error = data.error, o = options(), now = Date.now();

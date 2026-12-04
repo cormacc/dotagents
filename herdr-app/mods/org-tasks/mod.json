@@ -1,1 +1,8 @@
-{ "place": "none" }
+{
+  "place": "none",
+  "palette": [
+    { "title": "Org tasks: select a task", "command": "org-tasks.select", "words": "ot backlog task" },
+    { "title": "Org tasks: pin or follow the project", "command": "org-tasks.pin", "words": "ot task pin follow" },
+    { "title": "Org tasks: show or hide the widget", "command": "layout.toggle", "args": { "id": "org-tasks" }, "words": "ot task widget toggle" }
+  ]
+}

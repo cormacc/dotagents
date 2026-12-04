@@ -2,6 +2,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { join, resolve } from "node:path";
+import { usageLedger } from "./usage.ts";
 
 // Result items are the mailbox: `oh task publish` links one immutable file per item under
 // the assignment root, and this watcher steers each one into the orchestrating session once.
@@ -84,7 +85,7 @@ export function itemNumber(path: string): number {
 export type Delivery = { stop: () => void; scan: () => string[]; delivered: () => string[] };
 
 /** Start watching for the session in `ctx`; returns undefined when this session must not watch. */
-export function startDelivery(pi: Pick<ExtensionAPI, "sendMessage">, ctx: Pick<ExtensionContext, "cwd" | "sessionManager">, options: DeliveryOptions = {}): Delivery | undefined {
+export function startDelivery(pi: Pick<ExtensionAPI, "sendMessage" | "appendUsage">, ctx: Pick<ExtensionContext, "cwd" | "sessionManager">, options: DeliveryOptions = {}): Delivery | undefined {
   const env = options.env ?? process.env;
   if (!orchestratorSession(env)) return undefined;
   const root = assignmentRoot(env, ctx.cwd);
@@ -102,6 +103,7 @@ export function startDelivery(pi: Pick<ExtensionAPI, "sendMessage">, ctx: Pick<E
     }
   }
   const persist = () => { if (stateFile) writeFileSync(stateFile, JSON.stringify([...delivered])); };
+  const usage = usageLedger(pi, sessionFile);
 
   const deliver = (path: string): boolean => {
     if (delivered.has(path)) return false;
@@ -117,6 +119,7 @@ export function startDelivery(pi: Pick<ExtensionAPI, "sendMessage">, ctx: Pick<E
     delivered.add(path);
     persist(); // before sending, so a crash after this point loses at most one delivery, never duplicates it
     pi.sendMessage({ customType: ITEM_ENTRY, content: itemText(item), display: true }, { triggerTurn: true, deliverAs: "steer" });
+    usage.account(path, item.child); // a Pi child's spend since its previous item
     return true;
   };
   const scan = (): string[] => {

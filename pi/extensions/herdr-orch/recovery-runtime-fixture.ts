@@ -5,7 +5,7 @@ import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager
 import { accountProvider, registerStoredAccounts } from "./accounts.ts";
 import { PENDING_WARNING } from "./recovery.ts";
 import { registerRecoveryCommand } from "./recovery-fixture-support.ts";
-const work = "anthropic-2", personal = "anthropic-1", model = "claude-sonnet-4-5";
+const work = "anthropic-2", personal = "anthropic-1", model = "claude-sonnet-4-6";
 const deferred = () => { let resolve!: () => void; const promise = new Promise<void>(r => { resolve = r; }); return { promise, resolve }; };
 
 /** Runs inside the installed Pi, not the repository's development SDK. */

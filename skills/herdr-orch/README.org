@@ -54,7 +54,7 @@ The parent integrates. =oh= never merges, rebases, pushes, or commits in the sha
 
 - [[https://babashka.org][Babashka]] on =PATH=.
 - Herdr TUI with =HERDR_ENV=1= and Herdr 0.9.1 or newer on both client and running server, or local herdr-app with =HC_TERMINAL_ID=. The nearest host in process ancestry selects the runtime; mismatched addressing variables are refused. Variable presence alone does not select it. hc measurement and remote machines are out of scope.
-- Pi 1.5.0 or newer, for a Pi parent or child. The repository development SDK is pinned to 1.7.0, a newer release than the minimum; installed-runtime adapter tests verify provider request encoding separately.
+- Pi 1.8.0 or newer, for a Pi parent or child; the parent adds delegated child usage with =pi.appendUsage=, which Pi 1.8.0 introduced. The repository development SDK is pinned to the same release; installed-runtime adapter tests verify provider request encoding separately.
 - For subscription reporting, sign in through the harness whose credentials will be used: Pi by default for =oh usage=, or the destination harness for routing. The owned Babashka collector needs no npm package or setup step. See [[file:scripts/docs/contract.md]] section 'Usage' for supported stores and explicit native reporting.
 - Optional: the =org-plan= and =org-tasks= skills in this repository.
 

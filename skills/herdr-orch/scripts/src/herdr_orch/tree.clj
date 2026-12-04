@@ -1,6 +1,5 @@
 (ns herdr-orch.tree
-  "Pure agent-tree model for the Herdr sidebar: the port of `herdr-app/mods/orch-spaces/tree.js`
-  `spaceTree` and `agentName`. No I/O: callers pass already-parsed data.
+  "Pure agent-tree model for the Herdr TUI sidebar. No I/O: callers pass already-parsed data.
 
   Contract: `(rows ledger-entries agent-rows)` -> `{pane-id {:order n :marks str :name str}}`.
 

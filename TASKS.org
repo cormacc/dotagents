@@ -179,6 +179,21 @@ Follow-up from [[archive:b9d2a8f2-4380-492f-a8bc-9644afcba9c3][Emacs tabs in Her
 :END:
 skills/design-source/scripts/figma-cdp.mjs is Node host code (CDP transport, input, argument parsing, download polling); every function that runs in the Figma page is in figma-page-snippets.mjs. The repository prefers Babashka for automation, and bb 1.13 has babashka.http-client.websocket built in: a probe on 2026-11-27 sent a CDP Runtime.evaluate to a Figma tab and received the result. Decide whether to port the host to bb and keep the snippets module as JavaScript that the bb host reads and sends as source text. Weigh: one scripting language across the repository against a working, dependency-free Node host; how bb would read the snippet sources (e.g. run node once to list them, or parse the module); keeping the snippet isolation test. A port must repeat the live checks against a Figma tab: select, props, deep click, single and multiple export, search with select-results, comments.
 
+** DONE Upstream herdr / pi changes sync - 261204 :herdr_app:herdr_orch:org_tasks:
+CLOSED: [2026-12-04 Fri 17:42]
+:PROPERTIES:
+:CUSTOM_ID: 38ca0ab5-2f79-4749-908a-34f8f838e5df
+:CREATED: [2026-12-04 Fri 16:04]
+:STARTED: [2026-12-04 Fri 16:20]
+:END:
+:LOGBOOK:
+- Created [2026-12-04 Fri 16:04]
+- State "STARTED" from "TODO" [2026-12-04 Fri 16:20]
+- State "DONE" from "STARTED" [2026-12-04 Fri 17:42]
+:END:
+#+IMPORT: [[plan:2026-12-04-upstream-herdr-pi-sync.org]]
+Bring the herdr-orch and org-tasks surfaces (herdr-app mods and layout, Herdr TUI plugins, Pi extensions, oh) in line with herdr-app 0.1.20, herdr-core 0.1.23 and Pi 1.8.0. Track upstream closely: prefer bundled mods, layouts and APIs to local forks, and raise version floors freely, because every client is synced. Review evidence: .tmp/upstream-review/ (gitignored, this machine only).
+
 * Fixes
 * Upstream issues
 

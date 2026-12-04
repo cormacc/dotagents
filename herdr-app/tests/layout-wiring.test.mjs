@@ -6,26 +6,40 @@ import { resolve, join } from "node:path";
 
 const layout = JSON.parse(readFileSync("herdr-app/layouts/herdr-orch.json", "utf8"));
 const wiringPath = process.env.HERDR_APP_WIRING;
-const leaves = ["mods/herdr-orch", "mods/system", "mods/org-tasks", "mods/orch-spaces", "layouts/herdr-orch.json"];
+const leaves = ["mods/herdr-orch", "mods/system", "mods/org-tasks", "mods/emacs-magit", "mods/emacs-plan", "layouts/herdr-orch.json", "AGENTS.local.md"];
+const localMods = ["org-tasks", "herdr-orch", "system"];
 
+// Every mod the layout names, including pane header mods inside a tab block.
+const mods = value => {
+  const found = [];
+  const walk = node => {
+    if (Array.isArray(node)) node.forEach(walk);
+    else if (node && typeof node === "object") {
+      if (typeof node.mod === "string") found.push(node.mod);
+      Object.values(node).forEach(walk);
+    }
+  };
+  walk(value);
+  return found;
+};
+
+// The layout is shipped `main` plus the local blocks (scripts/herdr-app-layout.bb).
 function validateLayout(value) {
   const work = value.children.find(x => x.id === "work");
-  const status = work.children.find(x => x.id === "status");
-  assert.equal(status.type, "row");
-  assert.deepEqual(status.children.map(x => x.content.mod), ["workspace-status", "system", "herdr-orch"]);
-  // The task widget sits between the tab area and the status row; its id is the
+  // The task widget sits at the foot of the work column; its id is the
   // `layout.toggle` target that the README's key binding names.
   const ids = work.children.map(x => x.id);
-  assert.deepEqual(ids.slice(ids.indexOf("work-body")), ["work-body", "org-tasks", "status"]);
-  assert.equal(work.children.find(x => x.id === "org-tasks").content.mod, "org-tasks");
-  // One sidebar list holds spaces and their agents.
+  assert.deepEqual(ids.slice(ids.indexOf("work-body")), ["work-body", "org-tasks", "work-bottom"]);
   const sidebar = value.children.find(x => x.id === "sidebar");
-  assert.equal(sidebar.children.find(x => x.id === "spaces").content.mod, "orch-spaces");
-  const text = JSON.stringify(value);
-  for (const name of ["workspace-chrome", "tabs", "pane", "files", "changes"])
-    assert.ok(text.includes(`"mod":"${name}"`), name);
-  for (const name of ["spaces", "agents"])
-    assert.ok(!text.includes(`"mod":"${name}"`), `${name} is replaced by orch-spaces`);
+  const side = sidebar.children.map(x => x.id);
+  assert.deepEqual(side.slice(side.indexOf("sidebar-lists")), ["sidebar-lists", "system", "herdr-orch", "sidebar-footer"]);
+  const used = mods(value);
+  for (const name of ["sheet-side", "sheet-tabs", "sheet-pane", "files", "changes"])
+    assert.ok(used.includes(name), name);
+  // One block per local mod: a docked copy would repeat one.
+  for (const name of localMods)
+    assert.equal(used.filter(m => m === name).length, 1, name);
+  assert.deepEqual(value.cloned_from?.name, "main");
 }
 
 // One `herdrAppLeaves` list drives both the links and the activation guard.
@@ -67,17 +81,23 @@ test("platform pin chords dispatch the mod action without replacing select or ap
   assert.equal(linux["ctrl-shift-o"], "pane.split:right");
 });
 
-test("layout validator rejects missing status", () => {
+test("layout validator rejects a missing sidebar widget", () => {
   validateLayout(layout);
   const bad = structuredClone(layout);
-  bad.children.find(x => x.id === "work").children.find(x => x.id === "status").children.pop();
+  const sidebar = bad.children.find(x => x.id === "sidebar");
+  sidebar.children = sidebar.children.filter(x => x.id !== "system");
   assert.throws(() => validateLayout(bad));
 });
 
-test("layout validator rejects the stock agents list beside orch-spaces", () => {
+test("layout validator rejects a docked second copy of a local mod", () => {
   const bad = structuredClone(layout);
-  bad.children.find(x => x.id === "sidebar").children.push({ id: "agents", type: "block", content: { mod: "agents" } });
+  bad.children.find(x => x.id === "work").children.push({ id: "b1", type: "block", content: { mod: "org-tasks" } });
   assert.throws(() => validateLayout(bad));
+});
+
+test("every local mod keeps place none, so the app docks no copy into the tracked layout", () => {
+  for (const name of [...localMods, "emacs-magit", "emacs-plan"])
+    assert.equal(JSON.parse(readFileSync(`herdr-app/mods/${name}/mod.json`, "utf8")).place, "none", name);
 });
 
 test("layout validator rejects a missing task widget", () => {
@@ -141,4 +161,12 @@ test("collision guard rejects foreign files, directories and dangling links", { 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("the command palette lists the org-tasks and quota actions", () => {
+  const palette = name => JSON.parse(readFileSync(`herdr-app/mods/${name}/mod.json`, "utf8")).palette ?? [];
+  const entries = [...palette("org-tasks"), ...palette("herdr-orch")].map(e => [e.command, e.args?.id ?? null]);
+  for (const want of [["org-tasks.select", null], ["org-tasks.pin", null], ["layout.toggle", "org-tasks"], ["herdr-orch.menu", null], ["herdr-orch.refresh", null]])
+    assert.ok(entries.some(e => e[0] === want[0] && e[1] === want[1]), want.join(" "));
+  for (const e of [...palette("org-tasks"), ...palette("herdr-orch")]) assert.ok(e.title, "each entry has a title");
 });

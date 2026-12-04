@@ -25,5 +25,6 @@ fi
 "$TSX" ./index.test.ts
 "$TSX" ./pi-integration.test.ts
 "$TSX" ./delivery.test.ts
+"$TSX" ./usage.test.ts
 "$TSX" ./recovery.test.ts
 "$TSX" ./recovery-integration.test.ts

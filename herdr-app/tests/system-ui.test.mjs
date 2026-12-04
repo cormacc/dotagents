@@ -9,7 +9,7 @@ const colorsUrl = new URL("../mods/system/colors.js", import.meta.url).href;
 const code = source
   .replace('import { View, div } from "gpui-kit";', 'const { View, div } = globalThis.systemTest;')
   .replace('import { h_flex } from "gpui-base";', 'const { h_flex } = globalThis.systemTest;')
-  .replace('import { exec, theme, settings, spaces, run, window } from "herdr";', 'const { exec, theme, settings, spaces, run, window } = globalThis.systemTest;')
+  .replace('import { exec, theme, settings, spaces, run, window, checking } from "herdr";', 'const { exec, theme, settings, spaces, run, window, checking } = globalThis.systemTest;')
   .replace('"./load.js"', JSON.stringify(loadUrl))
   .replace('"./colors.js"', JSON.stringify(colorsUrl));
 
@@ -28,12 +28,13 @@ function element() {
   return el;
 }
 
-let platform = "macos", calls = [], activeMachine = null, execute;
+let platform = "macos", calls = [], activeMachine = null, execute, checkingFlag = false, visible = true;
 globalThis.systemTest = {
   View: class {}, div: element, h_flex: element,
   exec: async (...args) => { calls.push(args); return execute ? execute(...args) : {}; },
   theme: () => ({ chrome: "#000000", border: "#ffffff", foreground: "#ffffff", muted: "#ffffff", dim: "#ffffff", accent: "#ffffff" }),
-  settings: () => ({}), spaces: () => [{ active: true, machine: activeMachine }], run: () => {}, window: () => platform === null ? null : ({ platform }),
+  settings: () => ({}), spaces: () => [{ active: true, machine: activeMachine }], run: () => {}, window: () => platform === null ? null : ({ platform, visible }),
+  checking: () => checkingFlag,
 };
 const { default: System } = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
 
@@ -63,7 +64,7 @@ function lifecycle(machine) {
   };
   const view = new System();
   view.init({}, cx);
-  return { view, requests, tick: ms => timers.get(ms)(cx), settle: async () => { await tasks.shift(); } };
+  return { view, requests, timers, cx, tick: ms => timers.get(ms)(cx), settle: async () => { await tasks.shift(); } };
 }
 
 const failure = { code: 1, stdout: "", stderr: "remote offline" };
@@ -135,3 +136,39 @@ for (const [os, machine, allowed] of [["macos", null, true], ["linux", null, fal
     if (allowed) assert.deepEqual(calls[0], ["open", ["-a", "Activity Monitor"]]);
   });
 }
+
+test("under herdr-app check, init reads no load and starts no timer", () => {
+  platform = "linux";
+  checkingFlag = true;
+  try {
+    const h = lifecycle(null);
+    assert.equal(calls.length, 0);
+    assert.equal(h.timers.size, 0);
+  } finally { checkingFlag = false; }
+  lifecycle(null);
+  assert.equal(calls.length, 1, "control: a live window reads the load at init");
+});
+
+test("a hidden window skips load reads and render catches up when it shows again", async () => {
+  platform = "linux";
+  const h = lifecycle(null);
+  h.requests[0].resolve(success(10, 500)); await h.settle();
+  h.tick(3000);
+  assert.equal(calls.length, 2, "control: the timer reads while shown");
+  h.requests[1].resolve(success(10, 500)); await h.settle();
+  visible = false;
+  try {
+    activeMachine = "beta";
+    h.tick(3000); h.tick(500);
+    assert.equal(calls.length, 2, "no read while hidden, even after a machine switch");
+    activeMachine = null;
+    h.view.render(h.cx);
+    assert.equal(calls.length, 2, "render while hidden does not catch up");
+    visible = true;
+    h.view.render(h.cx);
+    assert.equal(calls.length, 3, "render catches up when shown");
+    h.requests[2].resolve(success(10, 500)); await h.settle();
+    h.view.render(h.cx);
+    assert.equal(calls.length, 3, "only one catch-up");
+  } finally { visible = true; }
+});

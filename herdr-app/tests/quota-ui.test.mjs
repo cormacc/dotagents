@@ -6,8 +6,8 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { response, row, window, modelWindows, namedAccounts } from "./quota-fixtures.mjs";
 
-async function app({ missing = false } = {}) {
-  let currentProps = {}, now = Date.parse("2030-01-01T02:30:00Z"), calls = 0, finish;
+async function app({ missing = false, checking = false } = {}) {
+  let currentProps = {}, now = Date.parse("2030-01-01T02:30:00Z"), calls = 0, finish, visible = true;
   const shared = new Map(), elements = [], timers = [], overlays = [];
   const handle = { focus() {}, is_focused: () => false };
   const cx = { notify() {}, stop_propagation() {}, focus_handle: () => handle,
@@ -40,6 +40,7 @@ async function app({ missing = false } = {}) {
       theme: () => theme, settings: () => ({ zoom: 1 }), shared: key => shared.get(key), setShared: (key, value) => shared.set(key, value),
       props: () => currentProps, home: () => "/fake", openOverlay: o => overlays.push(o), knownAgents: async () => [],
       nextCommand: () => new Promise(() => {}), run() {},
+      checking: () => checking, window: () => (checking ? null : { visible }),
     },
   };
   const cache = new Map();
@@ -66,7 +67,7 @@ async function app({ missing = false } = {}) {
     currentProps = props; elements.length = 0; view.render(cx);
     return elements.flatMap(e => e.operations);
   }
-  return { make, render, shared, timers, cx, overlays, calls: () => calls,
+  return { make, render, shared, timers, cx, overlays, calls: () => calls, setVisible: v => { visible = v; },
     finish: async providers => { await Promise.resolve(); finish(response(providers)); await new Promise(resolve => setImmediate(resolve)); },
     advance: n => { now += n; }, light: () => { theme = { ...dark, chrome: "#ffffff", popover: "#ffffff", foreground: "#000000" }; } };
 }
@@ -198,4 +199,37 @@ test("narrow/light/dark builder states preserve model identity and suppress unkn
     const details = words(a.render(popup, { menu: true }));
     assert.ok(!details.some(s => s.includes("pace") || s.includes("resets in")));
   }
+});
+
+const tickle = () => new Promise(resolve => setImmediate(resolve));
+
+test("under herdr-app check, the status runs no oh and starts no timer", async () => {
+  const a = await app({ checking: true });
+  a.make(); await tickle();
+  assert.equal(a.calls(), 0);
+  assert.equal(a.timers.filter(t => t.every).length, 0);
+  const control = await app();
+  control.make(); await tickle();
+  assert.equal(control.calls(), 1, "control: a live window runs oh at init");
+});
+
+test("a hidden window skips the quota refresh and render catches up when it shows again", async () => {
+  const a = await app(), status = a.make();
+  await tickle();
+  await a.finish([row("alias")]);
+  const every = a.timers.find(t => t.every);
+  every.callback(a.cx); await tickle();
+  assert.equal(a.calls(), 2, "control: the timer refreshes while shown");
+  await a.finish([row("alias")]);
+  a.setVisible(false);
+  every.callback(a.cx); await tickle();
+  assert.equal(a.calls(), 2, "no oh run while hidden");
+  a.render(status); await tickle();
+  assert.equal(a.calls(), 2, "render while hidden does not catch up");
+  a.setVisible(true);
+  a.render(status); await tickle();
+  assert.equal(a.calls(), 3, "render catches up once when shown");
+  await a.finish([row("alias")]);
+  a.render(status); await tickle();
+  assert.equal(a.calls(), 3, "only one catch-up");
 });

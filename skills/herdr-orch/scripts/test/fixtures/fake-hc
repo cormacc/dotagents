@@ -61,6 +61,8 @@
                         :state (if (= status "exited") "finished" "live")
                         :argv command :round-env round-env :prompts [(peek native)]
                         :die_with_parent (not (some #{"--outlive-parent"} argv))
+                        ;; herdr-app adoption of `herdr.space`/`herdr.tab` labels turns core keep on.
+                        :keep (boolean (or (some #{"--keep"} argv) (and (contains? labels "herdr.space") (not= "1" (System/getenv "FAKE_HC_NO_ADOPT")))))
                         :notify (not (some #{"--no-notify"} argv))
                         :status (when-not (= status "unknown") {:app (env "FAKE_HC_START_KIND" (if (= kind "claude") "claude-code" kind)) :state status})
                         :foreground {:pid (+ 10000 (count @state)) :argv native}}]
@@ -68,6 +70,11 @@
   "label" (let [terminal (find-terminal (second argv))
                 labels (into {} (map (fn [x] (let [[k v] (str/split x #"=" 2)] [(keyword k) v])) (drop 2 argv)))]
             (reply (put! (update terminal :labels merge labels))))
+  "keep" (let [terminal (find-terminal (second argv))]
+           ;; FAKE_HC_KEEP_STUCK=1: the core acknowledges but keep stays on.
+           (reply (if (= "1" (System/getenv "FAKE_HC_KEEP_STUCK"))
+                    terminal
+                    (put! (assoc terminal :keep (not (some #{"--off"} argv)))))))
   "read" (do (find-terminal (second argv)) (reply {:text "fake hc transcript" :complete true :how "screen"}))
   "send" (let [terminal (find-terminal (second argv))]
            (when-let [delay (System/getenv "FAKE_HC_SEND_DELAY_MS")]

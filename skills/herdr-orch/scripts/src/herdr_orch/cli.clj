@@ -1702,7 +1702,7 @@
                                            (contains? launched :tab-id) (assoc :tab-id (:tab-id launched))))))
                 (when-let [pid (:shell_pid launched)]
                   (ledger/update! task assoc :shell-pid pid))
-                (when-some [tab-naming (not-empty (select-keys launched [:tab-name :tab-name-error]))]
+                (when-some [tab-naming (not-empty (select-keys launched [:tab-name :tab-name-error :keep-error]))]
                   (ledger/update! task merge tab-naming))
                 (record-session! task (:agent_session launched))
                 (ledger/update! task assoc :status "started" :started-at (now))

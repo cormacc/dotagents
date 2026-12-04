@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { Type } from "typebox";
 import { accountBase, registerAccounts } from "./accounts.ts";
 import { registerDelivery } from "./delivery.ts";
+import { registerUsageReport } from "./usage.ts";
 import { registerRecovery } from "./recovery.ts";
 import { completeArguments, composeHelp, parseAction, parseSection, rosterArgs, usageArgs, ACTIONS, SECTIONS, type Section } from "./help.ts";
 
@@ -211,6 +212,7 @@ export default function (pi: ExtensionAPI) {
     canonicalModels = [...new Set(ctx.modelRegistry.getAvailable().map((m) => `${accountBase(m.provider) ?? m.provider}/${m.id}`))].sort();
   });
   registerDelivery(pi);
+  registerUsageReport(pi);
 
   pi.registerEntryRenderer<HelpEntry>(HELP_ENTRY, (entry, { expanded }, theme) => {
     const box = new Box(1, 1, (text) => theme.bg("customMessageBg", text));

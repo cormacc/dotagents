@@ -3,7 +3,7 @@
 // chooses the project, watches its task files and presents the rows.
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { exec, hc, home, focused, panes, spaces, theme, keys, props, settings, run, openOverlay, nextCommand, watchFolder, notify, readTextFile } from "herdr";
+import { exec, hc, home, focused, panes, spaces, theme, keys, props, settings, run, openOverlay, nextCommand, watchFolder, notify, readTextFile, checking, window } from "herdr";
 import { project, settle, statusColor, countParts, hint, touches, parse, fitHeight, remoteOt, missingRemote } from "./state.js";
 
 // Layout props may name the local `ot` executable and the block that holds this
@@ -62,10 +62,19 @@ export default class OrgTasks extends View {
     this.selectionRequest = 0;
     this.busy = null;
     this.watched = null;
+    this.folderWatch = null;
+    // `herdr-app check` runs init too; following focus runs `ot`.
+    if (checking()) return;
     this.follow(cx);
-    cx.timer.every(FOCUS_MS, cx => this.follow(cx));
-    cx.timer.every(REFRESH_MS, cx => this.dir && !this.machine && this.load(cx));
-    cx.timer.every(REMOTE_MS, cx => this.dir && this.machine && this.busy === null && this.load(cx));
+    // A hidden window skips the timers; render catches up when it shows again.
+    const shown = () => {
+      if (window()?.visible) return true;
+      this.missed = true;
+      return false;
+    };
+    cx.timer.every(FOCUS_MS, cx => shown() && this.follow(cx));
+    cx.timer.every(REFRESH_MS, cx => shown() && this.dir && !this.machine && this.load(cx));
+    cx.timer.every(REMOTE_MS, cx => shown() && this.dir && this.machine && this.busy === null && this.load(cx));
     cx.spawn(async cx => {
       for (;;) {
         const c = await nextCommand();
@@ -110,7 +119,7 @@ export default class OrgTasks extends View {
     this.machine = p.machine ?? null;
     this.reason = p.reason ?? null;
     this.model = null;
-    this.watched = null;
+    this.unwatch();
     ++this.generation;
     if (this.dir) this.load(cx);
     cx.notify();
@@ -131,6 +140,7 @@ export default class OrgTasks extends View {
         // that root. A remote root is polled instead.
         const root = pin?.root ?? this.model?.root;
         if (!machine && root && root !== this.watched) {
+          this.unwatch();
           this.watched = root;
           this.watch(cx, root, generation);
         }
@@ -141,13 +151,23 @@ export default class OrgTasks extends View {
     });
   }
 
-  // One watch loop per project root; it ends at its next change once superseded.
+  // Release the shown root's watch: the app has at most 64 folder watches for all mods.
+  unwatch() {
+    this.folderWatch?.cancel();
+    this.folderWatch = null;
+    this.watched = null;
+  }
+
+  // One watch loop per project root; `unwatch` ends it when the root is superseded.
   // Without a model (a failed run) any change reloads, so a fix shows at once.
   watch(cx, root, generation) {
     const current = () => generation === this.generation && root === this.watched;
     cx.spawn(async cx => {
       while (current()) {
-        const changed = await watchFolder(root).catch(() => null);
+        const pending = watchFolder(root);
+        this.folderWatch = pending;
+        const changed = await pending.catch(() => null);
+        if (this.folderWatch === pending) this.folderWatch = null;
         if (changed === null || !current()) return;
         if (!this.model || touches(changed, this.model.files)) this.load(cx);
       }
@@ -229,7 +249,14 @@ export default class OrgTasks extends View {
     run("layout.resize", { id: block(), px });
   }
 
-  render() {
+  render(cx) {
+    if (this.missed && window()?.visible) {
+      this.missed = false;
+      cx.spawn(async cx => {
+        this.follow(cx);
+        if (this.dir && this.busy === null) this.load(cx);
+      });
+    }
     const t = theme();
     const title = this.model?.title ?? "Tasks";
     const keyHint = hint(keys());

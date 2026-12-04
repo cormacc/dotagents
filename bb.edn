@@ -64,6 +64,7 @@
                     ["scripts/test-herdr-orch-tree.bb"]
                     ["scripts/test-herdr-org-tasks.bb"]
                     ["scripts/test-herdr-app.bb"]
+                    ["scripts/test-herdr-app-layout.bb"]
                     ["emacs/herdr-tabs/test-emacs-tab.bb"]
                     ["emacs/herdr-tabs/test-herdr-tabs.bb"]
                     ["scripts/test-check-record-identifiers.bb"]

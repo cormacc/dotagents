@@ -168,6 +168,23 @@
         (when (str/blank? (get-in (terminal! address) [:labels :oh.label]))
           (invoke! ["label" address (str "oh.label=" tab-name)]))
         {:tab (:id tab) :name tab-name :named-by "oh"}))))
+(defn- release-keep!
+  "Turn core keep off for the child terminal once herdr-app has adopted it.
+  Adoption turns keep on, and a kept Pi comes back after core loss through its OSC 7577
+  resume command, without the HERDR_ORCH_* launch environment: a session that `oh` cannot
+  reach or close. `oh task continue` is the managed resume. Keep turned off before
+  adoption is turned on again, so this waits up to `timeout` ms for adoption; a terminal
+  that is not adopted by then (no window) is left as it is. Throws when keep stays on."
+  [address timeout]
+  (let [deadline (+ (System/currentTimeMillis) timeout)]
+    (loop []
+      (cond
+        (:keep (terminal! address))
+        (do (invoke! ["keep" address "--off"])
+            (when (:keep (terminal! address))
+              (throw (failure "keep_not_released" "core keep stayed on for the child terminal" {:target address}))))
+        (< (System/currentTimeMillis) deadline) (do (Thread/sleep 100) (recur))
+        :else nil))))
 (defn launch! [{:keys [name kind native-args prompt placement]}]
   (when-not placement
     (throw (failure "missing_placement" "hc launch requires a deferred placement" {})))
@@ -189,7 +206,9 @@
           ;; A split shares its parent's tab, which keeps the parent's name.
           (= :tab (:mode placement))
           (merge (try {:tab-name (name-child-tab! address label)}
-                      (catch Exception e {:tab-name-error (ex-message e)})))))
+                      (catch Exception e {:tab-name-error (ex-message e)})))
+          true (merge (try (release-keep! address 3000)
+                           (catch Exception e {:keep-error (ex-message e)})))))
       ;; Deferred launch owns the terminal until it returns its address to the ledger.
       (catch Exception e (try (close! address) (catch Exception _)) (throw e)))))
 (defn wait! [target timeout until]

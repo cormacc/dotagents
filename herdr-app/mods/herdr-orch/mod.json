@@ -1,1 +1,7 @@
-{ "place": "none" }
+{
+  "place": "none",
+  "palette": [
+    { "title": "Quota: show details", "command": "herdr-orch.menu", "words": "subscription usage limits oh" },
+    { "title": "Quota: refresh", "command": "herdr-orch.refresh", "words": "subscription usage limits oh" }
+  ]
+}

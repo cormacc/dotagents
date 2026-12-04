@@ -3,7 +3,7 @@
 // Linux reads /proc and, inside a container, its cgroup limits (see load.js). None need root.
 import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { exec, theme, settings, spaces, run, window } from "herdr";
+import { exec, theme, settings, spaces, run, window, checking } from "herdr";
 import { readLoad, sustained } from "./load.js";
 import { roles, level, readable } from "./colors.js";
 
@@ -35,10 +35,17 @@ export default class System extends View {
     this.handle = cx.focus_handle();
     this.machine = currentMachine();
     this.reset();
+    // `herdr-app check` runs init too; reading the load starts `sh`.
+    if (checking()) return;
     this.refresh(cx);
-    cx.timer.every(EVERY, cx => this.refresh(cx));
+    // A hidden window skips the reads; render catches up when it shows again.
+    cx.timer.every(EVERY, cx => {
+      if (window()?.visible) this.refresh(cx);
+      else this.missed = true;
+    });
     // Switching spaces needs no exec to notice, so check often and read the new machine at once.
     cx.timer.every(WATCH, cx => {
+      if (!window()?.visible) return;
       const m = currentMachine();
       if (m === this.machine) return;
       this.machine = m;
@@ -101,6 +108,10 @@ export default class System extends View {
   }
 
   render(cx) {
+    if (this.missed && window()?.visible) {
+      this.missed = false;
+      this.refresh(cx);
+    }
     const t = theme(), r = roles(t, t.chrome), now = this.last, machine = this.machine;
     const canMonitor = machine === null && window()?.platform === "macos";
     // Narrow status bar: drop the graphs first, then the GPU, so CPU and RAM always show.

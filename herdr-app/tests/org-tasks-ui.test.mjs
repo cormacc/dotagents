@@ -39,8 +39,9 @@ function otCompact(cwd) {
   return { code: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
-async function app({ focus, panes, spaces = [{ id: "s1", machine: null }], bindings = [], zoom = 1, run: runOt = otCompact, readText = async () => "#!/usr/bin/env bash\n" }) {
-  const elements = [], timers = [], overlays = [], notes = [], hcCalls = [], execCalls = [], runs = [], watched = [], watches = [];
+async function app({ focus, panes, spaces = [{ id: "s1", machine: null }], bindings = [], zoom = 1, run: runOt = otCompact, readText = async () => "#!/usr/bin/env bash\n", checking = false }) {
+  const elements = [], timers = [], overlays = [], notes = [], hcCalls = [], execCalls = [], runs = [], watched = [], watches = [], cancels = [];
+  let visible = true;
   let receiveCommand;
   const dispatch = c => receiveCommand(c);
   const flush = () => new Promise(r => setImmediate(r));
@@ -72,7 +73,15 @@ async function app({ focus, panes, spaces = [{ id: "s1", machine: null }], bindi
       run: (name, args) => { runs.push([name, args]); if (name.startsWith("org-tasks.")) dispatch(name.slice("org-tasks.".length)); },
       openOverlay: o => { overlays.push(o); return "o1"; }, notify: n => notes.push(n),
       nextCommand: () => new Promise(r => { receiveCommand = r; }),
-      watchFolder: dir => { watched.push(dir); return new Promise(resolve => watches.push({ dir, resolve })); },
+      watchFolder: dir => {
+        watched.push(dir);
+        let resolve;
+        const p = new Promise(r => { resolve = r; });
+        p.cancel = () => { cancels.push(dir); resolve([]); };
+        watches.push({ dir, resolve });
+        return p;
+      },
+      checking: () => checking, window: () => (checking ? null : { visible }),
     },
   };
   const context = vm.createContext({ console, JSON, Promise, Set, String });
@@ -107,7 +116,8 @@ async function app({ focus, panes, spaces = [{ id: "s1", machine: null }], bindi
     assert.ok(handler, `click region ${id} has a handler`);
     handler(); await flush();
   };
-  return { view, render, settle, tick, poll, refresh, command, click, flush, cx, overlays, notes, hcCalls, execCalls, runs, watched, watches, elements };
+  const setVisible = v => { visible = v; };
+  return { view, render, settle, tick, poll, refresh, command, click, flush, cx, overlays, notes, hcCalls, execCalls, runs, watched, watches, cancels, timers, setVisible, elements };
 }
 
 const words = ops => ops.filter(o => o[0] === "child" && typeof o[1] === "string").map(o => o[1]);
@@ -704,3 +714,44 @@ for (const machine of [null, "vps"]) {
     });
   }
 }
+
+test("under herdr-app check, init runs no ot and starts no timer", async () => {
+  const a = await fixture({ checking: true });
+  await a.settle();
+  assert.equal(a.execCalls.length, 0);
+  assert.equal(a.timers.length, 0);
+  const control = await fixture();
+  await control.settle();
+  assert.ok(control.execCalls.length > 0, "control: a live window runs ot at init");
+});
+
+test("a hidden window skips the timers and render catches up when it shows again", async () => {
+  const a = await fixture();
+  await a.settle();
+  const calls = a.execCalls.length;
+  a.refresh(); await a.settle();
+  assert.equal(a.execCalls.length, calls + 1, "control: the fallback timer reloads while shown");
+  a.setVisible(false);
+  a.refresh(); a.tick(); await a.settle();
+  assert.equal(a.execCalls.length, calls + 1, "no ot run while hidden");
+  a.render(); await a.settle();
+  assert.equal(a.execCalls.length, calls + 1, "render while hidden does not catch up");
+  a.setVisible(true);
+  a.render(); await a.settle();
+  assert.equal(a.execCalls.length, calls + 2, "render catches up once when shown");
+  a.render(); await a.settle();
+  assert.equal(a.execCalls.length, calls + 2, "only one catch-up");
+});
+
+test("a superseded project root's folder watch is cancelled", async () => {
+  let focus = { space: "s1", pane: "p1" };
+  const a = await fixture({ focus: () => focus, panes: () => [{ pane: "p1", cwd: "/project/src" }, { pane: "p2", cwd: "/other" }],
+    run: cwd => compact(cwd === "/other" ? "/other" : "/project") });
+  await a.settle();
+  assert.deepEqual(a.watched, ["/project"], "control: the first root is watched");
+  assert.deepEqual(a.cancels, []);
+  focus = { space: "s1", pane: "p2" };
+  a.tick(); await a.settle();
+  assert.deepEqual(a.watched, ["/project", "/other"]);
+  assert.deepEqual(a.cancels, ["/project"]);
+});
