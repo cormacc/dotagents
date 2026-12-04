@@ -528,3 +528,22 @@ About five reviewer sessions in the window rebuilt baselines by hand from =git a
 :END:
 
 Every =browser_*= call failed because the user's Chrome listened on port 9222 without the =/json/*= discovery endpoints. The agent did not report this. It drove a headless Chrome through its own Node CDP script, first against portfolio scenes because it assumed the live app needed credentials. The user then had to say that local login is passwordless. The extension gaps are filed as the dotagents task "Chromium extension improvements" (=917b499c-c66d-4803-9327-9c1bc6801d3f=).
+
+* 2026-12-04 Fri -- chromium chrome://inspect attach
+
+** Negative results and controls
+:PROPERTIES:
+:KIND: miss
+:PREVENTS: An empty filter result, used as a premise rather than reported, hides a present item and misdirects a design.
+:SIGNAL_SOURCE: pi/claude-opus-5-5
+:END:
+An =lsof= listing filtered with =grep -i chrom= returned nothing, because =lsof= names the Chrome process =Google=. The agent did not report the absence, but concluded from it that nothing listened on 9222. It then claimed that chrome://inspect mode picks a random port and proposed =lsof= port discovery, both wrong: the user's Chrome listened on 9222. The rule covered only results that the agent "would report", so its scope was widened to "report or act on".
+
+** Verification discipline
+:PROPERTIES:
+:KIND: rule
+:PREVENTS: A live check that needs the user's action or observation fails or must be repeated because the user did not know what to do or check, or when.
+:SIGNAL: Before each live check that involves the user, the agent's reply lists the actions and observations in order, and the check runs once.
+:SIGNAL_SOURCE: pi/claude-opus-5-5
+:END:
+Three repeats in one session: a fallback check ran without warning the user about the Chrome prompt and timed out after 30 s; the user accepted the prompt before checking the pi notification, and then before checking the footer status, so each check needed another =/reload=.

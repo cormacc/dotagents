@@ -373,3 +373,22 @@ Origin:
 Evidence:
 - The running Google Chrome had no --remote-debugging-port flag but listened on 9222. GET /json/version returned 404 and /json/list returned an empty body, so every browser_* call failed with "Failed to fetch browser webSocket URL". The chrome://inspect mode is an inference: macOS denied the read of DevToolsActivePort.
 - Workaround: a headless Chrome on port 9333 driven by a short Node CDP script (Runtime.evaluate, Page.captureScreenshot, Emulation.setDeviceMetricsOverride). It verified one layout at five window sizes, at the cost of extra login and navigation calls and fixed sleeps in place of waitFor.
+
+** TODO question tool: guide agents to make each option a complete answer :ext:question:
+:PROPERTIES:
+:CUSTOM_ID: df3e6079-c6a7-43e1-80f9-2f21101391a2
+:CREATED: [2026-12-04 Fri 20:19]
+:END:
+:LOGBOOK:
+- Created [2026-12-04 Fri 20:19]
+:END:
+Add a promptGuidelines entry to pi/extensions/question.ts: make each option a complete answer; do not add an 'Other' option, or an option that needs typed detail, because the tool appends a free-text entry. An option selection carries no text, so such an option forces a follow-up question.
+
+Origin:
+- cwd: /Users/cormacc/dotfiles/agents
+- git: git@github.com:cormacc/dotagents.git @ main
+- timestamp: [2026-12-04 Fri 20:19]
+- sender: agent
+
+Evidence:
+In one session the agent offered 'Other -- type the count' and 'Only one appeared -- type which'. The user selected each, no text arrived, and each needed a second question.

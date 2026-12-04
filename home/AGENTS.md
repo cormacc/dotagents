@@ -29,7 +29,7 @@
 
 ## Negative results and controls
 - An empty result is not evidence of absence. Manual confirmation is not sufficient.
-- Put a positive control in the same invocation as each query whose negative result you would report: a known-present sibling, an unfiltered row count, or an assertion that the reference resolves.
+- Put a positive control in the same invocation as each query whose negative result you would report or act on: a known-present sibling, an unfiltered row count, or an assertion that the reference resolves.
 - A silent control means that the probe is broken. Report absence only when the control produced output and the query result is empty.
 
 ## Verification discipline
@@ -41,6 +41,7 @@
 - When a matched skill owns a domain, read that skill before you probe the domain.
 - Run CI pipelines locally if possible, and only when impacted by the change. Do not push and poll a remote pipeline for a commit that changes no file a job reads; run the job steps locally instead.
 - Before you offer an action, confirm that the mechanism supports it: read its contract or run a dry check.
+- Before a live check that needs the user to act or observe, list each action and each observation in order, including what to check before they act, and wait until they confirm that they are ready.
 - When a provided tool fails during setup, report the failure and its likely fix to the user before you build a replacement.
 - Do not cite a green suite as coverage until you confirm that it executes the changed file. Confirm which namespaces the test task runs before you attribute its total to one component.
 - Run `date` before you write a new timestamp into a file. Do not infer the date from context.
