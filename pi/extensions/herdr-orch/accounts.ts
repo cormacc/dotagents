@@ -1,5 +1,5 @@
-import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import type { Provider } from "@earendil-works/pi-ai";
+import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
 import { getAgentDir, type ExtensionAPI, type ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -49,6 +49,14 @@ function withCatalog<T extends { id: string; type?: string }>(builtin: readonly 
 }
 
 type AnthropicStream = Provider<"anthropic-messages">["streamSimple"];
+
+/** The built-in Anthropic provider. pi aliases only `@earendil-works/pi-ai/providers/all` for extensions, so
+ * `providers/anthropic` resolves only where a dev `node_modules` happens to sit above this file. */
+function anthropicProvider(): Provider<"anthropic-messages"> {
+  const provider = builtinProviders().find((p) => p.id === "anthropic");
+  if (!provider) throw new Error("pi-ai has no built-in anthropic provider");
+  return provider as Provider<"anthropic-messages">;
+}
 
 /** Use native OAuth with private browser login and, if supplied, a shared streaming wrapper. */
 export function accountProvider(id: string, getStreamWrapper?: () => AnthropicStream | undefined): Provider<"anthropic-messages"> {
