@@ -58,6 +58,28 @@
 ;; override lookup inside the per-test temp dir: `bb test` must never touch the live tree.
 ;; `HOME` points at an empty directory, so default personas and roster data resolve from
 ;; the launcher's packaged skill subtree. Tests may supply isolated project definitions.
+;; Each fixture repository starts as one seeded commit. The test process builds each kind once
+;; and copies its working files and `.git` into a new fixture: a plain repository's `.git`
+;; holds no absolute path, and git refreshes the copied index's stat data on first use. This
+;; replaces five `git` processes per fixture; `fake-env` alone builds hundreds per run.
+(def ^:private seed-kinds
+  {:fake-env {:file ".fixture-seed" :content "fixture seed\n" :message "fixture seed"}
+   :standalone {:file "seed" :content "seed\n" :message "seed"}})
+(defn- build-seed-template [{:keys [file content message]}]
+  (let [dir (str (fs/canonicalize (fs/create-temp-dir {:prefix "oh-seed-template-"})))]
+    (spit (str (fs/path dir file)) content)
+    (doseq [argv [["init" "-q"] ["config" "user.email" "fixture@example.com"] ["config" "user.name" "fixture"]
+                  ["add" file] ["commit" "-q" "-m" message]]]
+      (let [{:keys [exit err]} @(process/process (into ["git"] argv) {:dir dir :out :string :err :string})]
+        (when-not (zero? exit) (throw (ex-info "fixture git setup failed" {:argv argv :err err})))))
+    dir))
+(def ^:private seed-templates
+  (into {} (map (fn [[kind spec]] [kind (delay (build-seed-template spec))])) seed-kinds))
+(defn- seed-repo! [kind dir]
+  (let [template @(seed-templates kind)]
+    (fs/copy-tree (fs/path template ".git") (fs/path dir ".git"))
+    (fs/copy (fs/path template (:file (seed-kinds kind))) (fs/path dir (:file (seed-kinds kind))))))
+
 (defn fake-env
   ([overrides] (fake-env overrides nil))
   ([overrides personas]
@@ -77,13 +99,7 @@
      ;; purpose) must therefore find a real, disposable repository here rather than fail
      ;; loudly against a bare directory or -- far worse -- fall back to whatever directory
      ;; the JVM actually started in.
-     (let [{:keys [exit err]} @(process/process ["git" "init" "-q"] {:dir (str dir) :out :string :err :string})]
-       (when-not (zero? exit) (throw (ex-info "fixture git init failed" {:err err}))))
-     (spit (str (fs/path dir ".fixture-seed")) "fixture seed\n")
-     (doseq [argv [["config" "user.email" "fixture@example.com"] ["config" "user.name" "fixture"]
-                   ["add" ".fixture-seed"] ["commit" "-q" "-m" "fixture seed"]]]
-       (let [{:keys [exit err]} @(process/process (into ["git"] argv) {:dir (str dir) :out :string :err :string})]
-         (when-not (zero? exit) (throw (ex-info "fixture git setup failed" {:argv argv :err err})))))
+     (seed-repo! :fake-env dir)
      (when personas
        (fs/create-dirs roster)
        (doseq [[name body] personas]
@@ -153,10 +169,13 @@
 ;; source cwd apart from `ORCH_ASSIGNMENT_ROOT` (task f49a63f5's criterion), rather than
 ;; `call!`'s own convention of deriving `:dir` from the env map.
 (defn call-in! [dir env & argv] (run-call dir env argv))
+;; Each waiter polls the gate every 2 ms with bash's own timed `read` on an empty pipe, which
+;; starts no process. A busy loop here kept every early waiter on a CPU until the last one
+;; started, which slowed the whole run under load.
 (defn- concurrent-call [dir env gate & argv]
   (process/process
    (into ["bash" "-c"
-          "ready=$1.ready.$$; : >\"$ready\"; while [ ! -e \"$1\" ]; do :; done; shift; exec \"$@\""
+          "ready=$1.ready.$$; : >\"$ready\"; exec 3<> <(:); while [ ! -e \"$1\" ]; do read -r -t 0.002 -u 3 _ || :; done; exec 3>&-; shift; exec \"$@\""
           "reservation-barrier" gate]
          (concat (fixture-command env) argv))
    {:out :string :err :string :env env :dir dir}))
@@ -207,12 +226,7 @@
 ;; CLI canonicalises each checkout path, so a raw temp path never compares equal.
 (defn- fixture-git-repo! [prefix]
   (let [dir (str (fs/canonicalize (fs/create-temp-dir {:prefix prefix})))]
-    (git-in! dir "init" "-q")
-    (git-in! dir "config" "user.email" "fixture@example.com")
-    (git-in! dir "config" "user.name" "fixture")
-    (spit (str (fs/path dir "seed")) "seed\n")
-    (git-in! dir "add" "seed")
-    (git-in! dir "commit" "-q" "-m" "seed")
+    (seed-repo! :standalone dir)
     dir))
 (defn fake-start! [env & native-args]
   @(process/process (into [fake "agent" "start" "child" "--kind" "pi" "--pane" "w:child" "--"] native-args)
@@ -2352,16 +2366,18 @@
 ;; `agent list` per tick, and never a sleep that overshoots the total timeout.
 (deftest collect-any-timeout-honours-the-poll-interval
   (testing "a spent budget reports pending/timeout after a bounded number of polls"
-    (let [{:keys [env log dir]} (fake-env {"ORCH_POLL_INTERVAL_MS" "50"})]
+    ;; The budget is ten intervals, so a first poll slowed by a loaded run still leaves time
+    ;; for a second one.
+    (let [{:keys [env log dir]} (fake-env {"ORCH_POLL_INTERVAL_MS" "200"})]
       (start-child! env dir "never publishes a")
       (start-child! env dir "never publishes b")
       (let [before (agent-list-count log)
-            proc (call! env "task" "collect" "--any" "--wait" "--timeout" "400")
+            proc (call! env "task" "collect" "--any" "--wait" "--timeout" "2000")
             polls (- (agent-list-count log) before)]
         (is (zero? (:exit proc)) (:err proc))
         (is (= "pending" (get-in (result proc) [:result :status])))
         (is (= "timeout" (get-in (result proc) [:result :reason])))
-        ;; One listing per tick: above 1 (it really looped) and under the 400/50 + 1
+        ;; One listing per tick: above 1 (it really looped) and under the 2000/200 + 1
         ;; sleep-derived ceiling with slack for fork cost.
         (is (<= 2 polls 14) (str "polls=" polls)))))
   (testing "a poll interval longer than the remaining budget never overshoots it"

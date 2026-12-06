@@ -153,13 +153,15 @@ Acceptance criteria:
 - A failing concurrent case fails the suite and is named.
 - bb test-pi-adapters time recorded before (21.8 s alone) and after.
 
-** TODO Build the managed-modules fixture once per test process
+** DONE Build the managed-modules fixture once per test process
+CLOSED: [2026-12-06 Sun 20:54]
 :PROPERTIES:
 :CUSTOM_ID: 9f9b85db-6aa5-442a-9114-b33341d49ce2
 :CREATED: [2026-12-06 Sun 20:38]
 :END:
 :LOGBOOK:
 - Created [2026-12-06 Sun 20:38]
+- State "DONE" from "TODO" [2026-12-06 Sun 20:54]
 :END:
 Acceptance criteria:
 - The nested-module fixture of herdr-orch.cli-test is built once per test process and copied for each use; no test body changes its contract.
@@ -323,6 +325,9 @@ Acceptance criteria:
   - `bb test`, `OT_TEST_TIMING=1`, 10 workers: 40.6, 42.2 and 72.2 s (median 42.2 s). The critical path is now `bb test-pi-adapters` (39.3 and 41.2 s; 21.8 s alone), with `bb test-clojure` at 37.6 and 38.6 s.
   - CPU floor: the two normal runs used 555 and 579 CPU-seconds (user 257 and 272 s, system 298 and 307 s), which on 20 cores is 28 to 29 s at full use. `bb test-clojure` alone starts 15,597 `git` processes (counted with a `PATH` wrapper); one managed-modules test starts 1134, about 40 for each of its 28 `oh` calls, mostly from production code (`rev-parse`, `ls-tree`, `worktree list`). The 30 s target therefore needs less work, not more parallelism.
 - 2026-12-06 Pi adapter cases concurrent (6c02a5d5): `runSuite` in `skills/herdr-orch/scripts/pi/runtime.ts` runs a suite's other cases one at a time, then its `concurrent` cases together. The measurement-adapter `e2e` cases are concurrent, and start the launch helper asynchronously (`spawnText`), because a synchronous start blocks the other cases. The two account-launch cases are concurrent, and the first runs its six layout and mode combinations together with `Promise.allSettled`, so its root is removed only after all have ended. Each case and combination owns its temporary root and fake provider. `bb test-pi-adapters` alone: 7.61, 7.72, 7.77, then 7.81, 7.51 and 7.68 s (before: 21.8 s). Checks in a copy under `/tmp`: a served model guessed as requested fails the concurrent `e2e: the served model is recorded per turn, and unknown provenance is never guessed` (suite exit 1); a failure planted in one combination fails its account-launch case.
+- 2026-12-06 git process attribution (`.tmp/gitattr2/`, each test run alone under a `PATH` wrapper that logs by session): of 15,597 `git` processes in `bb test-clojure`, the 29 managed-modules tests start 9,840 and the other `cli-test` tests about 5,200; other namespaces about 310. Run from the test process (fixtures and assertions): about 5,500; run by `oh`: about 10,100. The commonest commands: `rev-parse HEAD` 1,146, `rev-parse --git-common-dir` 985, `rev-parse --show-toplevel` 958, `ls-tree -r -z HEAD` 826, `rev-parse --git-path modules` 777, and the fixture seed (`init`, two `config`, `add`, `commit`) about 750 times each.
+- 2026-12-06 seeded fixture repositories (9f9b85db): `fake-env` and `fixture-git-repo!` copy a seeded repository that the test process builds once per kind (`seed-repo!`), instead of five `git` processes each. `bb test-clojure`: 11,937 `git` processes (from 15,597). The `concurrent-call` barrier polled the gate in a busy shell loop, so each early waiter used a CPU until the last one started; it polls with bash's timed `read` (a 1 s wait used 0.02 s of CPU). `collect-any-timeout-honours-the-poll-interval` failed under load with 1 poll in a 400 ms budget; it uses a 2000 ms budget and a 200 ms interval, with the same bounds (2 to 14 polls).
+  - `bb test-clojure` alone: 31.3 and 31.7 s (user 167 and 173 s, system 244 and 248 s). `bb test`, `OT_TEST_TIMING=1`: 38.8, 38.6, 46.8 and 68.3 s, then (without timing) 45.5, 41.7, 38.9, 74.3 and 44.6 s; median of the nine 44.6 s. The critical path is `bb test-clojure` (37.6 to 45.4 s in the normal runs), then `scripts/test-herdr-app.bb` and `bb test-pi-adapters` (19 to 23 s). The two slowest runs doubled user CPU, and one failed two real-time tests (`concurrent-reconciles-converge-and-release-the-lock`, `supervisor-records-a-signal-as-its-exit-reason`). A `top` sample did not show a process outside the suite. Linux reported high I/O pressure (`/proc/pressure/io` full avg10 about 60 %) while the machine was idle after the runs, with almost no writes to the root device; the cause was not found, and its link to the slow runs is not shown.
 
 * Open questions
 ** DECIDED How should the plan reach the 30 s target?
