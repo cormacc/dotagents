@@ -100,10 +100,29 @@ export async function emacsEval(
   elisp: string,
   options: EmacsclientOptions
 ): Promise<EmacsclientResult> {
+  return runEval(elisp, options, []);
+}
+
+/**
+ * Create a new graphical frame, evaluate an elisp expression in it, and return
+ * the parsed result without waiting for the frame to close.
+ */
+export async function emacsEvalInNewFrame(
+  elisp: string,
+  options: EmacsclientOptions
+): Promise<EmacsclientResult> {
+  return runEval(elisp, options, ["-c", "-n"]);
+}
+
+async function runEval(
+  elisp: string,
+  options: EmacsclientOptions,
+  extraArgs: string[]
+): Promise<EmacsclientResult> {
   const binary = options.binary ?? "emacsclient";
   const timeout = options.timeout ?? 10000;
 
-  const args: string[] = [...socketArgs(options), "--eval", buildTransportElisp(elisp)];
+  const args: string[] = [...socketArgs(options), ...extraArgs, "--eval", buildTransportElisp(elisp)];
 
   try {
     const result = await options.exec(binary, args, {

@@ -310,6 +310,21 @@ Combine reading and evaluation for complex workflows:
 3. Execute elisp to perform edits
 4. Query the result to verify changes
 
+## Commands
+
+### `/review [git-diff|last-commit|branch|<file>]`
+
+Opens a review in a new graphical frame of the Emacs server on the machine where pi runs, then waits until you finish or cancel it there. With no argument it picks `git-diff` when the working tree is dirty, else `branch` when the branch differs from the default branch, else `last-commit`.
+
+- `git-diff`: uncommitted changes against `HEAD`.
+- `last-commit`: `HEAD~1..HEAD`.
+- `branch`: the merge-base of the default branch (`origin/HEAD`, else `main`, else `master`) to the working tree.
+- `<file>`: any file, for example a change-record, with notes anchored to `path:N`.
+
+The extension loads `elisp/pi-review.el` into the server when the `pi-review` feature is absent, so the basic flow needs no Emacs configuration; the diff scopes need Magit in that Emacs. Annotate with the `C-c r` prefix in the reviewed buffer: `f` FIX note, `d` DISCUSS note (both for the line or region at point), `F` file note, `c` review-wide note. In the notes buffer, `C-c r t` swaps FIX and DISCUSS on the note at point, `C-c C-c` finishes and `C-c C-k` cancels. Killing the notes buffer or closing the frame cancels.
+
+On finish with notes, pi puts the prompt in its editor and does not send it. Cancel, finish with no notes, an empty scope, no graphical display and an unreachable server each give a notification and leave the editor unchanged. Pi waits with no timeout; press Esc in pi to stop waiting, which also cancels the review in Emacs.
+
 ## Review notes file
 
 The `/review` workflow passes notes from Emacs (`elisp/pi-review.el`) to pi through an Org file. Emacs writes it; `review-notes.ts` parses it and builds the prompt. The file has three keywords, then one heading for each note:

@@ -21,9 +21,48 @@ import {
   buildWriteElisp,
   escapeElispString,
 } from "./elisp.ts";
-import { emacsEval, ensureEmacsServer, timeoutFromEnv } from "./emacsclient.ts";
+import { emacsEval, emacsEvalInNewFrame, ensureEmacsServer, timeoutFromEnv } from "./emacsclient.ts";
 import type { EmacsclientOptions } from "./emacsclient.ts";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { matchesKey } from "@earendil-works/pi-tui";
+import { pollForStatus, runReview, scopeCompletions, type ReviewDeps } from "./review.ts";
 import { focusWindow } from "../lib/wm.ts";
+
+/**
+ * Show a one-line wait notice while the review is open in Emacs. Esc aborts
+ * `controller`; the returned function closes the notice.
+ */
+function showReviewWait(
+  ctx: { ui: { custom: <T>(factory: (tui: any, theme: any, kb: any, done: (r: T) => void) => any) => Promise<T> } },
+  controller: AbortController,
+): () => void {
+  let close: (() => void) | undefined;
+  let closed = false;
+  ctx.ui
+    .custom<void>((_tui, theme, _kb, done) => {
+      close = () => {
+        if (!closed) {
+          closed = true;
+          done(undefined);
+        }
+      };
+      return {
+        render: () => [theme.fg("muted", " Reviewing in Emacs: finish with C-c C-c, cancel with C-c C-k. Esc stops waiting.")],
+        handleInput: (data: string) => {
+          if (matchesKey(data, "escape")) {
+            controller.abort();
+            close?.();
+          }
+        },
+        invalidate: () => {},
+      };
+    })
+    .catch(() => undefined);
+  return () => close?.();
+}
 
 function failTool(tool: string, error: string | undefined): never {
   throw new Error(`${tool} failed: ${error || "unknown Emacs error"}`);
@@ -77,6 +116,58 @@ export default function (pi: ExtensionAPI) {
       await focusWindow("emacs", opts.exec);
     },
   ));
+
+  // ------------------------------------------------------------------
+  // Command: /review — annotate a diff or a file in Emacs
+  // ------------------------------------------------------------------
+  pi.registerCommand("review", {
+    description: "Review a diff (git-diff, last-commit, branch) or a file in Emacs; stage the notes as a prompt",
+    getArgumentCompletions: async (prefix) => {
+      const files = await pi
+        .exec("git", ["ls-files"], { timeout: 2000 })
+        .then((r) => (r.code === 0 ? r.stdout.split("\n").filter(Boolean) : []))
+        .catch(() => []);
+      const items = scopeCompletions(prefix, files);
+      return items.length ? items : null;
+    },
+    handler: async (args, ctx) => {
+      const controller = new AbortController();
+      const onOuterAbort = () => controller.abort();
+      ctx.signal?.addEventListener("abort", onOuterAbort, { once: true });
+      const env = (globalThis as { [key: string]: unknown })["process"] as
+        | { env?: Record<string, string | undefined>; platform?: string }
+        | undefined;
+      let closeWait: (() => void) | undefined;
+      const deps: ReviewDeps = {
+        exec: (cmd, cmdArgs, opts) => pi.exec(cmd, cmdArgs, { signal: opts?.signal, timeout: opts?.timeout ?? 10000 }),
+        ensureServer: () => ensureEmacsServer(getOptions()),
+        eval: (elisp) => emacsEval(elisp, getOptions()),
+        openFrame: async (elisp) => {
+          const result = await emacsEvalInNewFrame(elisp, getOptions());
+          // Wait in pi only after the frame is up, so Esc in pi stops the wait.
+          if (result.success && result.data !== ":empty" && ctx.mode === "tui") {
+            closeWait = showReviewWait(ctx, controller);
+          }
+          return result;
+        },
+        elispPath: fileURLToPath(new URL("./elisp/pi-review.el", import.meta.url)),
+        makeTempDir: () => mkdtemp(join(tmpdir(), "pi-review-")),
+        writeFile: (path, content) => writeFile(path, content, { mode: 0o600 }),
+        readFile: (path) => readFile(path, "utf8"),
+        removeDir: (path) => rm(path, { recursive: true, force: true }),
+        waitForStatus: pollForStatus((path) => readFile(path, "utf8")),
+        hasDisplay: () =>
+          env?.platform === "darwin" || Boolean(env?.env?.DISPLAY || env?.env?.WAYLAND_DISPLAY),
+        fileExists: (path) => stat(path).then((s) => s.isFile(), () => false),
+      };
+      try {
+        await runReview(args, ctx.cwd, ctx.ui, deps, controller.signal);
+      } finally {
+        closeWait?.();
+        ctx.signal?.removeEventListener("abort", onOuterAbort);
+      }
+    },
+  });
 
   // Cache for buffer metadata to reduce token usage
   // Key: buffer name or path, Value: last known metadata

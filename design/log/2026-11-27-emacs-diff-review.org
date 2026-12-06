@@ -137,15 +137,19 @@ Acceptance criteria:
 
 Lives at =pi/extensions/emacsclient/elisp/pi-review.el=; Magit is a soft dependency for file scope.
 
-** TODO /review command with the GUI frame host
+** DONE /review command with the GUI frame host
+CLOSED: [2026-12-06 Sun 02:24]
 :PROPERTIES:
 :CUSTOM_ID: ce3f398e-1fb6-4516-9920-8370dca9e015
 :CREATED: [2026-11-27 Fri 09:21]
 :BLOCKED-BY: task:b80ae6b4-3e66-4c34-8700-81e12dad89b1
 :BLOCKED-BY+: task:48138a01-28dc-432a-9732-f10e0de1ac34
+:STARTED: [2026-12-06 Sun 02:20]
 :END:
 :LOGBOOK:
 - Created [2026-11-27 Fri 09:21]
+- State "STARTED" from "TODO" [2026-12-06 Sun 02:20]
+- State "DONE" from "STARTED" [2026-12-06 Sun 02:24]
 :END:
 Acceptance criteria:
 - =/review= registers in the =emacsclient= extension with argument completion for the three diff scopes and file paths; with no argument it picks =git-diff= if the tree is dirty, else =branch= if it differs from the default branch, else =last-commit=.
@@ -191,3 +195,10 @@ Acceptance criteria:
 The =config.org= change is in the parent dotfiles repository; commit it separately.
 
 * Implementation
+- Line numbers come from the hunk header :: =pi-review--hunk-line-at= counts =+=, =-= and context lines from the =@@ -a +c @@= header of the Magit hunk section, instead of calling =magit-diff-hunk-line= or =magit-diff-visit--position=. Only =magit-current-section=, =magit-map-sections= and the section slots =type=, =value=, =source=, =parent=, =start= and =end= are read; a deleted line in a renamed file uses the file section's =source= (old path).
+- Esc in pi stops the wait :: =ctx.signal= is undefined while the agent is idle, which it is for a slash command, so the command alone cannot be interrupted. While the frame is open, =/review= shows a one-line =ctx.ui.custom= notice; Esc there aborts the wait and runs =pi-review-cancel= in Emacs. =ctx.signal= is still honoured when present.
+- No graphical display :: =emacsclient -c= without =DISPLAY= or =WAYLAND_DISPLAY= (and not macOS) would open a terminal frame inside pi's own terminal, so =/review= refuses with a notification. The Herdr frame host replaces this path inside Herdr.
+- Frame lifecycle :: =pi-review-start= marks the selected frame with the =pi-review= parameter; finish and cancel delete that frame when it is not the last one, and =delete-frame-functions= cancels a review whose frame closes first.
+
+* Validation
+- 2026-12-06: =runReview= with real =emacsclient= against an isolated daemon (=-Q= plus the local Magit build) on a temporary repository: a GUI frame opened on =git-diff=, two line notes and a review-wide note were added through the =pi-review-*= functions, =pi-review-finish= closed the frame, and the staged prompt was the mixed FIX/DISCUSS form. The =ctx.ui.custom= wait notice was not exercised in a live pi session.
