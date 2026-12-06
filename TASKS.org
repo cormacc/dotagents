@@ -15,7 +15,6 @@
 - [[#explorations][Explorations]]
 - [[#improvements][Improvements]]
   - [[#claude-code-and-codex-userpromptsubmit-trait-adapters][Claude Code and Codex UserPromptSubmit trait adapters]]
-  - [[#shared-babashka-bootstrap-helper-for-bb-dependent-skills][Shared babashka bootstrap helper for bb-dependent skills]]
   - [[#pi-clojure-structural-edit-tool-for-clojure-forms][pi-clojure: structural edit tool for Clojure forms]]
   - [[#add-read-only-native-os-store-quota-reporting][Add read-only native OS-store quota reporting]]
   - [[#herdr-orch-show-the-current-delegation-tree-without-sidebar-changes][herdr-orch: show the current delegation tree without sidebar changes]]
@@ -25,7 +24,6 @@
 - [[#upstream-issues][Upstream issues]]
 - [[#chores][Chores]]
 - [[#agent-feedback][Agent feedback]]
-  - [[#done-guard-against-a-parallel-tool-batch-that-writes-and-reads-the-same-path][DONE Guard against a parallel tool batch that writes and reads the same path]]
 
 * Explorations
 
