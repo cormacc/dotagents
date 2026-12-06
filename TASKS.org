@@ -348,12 +348,13 @@ Wide retro: two sessions prefixed every test call with env -u for one or more HE
 :CUSTOM_ID: 24b51eba-9ab9-42b2-8426-5169ca243d9d
 :CREATED: [2026-11-27 Fri 17:51]
 :STARTED: [2026-12-06 Sun 02:36]
-:HANDOFF: Timing report and two namespaces parallelised (see body). Open: user decision on an opt-in integration task for slow cli-test cases and script suites; profile the non-Clojure suites (about 107 s).
+:HANDOFF: Change-record drafted (Draft): design/log/2026-12-06-test-suite-runtime.org, 7 plan tasks. Open: runtime target (proposed 30 s), then accept and start with the cli-test triage (968f8128).
 :END:
 :LOGBOOK:
 - Created [2026-11-27 Fri 17:51]
 - State "STARTED" from "TODO" [2026-12-06 Sun 02:36]
 :END:
+#+IMPORT: [[plan:2026-12-06-test-suite-runtime.org]]
 bb test takes 3 to 6 minutes, and herdr-orch.cli-test alone about two minutes. At that speed the suite does not work as a unit test suite: agents cannot run it per change, so they either wait or skip it. Find where the time goes (per-namespace and per-var timings, process spawns, sleeps, fake Herdr round trips, git fixture setup) and make the default suite fast enough to run after each change; move slow integration cases to a separate opt-in task. Related: 1123305c (single-var selection), 72344444 (env scrub).
 
 Origin:

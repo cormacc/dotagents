@@ -1,0 +1,160 @@
+#+TITLE: Cut the repository test suite runtime drastically
+#+DATE: 2026-12-06 Sun
+#+PARENT: [[task:24b51eba-9ab9-42b2-8426-5169ca243d9d][Cut the repository test suite runtime drastically]]
+#+SETUPFILE: ../../TASKS.setup.org
+#+STATUS: Draft
+#+SPEC: [[proj:skills/herdr-orch/scripts/AGENTS.md]] [[proj:skills/org-tasks/scripts/docs/test-map.md]]
+#+SESSION: pi:01a24910-d0b0-7188-9662-71c6e727af8c xps15 [2026-12-06 Sun 01:56]
+
+* Intent
+Make `bb test` fast enough to run after every change, by removing and rewriting slow tests rather than by moving them out of the default run. Each remaining test states one design contract; a test that only repeats another, or mirrors the implementation, is deleted.
+
+* Summary
+*Level:* MVP · *Tests:* thorough · *Docs:* inline
+
+Baseline 2026-12-06, after the parallel test commands (commit 4325b02): `bb test` 90 s and 94 s, set by `bb test-clojure` (about 93 s), in which `herdr-orch.cli-test` takes 64 s. The measurements are in the parent task body.
+
+** Scope
+*** In scope
+- `herdr-orch.cli-test`: triage every test; move each refusal, parsing or result-shape contract to a unit test on the function that decides it; keep CLI subprocess tests only for what needs a process.
+- Extracting those decision functions from `skills/herdr-orch/scripts/src/herdr_orch/cli.clj`, without behaviour change.
+- The supervisor tests in `scripts/test-herdr-org-tasks.bb` and the timing tests in `scripts/test-herdr-orch-tree.bb`: a pure state machine driven by timed events, instead of real-time waits.
+- An in-process CLI seam, only if the steps above leave `bb test` above the target.
+*** Out of scope
+- An opt-in integration task, or skipping tests by default.
+- `test-pi-adapters`: it is the installed-Pi compatibility check and runs in parallel with the rest.
+- Changing any user-visible CLI behaviour or contract.
+
+** Acceptance
+*** Core functionality
+- [ ] `bb test` takes at most the agreed target (proposed: 30 s) on this 20-core workstation, median of 3 runs with `OT_TEST_TIMING=1`.
+- [ ] `scripts/test-herdr-org-tasks.bb` and `scripts/test-herdr-orch-tree.bb` each take under 5 s.
+- [ ] Every `herdr-orch.cli-test` test is classified in the triage file (cli-test-triage.md in the record's same-stem folder) as keep (process needed), unit (contract moved, new test named) or delete (duplicate, contract named elsewhere).
+- [ ] Each command that keeps CLI behaviour has at least one subprocess test of its wiring: exit code, JSON envelope and one effect.
+*** Edge cases
+- [ ] For each converted group, a deliberate break of one moved contract fails its new unit test (mutation check recorded in Validation).
+- [ ] The supervisor and tree tests still fail when the hold, fallback or toggle timing rule is broken.
+*** Anti-criteria
+- [ ] Must not: move tests into an opt-in task or skip them by default.
+- [ ] Must not: weaken a refusal or safety check to make it testable.
+- [ ] Must not: add test-only branches to production code; seams are injected values (clock, environment, transport).
+- [ ] Must not: delete a test without naming, in the triage file, the test that now states its contract or the reason it states none.
+
+** Decisions
+- Prefer unit tests that state a contract over subprocess integration tests (settled: user-directed -- over an opt-in integration split).
+  Rejected:
+  - Opt-in `bb test-integration`: still slow, and the moved tests would run less often.
+  - In-process CLI seam first: removes about 135 ms of start-up per call but keeps the volume of tests and their work; kept as a conditional last step.
+- Run the `bb test` commands in parallel (done, 4325b02): coverage unchanged, 202 s to about 92 s.
+- Order the cli-test work by summed time: managed-modules (28 tests, 117 s), worktree-remove (25, 37 s), collect-any (17, 24 s), close-abandon (7, 23 s), then the rest.
+
+** Risks
+- Extracting decision functions from `cli.clj` can change behaviour; the kept subprocess wiring tests and the unit tests together must cover each extracted path.
+- A unit test can pass while the CLI wiring is broken; one subprocess test per command remains for that reason.
+- A pure supervisor core changes the host's structure; its event-driven behaviour (hold, fallback, grouping of tab switches) must keep the same rules.
+
+* Plan
+** TODO Triage every herdr-orch.cli-test test
+:PROPERTIES:
+:CUSTOM_ID: 968f8128-469a-4cde-94d7-f2505f9317e9
+:CREATED: [2026-12-06 Sun 16:51]
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 16:51]
+:END:
+Acceptance criteria:
+- cli-test-triage.md lists every deftest in herdr_orch/cli_test.clj with keep, unit or delete and a one-line contract.
+- Each unit row names the decision function to extract and its new test; each delete row names the test that already states the contract.
+- The list of commands with their kept wiring test is complete.
+No code change.
+
+** TODO Convert the managed-modules tests
+:PROPERTIES:
+:CUSTOM_ID: a4ecb128-8549-4e6f-98a1-a1bc41a1f689
+:CREATED: [2026-12-06 Sun 16:51]
+:BLOCKED-BY: task:968f8128-469a-4cde-94d7-f2505f9317e9
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 16:51]
+:END:
+Acceptance criteria:
+- The managed-modules rows of the triage are applied: decision functions extracted from cli.clj, unit tests added, CLI tests removed or kept as listed.
+- One deliberate break per moved contract fails its unit test (Validation).
+- bb test passes; the summed time of the group is recorded before and after.
+
+** TODO Convert the worktree-remove, collect-any and close-abandon tests
+:PROPERTIES:
+:CUSTOM_ID: f6775515-6723-44e6-b4e5-6b044925f002
+:CREATED: [2026-12-06 Sun 16:51]
+:BLOCKED-BY: task:968f8128-469a-4cde-94d7-f2505f9317e9
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 16:51]
+:END:
+Acceptance criteria:
+- The triage rows for the three groups are applied, as for managed-modules.
+- Mutation checks recorded in Validation.
+- bb test passes; group times recorded before and after.
+
+** TODO Convert the remaining cli-test groups
+:PROPERTIES:
+:CUSTOM_ID: 678d273d-7521-417d-a340-809b3e776c05
+:CREATED: [2026-12-06 Sun 16:51]
+:BLOCKED-BY: task:968f8128-469a-4cde-94d7-f2505f9317e9
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 16:51]
+:END:
+Acceptance criteria:
+- Every triage row is applied; the triage file marks each row done.
+- herdr-orch.cli-test namespace time recorded with OT_TEST_TIMING.
+
+** TODO Pure supervisor core for the org-tasks Herdr host
+:PROPERTIES:
+:CUSTOM_ID: 82bdb0c5-962d-444f-ac5f-cd5375e57ff9
+:CREATED: [2026-12-06 Sun 16:51]
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 16:51]
+:END:
+Acceptance criteria:
+- The supervisor decides samples, holds and moves in a pure function of timed events, with the clock injected.
+- The ten supervisor tests in scripts/test-herdr-org-tasks.bb drive that function with event lists and do not wait in real time.
+- Breaking the hold, fallback or tab-switch grouping rule fails a test.
+- scripts/test-herdr-org-tasks.bb takes under 5 s.
+
+** TODO Event-driven timing tests for the delegation tree
+:PROPERTIES:
+:CUSTOM_ID: 1fe8e51a-224f-4231-a200-a86be5ab8901
+:CREATED: [2026-12-06 Sun 16:51]
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 16:51]
+:END:
+Acceptance criteria:
+- on-toggle-during-a-slow-off-reset-is-not-lost and concurrent-reconciles-converge-and-release-the-lock state their contract without real-time sleeps.
+- Breaking either rule fails its test.
+- scripts/test-herdr-orch-tree.bb takes under 5 s.
+
+** TODO Decide on an in-process CLI seam from the measured runtime
+:PROPERTIES:
+:CUSTOM_ID: dad25088-aed0-4af8-a23e-e8f1bf25385c
+:CREATED: [2026-12-06 Sun 16:51]
+:BLOCKED-BY: task:a4ecb128-8549-4e6f-98a1-a1bc41a1f689
+:BLOCKED-BY+: task:f6775515-6723-44e6-b4e5-6b044925f002
+:BLOCKED-BY+: task:678d273d-7521-417d-a340-809b3e776c05
+:BLOCKED-BY+: task:82bdb0c5-962d-444f-ac5f-cd5375e57ff9
+:BLOCKED-BY+: task:1fe8e51a-224f-4231-a200-a86be5ab8901
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 16:51]
+:END:
+Acceptance criteria:
+- bb test runtime after the earlier tasks is recorded (median of 3).
+- If it is above the agreed target, the remaining subprocess cost is measured and the seam (one environment accessor, -main in-process) is planned as a new task; otherwise this task closes with the measurement.
+
+* Implementation
+
+* Open questions
+** OPEN What is the runtime target for `bb test`?
+Proposed: 30 s on this 20-core workstation. A lower target forces the in-process CLI seam.
