@@ -28,9 +28,23 @@
 
   With `OT_TEST_TIMING` set to a positive integer N, the runner prints the
   wall time of each namespace and of the N slowest test vars after the
-  summary, so a slow suite shows where its time goes."
+  summary, so a slow suite shows where its time goes.
+
+  The selected tests run in several worker processes, `OT_TEST_WORKERS` of them (default
+  `default-workers`; 1 runs everything in this process). One process that starts many
+  subprocesses contends on process creation, so several smaller processes finish sooner.
+  The vars of a parallel namespace, except its `^:serial` vars, are dealt across the
+  workers; every other namespace, and the serial vars of a parallel namespace, stay
+  together in one worker. Each worker is `bb test-clojure` with var selectors; it writes
+  its counts and timings to the file named by its leading `--worker-result <path>`
+  arguments (arguments, not an environment variable, so a test that starts its own
+  `bb test-clojure` is not taken for a worker), and this process
+  prints each worker's output whole, one combined summary and timing report, and fails
+  when any worker fails or ends without a result."
   (:require [babashka.classpath :as cp]
             [babashka.fs :as fs]
+            [babashka.process :as process]
+            [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :as t]
@@ -103,6 +117,30 @@
   []
   (let [n (some-> (System/getenv "OT_TEST_PARALLELISM") str/trim not-empty parse-long)]
     (if (and n (pos? n)) n (.availableProcessors (Runtime/getRuntime)))))
+
+(def default-workers
+  "Measured on a 20-core workstation with `herdr-orch.cli-test`: 6 worker processes beat
+  10 and 20 (design/log/2026-12-06-test-suite-runtime.org)."
+  6)
+
+(defn- worker-count
+  "Worker processes from OT_TEST_WORKERS when it is a positive integer, else `default-workers`."
+  []
+  (let [n (some-> (System/getenv "OT_TEST_WORKERS") str/trim not-empty parse-long)]
+    (if (and n (pos? n)) n default-workers)))
+
+(def ^:private ^:dynamic *worker-result*
+  "The result file of a worker process; nil in the coordinating process."
+  nil)
+
+(defn- worker-result-path [] *worker-result*)
+
+(defn- split-worker-args
+  "Split leading `--worker-result <path>` from the selector arguments."
+  [args]
+  (if (= "--worker-result" (first args))
+    [(second args) (drop 2 args)]
+    [nil args]))
 
 (defn- test-var? [v] (boolean (:test (meta v))))
 (defn- serial-var? [v] (boolean (:serial (meta v))))
@@ -291,6 +329,92 @@
     (throw (ex-info "parallel-tests namespace uses fixtures or test-ns-hook, which run-parallel-ns does not support"
                     {:ns (ns-name ns-obj)}))))
 
+(defn- portable-row
+  "A timing row with symbols instead of namespace and var objects, for a worker result."
+  [{:keys [ns var ms]}]
+  {:ns (if (symbol? ns) ns (ns-name ns)) :var (some-> var symbol) :ms ms})
+
+(defn- ns-description
+  "The selected test vars of namespace `n`, as qualified symbols in source order:
+  `:spread` vars may run in any worker, each `:units` vector must stay in one worker."
+  [n]
+  (let [vars (->> (ns-interns (the-ns n)) vals (filter test-var?) (sort-by (comp :line meta)))
+        parallel? (boolean (:parallel-tests (meta (the-ns n))))
+        syms #(mapv symbol %)]
+    (if parallel?
+      {:spread (syms (remove serial-var? vars))
+       :units (filterv seq [(syms (filter serial-var? vars))])}
+      {:spread [] :units (filterv seq [(syms vars)])})))
+
+(defn shard-plan
+  "Split namespace descriptions (see `ns-description`) into at most `n` worker selector
+  vectors. `:spread` vars are dealt in turn; each unit then goes whole to the worker with
+  the fewest vars, largest unit first. Returns nil when fewer than two workers get vars,
+  so a small selection runs in this process."
+  [descriptions n]
+  (let [n (max 1 n)
+        dealt (reduce (fn [groups [i v]] (update groups (mod i n) conj v))
+                      (vec (repeat n []))
+                      (map-indexed vector (mapcat :spread descriptions)))
+        groups (reduce (fn [groups unit]
+                         (update groups (apply min-key #(count (groups %)) (range n)) into unit))
+                       dealt
+                       (sort-by (comp - count) (mapcat :units descriptions)))
+        groups (filterv seq groups)]
+    (when (> (count groups) 1)
+      (mapv #(mapv str %) groups))))
+
+(defn merge-worker-results
+  "Combine worker outcomes `{:index :exit :result}`, where `:result` is the worker's result
+  file content or nil. Returns `{:counts :timings :failures}`; `:failures` names each worker
+  that exited non-zero or wrote no result."
+  [outcomes]
+  (let [counts (apply merge-with + (keep (comp :counts :result) outcomes))
+        rows (mapcat (comp :timings :result) outcomes)
+        ns-rows (->> rows (remove :var) (group-by :ns)
+                     (map (fn [[ns rs]] {:ns ns :ms (apply max (map :ms rs))})))]
+    {:counts (merge {:test 0 :pass 0 :fail 0 :error 0} counts)
+     :timings (vec (concat ns-rows (filter :var rows)))
+     :failures (vec (for [{:keys [index exit result]} outcomes
+                          :when (or (not (zero? exit)) (nil? result))]
+                      (str "worker " index " exited " exit
+                           (when (nil? result) " without a result"))))}))
+
+(defn- run-workers!
+  "Run each selector vector in `groups` as a worker process, print each worker's output
+  whole, then the combined summary, and return the exit code."
+  [groups limit]
+  (let [dir (fs/create-temp-dir {:prefix "test-workers-"})
+        env (into {} (System/getenv))
+        tmpdir (System/getProperty "java.io.tmpdir")
+        started (vec (map-indexed
+                      (fn [i selectors]
+                        (let [path (str (fs/path dir (str "worker-" i ".edn")))]
+                          {:index i :path path :count (count selectors)
+                           :proc (process/process (into ["bb" (str "-Djava.io.tmpdir=" tmpdir) "test-clojure" "--worker-result" path] selectors)
+                                                  {:in "" :out :string :err :out
+                                                   :env env})}))
+                      groups))
+        start (System/nanoTime)
+        ;; One future per worker records its own end time, whatever order they end in.
+        ended (mapv (fn [{:keys [proc]}] (future (let [r @proc] (assoc r :ns (System/nanoTime))))) started)
+        outcomes (mapv (fn [{:keys [index path] n :count} done]
+                         (let [{:keys [exit out] end :ns} @done
+                               ms (quot (- end start) 1000000)]
+                           (println (str "\ntest-runner: worker " index " of " (count groups) ", "
+                                         n " tests (exit " exit ", " ms " ms)"))
+                           (print out)
+                           (flush)
+                           {:index index :exit exit
+                            :result (when (fs/exists? path) (edn/read-string (slurp path)))}))
+                       started ended)
+        {:keys [counts failures] merged :timings} (merge-worker-results outcomes)]
+    (fs/delete-tree dir)
+    (t/do-report (assoc counts :type :summary))
+    (doseq [f failures] (println (str "test-runner: " f)))
+    (when limit (reset! timings merged) (print-timings! limit))
+    (if (or (seq failures) (pos? (+ (:fail counts) (:error counts)))) 1 0)))
+
 (defn- run-parallel-ns
   "Runs every deftest var in ns-sym, which carries `^{:parallel-tests
   true}` ns metadata. `^:serial` vars run first, sequentially, in the
@@ -321,20 +445,9 @@
       (t/do-report {:type :end-test-ns :ns ns-obj})
       @t/*report-counters*)))
 
-(defn run
-  "Run every discovered test namespace. A namespace bearing
-  `^{:parallel-tests true}` ns metadata runs via `run-parallel-ns`; every
-  other namespace runs exactly as before via `clojure.test/test-ns`. Results
-  are merged and reported once via a single final :summary, identical in
-  shape to the previous `(apply clojure.test/run-tests nses)` behaviour;
-  the aggregate :fail/:error counts feed the same exit-code logic.
-
-  Args (parsed positionally):
-    [selector ...] - explicit whitelist (optional). A selector is a test
-                     namespace, or `namespace/test-var` for one deftest var
-                     in it. A namespace selector overrides var selectors for
-                     the same namespace."
-  [& args]
+(defn- run-selected
+  "Run the selector arguments `args`, as `run` describes, and exit."
+  [args]
   (let [selectors (when (seq args)
                     (try
                       (validate-explicit-namespaces! args)
@@ -354,10 +467,13 @@
                               (usage-error! error))))
           (let [os-name (System/getProperty "os.name")]
             (skip-vars! (platform-skipped-vars nses os-name) os-name))
+          (when-let [groups (and (nil? (worker-result-path))
+                                 (shard-plan (mapv ns-description nses) (worker-count)))]
+            (System/exit (run-workers! groups (timing-limit))))
           (let [parallel? (fn [n] (boolean (:parallel-tests (meta (find-ns n)))))
                 pool (when (some parallel? nses) (Executors/newFixedThreadPool (pool-size)))
                 limit (timing-limit)]
-            (when limit (reset! timings []))
+            (when (or limit (worker-result-path)) (reset! timings []))
             (try
               ;; Dispatched in the same order `nses` was discovered/given (unchanged from
               ;; before), rather than grouping opted-in namespaces first.
@@ -370,8 +486,32 @@
                                     nses)
                     combined (apply merge-with + summaries)
                     summary (assoc combined :type :summary)]
-                (t/do-report summary)
-                (when limit (print-timings! limit))
+                (if-let [path (worker-result-path)]
+                  (spit path (pr-str {:counts (select-keys combined [:test :pass :fail :error])
+                                      :timings (mapv portable-row @timings)}))
+                  (do (t/do-report summary)
+                      (when limit (print-timings! limit))))
                 (let [exit (+ (:fail combined 0) (:error combined 0))]
                   (System/exit (if (pos? exit) 1 0))))
               (finally (when pool (.shutdown pool)))))))))
+
+(defn run
+  "Run every discovered test namespace. A namespace bearing
+  `^{:parallel-tests true}` ns metadata runs via `run-parallel-ns`; every
+  other namespace runs exactly as before via `clojure.test/test-ns`. Results
+  are merged and reported once via a single final :summary, identical in
+  shape to the previous `(apply clojure.test/run-tests nses)` behaviour;
+  the aggregate :fail/:error counts feed the same exit-code logic.
+
+  Args (parsed positionally):
+    [selector ...] - explicit whitelist (optional). A selector is a test
+                     namespace, or `namespace/test-var` for one deftest var
+                     in it. A namespace selector overrides var selectors for
+                     the same namespace.
+    --worker-result <path> - leading; run as a worker of a sharded run and
+                     write counts and timings to <path> instead of the
+                     summary (see the namespace docstring)."
+  [& argv]
+  (let [[worker-result args] (split-worker-args argv)]
+    (binding [*worker-result* worker-result]
+      (run-selected args))))

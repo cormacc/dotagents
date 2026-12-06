@@ -148,3 +148,46 @@
     (doseq [body '((reset! (atom 0) 1)
                    (swap! (atom 0) inc))]
       (is (nil? (#'runner/unsafe-call `(deftest fixture ~body))) (str body)))))
+
+(deftest shard-plan-deals-spread-vars-and-keeps-units-whole
+  (let [plan (runner/shard-plan [{:spread '[p/a p/b p/c p/d p/e] :units '[[p/s1 p/s2]]}
+                                 {:spread [] :units '[[q/x q/y q/z]]}]
+                                2)]
+    (testing "spread vars are dealt in turn, then each unit goes whole to the smaller worker, largest first"
+      (is (= [["p/a" "p/c" "p/e" "p/s1" "p/s2"]
+              ["p/b" "p/d" "q/x" "q/y" "q/z"]]
+             plan))))
+  (testing "a selection that fills only one worker runs in this process"
+    (is (nil? (runner/shard-plan [{:spread [] :units '[[q/x q/y]]}] 6)))
+    (is (nil? (runner/shard-plan [{:spread '[p/a p/b] :units []}] 1))))
+  (testing "no more workers than vars"
+    (is (= 2 (count (runner/shard-plan [{:spread '[p/a p/b] :units []}] 6))))))
+
+(deftest worker-results-merge-and-a-failed-or-silent-worker-fails-the-run
+  (let [ok {:counts {:test 2 :pass 5 :fail 0 :error 0}
+            :timings [{:ns 'p :var nil :ms 10} {:ns 'p :var 'p/a :ms 7}]}
+        other {:counts {:test 1 :pass 1 :fail 1 :error 0}
+               :timings [{:ns 'p :var nil :ms 30} {:ns 'q :var nil :ms 4}]}
+        merged (runner/merge-worker-results [{:index 0 :exit 0 :result ok}
+                                             {:index 1 :exit 1 :result other}
+                                             {:index 2 :exit 0 :result nil}])]
+    (is (= {:test 3 :pass 6 :fail 1 :error 0} (:counts merged)))
+    (testing "a namespace split across workers reports its slowest worker"
+      (is (= #{{:ns 'p :ms 30} {:ns 'q :ms 4}} (set (remove :var (:timings merged))))))
+    (is (= ["worker 1 exited 1" "worker 2 exited 0 without a result"] (:failures merged)))
+    (is (empty? (:failures (runner/merge-worker-results [{:index 0 :exit 0 :result ok}])))
+        "positive control: a passing worker with a result is no failure")))
+
+(deftest a-sharded-run-reports-one-combined-summary
+  (let [run #(deref (process/process ["bb" "test-clojure" "org-tasks.doctor-test" "org-tasks.root-test"]
+                                     {:out :string :err :string
+                                      :env (assoc (into {} (System/getenv)) "OT_TEST_WORKERS" %)}))
+        sharded (run "2")
+        single (run "1")
+        ran #(re-seq #"Ran (\d+) tests" (:out %))]
+    (is (zero? (:exit sharded)) (:out sharded))
+    (is (str/includes? (:out sharded) "test-runner: worker 1 of 2"))
+    (is (not (str/includes? (:out single) "test-runner: worker")) "positive control: one worker runs in-process")
+    (is (= 1 (count (ran sharded))) "workers print no summary of their own")
+    (is (some? (ran single)))
+    (is (= (ran single) (ran sharded)))))

@@ -117,13 +117,17 @@ Acceptance criteria:
 - The 7 assertions that failed in-process pass; bb test passes.
 - Namespace time recorded before and after with OT_TEST_TIMING.
 
-** TODO Shard test-clojure across worker processes
+** DONE Shard test-clojure across worker processes
+CLOSED: [2026-12-06 Sun 19:33]
 :PROPERTIES:
 :CUSTOM_ID: f7de50dc-ec01-4a03-bbdd-e687ad19cc72
 :CREATED: [2026-12-06 Sun 19:14]
+:STARTED: [2026-12-06 Sun 19:23]
 :END:
 :LOGBOOK:
 - Created [2026-12-06 Sun 19:14]
+- State "STARTED" from "TODO" [2026-12-06 Sun 19:23]
+- State "DONE" from "STARTED" [2026-12-06 Sun 19:33]
 :END:
 Acceptance criteria:
 - org-tasks.test-runner runs the selected namespaces, and the vars of a large parallel namespace, in several worker processes, and reports one combined result and exit status.
@@ -263,6 +267,9 @@ Acceptance criteria:
   - The in-process variant failed 7 or 8 assertions that pass as subprocesses: 6 in `usage-status-renders-one-line-for-a-status-bar`, 1 in `tab-placement-contract`, 1 in `scope-reports-undeclared-committed-and-dirty-paths`. The last one also fails in the `/tmp` copy of HEAD (its integration probe needs a git checkout), so it is an artefact of the copy.
   - The other test-clojure namespaces run one after another and sum to about 30 s (the largest are `hc-test` 6.1 s, `hc-prompt-test` 5.7 s and `org-tasks.launcher-test` 4.4 s), so the 30 s target also needs those namespaces to run in parallel with cli-test.
 - 2026-12-06 in-process call path (50d1f089): `cli/run` returns `{:exit :out}` and `-main` prints and exits through it. In `herdr-orch.cli-test`, `call!` and `call-in!` run `cli/run` in the test thread under a `call-env` snapshot, capture `*out*` and `*err*`, and return the subprocess result shape with the printed newline. `herdr-orch.fixture-cli/install!` replaces `pi-adapter/run-op!`, `usage/default-http-fn` and `http/get` once per process at the root; each wrapper diverts only when the bound snapshot names `FAKE_QUOTA_REPORT`, so other namespaces in the same process (for example `owned-usage-http-test`) keep the real transport. The 28 kept wiring tests run through `as-process`, which starts a real `oh` subprocess. The 7 assertions that failed in the experiment pass: the experiment returned `:out` without the printed newline and did not capture `*out*`. Results, one test process: 454 tests, 0 failures, 94.9 s and 87.6 s wall (user 96 s and 109 s, system 278 s and 257 s), against 65.4 s as subprocesses; the namespace gains only with sharding (next plan task). `bb test` passed: 143.8 s. Mutation check: `-main` exiting 1 for a usage error fails `usage-errors-are-distinct-from-runtime-failures` (8 assertions), which runs as a process.
+- 2026-12-06 test-process sharding (f7de50dc): `org-tasks.test-runner` runs the selection in `OT_TEST_WORKERS` worker processes (default 6). `shard-plan` deals the non-serial vars of each parallel namespace across the workers and gives each other namespace, and the `^:serial` vars of a parallel namespace, whole to the worker with the fewest vars. A worker is `bb test-clojure --worker-result <path> <selectors>`: an argument, not an environment variable, because `org-tasks.test-runner-test` starts its own `bb test-clojure`, which inherited an environment marker in a first version and overwrote its worker's result (7 failures). `merge-worker-results` sums the counts and fails the run for a worker that exits non-zero or writes no result. Tests: `shard-plan-deals-spread-vars-and-keeps-units-whole`, `worker-results-merge-and-a-failed-or-silent-worker-fails-the-run`, `a-sharded-run-reports-one-combined-summary`. Mutation checks: giving every unit to worker 0 fails the plan test; ignoring a missing result fails the merge test.
+  - `bb test-clojure` alone, one run each: 6 workers 42.3 s and 42.7 s, 4 workers 53.3 s, 8 workers 52.0 s (before: about 92 s). Worker wall times in one 6-worker run: 22.3 to 41.3 s; the dealt `herdr-orch.cli-test` vars are not equal in cost, and the slowest vars are the managed-modules tests, 14.9 to 19.0 s each under this load.
+  - `bb test`, `OT_TEST_TIMING=1`: 48.2, 49.5 and 67.5 s (median 49.5 s; before about 92 s). In the same runs `bb scripts/test-herdr-org-tasks.bb` took 39.1 to 41.8 s and `bb test-pi-adapters` 36.4 to 56.5 s, so the 30 s target also needs those two commands to get faster.
 
 * Open questions
 ** DECIDED Change the plan from per-test conversion to an in-process call path plus test-process sharding?
