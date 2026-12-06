@@ -2,7 +2,7 @@
 
 Agent skills, Pi extensions, prompts, custom subagents, and packaging metadata used by multiple coding harnesses. The repository is both an editable source tree and the source of the narrower **`@cormacc/agent-org-memory`** package.
 
-The package bundle contains the org-mode task-memory protocol (`org-tasks`, `org-plan`, `org-jira`), its Pi implementations (`tasks`, `jira`, `emacsclient`), and Herdr orchestration (the `herdr-orch` skill and Pi extension). Everything else remains available through the source/submodule routes described below, not through that package slice.
+The package bundle contains the org-mode task-memory protocol (`org-tasks`, `org-plan`, `org-jira`), its Pi implementations (`tasks`, `jira`, `emacsclient`), session recall and retrospectives over the local pi session logs (`session-recall`, `retro`, `self-improvement`), and Herdr orchestration (the `herdr-orch` skill and Pi extension). Everything else remains available through the source/submodule routes described below, not through that package slice.
 
 ## Repository layout
 

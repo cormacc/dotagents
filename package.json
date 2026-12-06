@@ -2,7 +2,7 @@
   "name": "@cormacc/agent-org-memory",
   "version": "0.1.0",
   "type": "module",
-  "description": "Org-memory task protocol skills, Herdr orchestration, and native Pi adapters.",
+  "description": "Org-memory task protocol skills, session recall, retrospectives and self-improvement routing, Herdr orchestration, and native Pi adapters.",
   "keywords": ["pi-package", "org-mode", "task-management", "agent-skills"],
   "license": "MIT",
   "author": "Cormac Cannon",
@@ -25,7 +25,10 @@
       "./skills/org-tasks",
       "./skills/org-plan",
       "./skills/org-jira",
-      "./skills/herdr-orch"
+      "./skills/herdr-orch",
+      "./skills/retro",
+      "./skills/session-recall",
+      "./skills/self-improvement"
     ]
   },
   "scripts": {
@@ -53,6 +56,9 @@
     "skills/org-plan",
     "skills/org-jira",
     "skills/herdr-orch",
+    "skills/retro",
+    "skills/session-recall",
+    "skills/self-improvement",
     "README.md"
   ]
 }
