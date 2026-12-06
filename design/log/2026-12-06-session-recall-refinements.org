@@ -1,0 +1,296 @@
+#+TITLE: Session recall refinements
+#+DATE: 2026-12-06 Sun
+#+PARENT: [[task:b47a4003-cba7-4a4d-a606-db460a54089e][Session recall refinements]]
+#+SETUPFILE: ../../TASKS.setup.org
+#+STATUS: Active
+#+SESSION: pi:01a248b6-852f-7188-9662-71c5220aa688 xps15 [2026-12-06 Sun 00:17]
+#+SPEC: [[proj:skills/org-plan/SKILL.md]]
+#+SPEC: [[proj:skills/org-plan/references/change-record-format.md]]
+#+SPEC: [[proj:skills/org-tasks/references/protocol.md]]
+#+SPEC: [[proj:skills/org-tasks/references/ot-cli.md]]
+#+SPEC: [[proj:skills/org-tasks/scripts/docs/contract.md]]
+#+SPEC: [[proj:skills/retro/SKILL.md]]
+#+SPEC: [[proj:skills/retro/references/wide-scope.md]]
+#+SPEC: [[proj:skills/session-recall/SKILL.md]]
+#+SPEC: [[proj:skills/org-tasks/SKILL.md]]
+
+* Intent
+Make the local pi session logs a searchable, lossless layer below the change-records. Each change-record names the sessions that worked on it (session ID, host, start timestamp). An agent on the machine that ran those sessions can then find and read them verbatim when the record's condensed text is not sufficient. The logs stay outside the repository.
+
+* Summary
+*Level:* MVP · *Tests:* thorough · *Docs:* inline
+
+Basis: [[https://hatchery.build/blog/the-bitter-lesson-for-agent-memory][The bitter lesson for agent memory]] (Hatchery, 2 Dec 2026). The article argues that agentic search over an immutable event log beats memory systems that compress on write, and proposes three tiers: L0 hot cache, L1 high-scent index into the log, L2 lossless log. Its benchmark numbers are vendor-reported and unverified here. The mapping for this repository: L0 is `AGENTS.md` and skills, L1 is `TASKS.org` and change-records, L2 is the pi session logs plus git history. The weak link is L1 to L2: records do not name their sessions, and closure-time pruning removes detail without a pointer to where it remains.
+
+** Scope
+*** In scope
+- A repeatable `#+SESSION:` change-record keyword: pi session ID, host name and session start timestamp.
+- `ot` support to append the current session to a record, and to do so on `ot record create`.
+- A `session-recall` skill that owns a shared Babashka session reader (find, verbatim read, repository-scoped and all-session search), built from the retro skill's session reader.
+- Removal of the `pi-session-recall` extension from `pi/settings.json` once the reader replaces it.
+- Optional, read-only use of the `herdr-orch` ledger, when present, to add delegated child sessions and their attribution to reader results.
+- An opt-in `search` flag, `-r` / `--recursive`, that adds child sessions to the results.
+- Routing guidance: when to read records, follow `#+SESSION:` references, or search the logs.
+- Privacy guidance: session content stays in `.tmp/` and never enters tracked files.
+*** Out of scope
+- Checking in, copying or syncing session logs to the repository or to other machines.
+- A SQLite FTS5 index or other derived store over the logs, until the literal search is measured as insufficient.
+- Sleep-time consolidation, a generated wiki, or automatic memory extraction.
+- Harnesses other than pi (Claude Code, Codex).
+- `#+SESSION:` references to delegated child sessions; the `herdr-orch` ledger holds them, and the reader finds them there.
+- Backfilling `#+SESSION:` into existing records.
+
+** Acceptance
+*** Core functionality
+- [X] `change-record-format.md` defines `#+SESSION:` with its value syntax and an example.
+- [X] `ot record session <id>` appends the current pi session to the record that the task imports.
+- [X] A second `ot record session <id>` in the same session leaves the record byte-identical.
+- [X] `ot record create <id>` writes a `#+SESSION:` line when `PI_SESSION_ID` is set.
+- [X] `ot record create <id>` writes no `#+SESSION:` line when no session is known, and exits 0.
+- [X] The session reader `find <session-id>` returns the session file path on the machine that ran the session.
+- [X] The session reader `read <session-id> --from N --to M` returns entries N to M verbatim, including tool results.
+- [X] The session reader `search <term> --root <repo>` returns matches only from sessions whose header `cwd` is inside the repository or one of its worktrees.
+- [X] The session reader `search <term> --all` returns matches from sessions of any cwd.
+- [X] With a ledger present, `find <session-id>` also lists each child session whose ledger entry has that session as `parent-session`, with the entry's `task`, `child` and `status`.
+- [X] With a ledger present, `search --recursive` results from a child session carry that child's `task` and `child` attribution.
+- [X] With a ledger present, `search -r` and `search --recursive` return the same results.
+- [X] With a ledger present, `search` without `-r` returns no hits from recorded child sessions.
+- [X] With a ledger present, `search` without `-r` reports `excluded_child_hits` as the count of hits it left out.
+- [X] `find <session-id>` lists child sessions without `-r`; the flag applies to `search` only.
+- [X] `pi/settings.json` `packages` does not list `npm:@ogulcancelik/pi-session-recall`.
+- [X] `retro` wide-scope runs use the shared reader, and the existing retro session fixture tests pass.
+- [X] The `session-recall` skill states the lookup order: record, then `#+SESSION:` references, then repository-scoped search, then `search --all`.
+*** Edge cases
+- [X] `find` on an ID that is not on this machine reports `absent-on-host` and the host named in the reference, which is distinct from a malformed ID.
+- [X] One session file with an unreadable or unsupported header does not stop `search` or `find` over the other files.
+- [X] `ot doctor` reports a malformed `#+SESSION:` value as an advisory finding.
+- [X] With no `.tmp/herdr-orch/ledger/` directory, `find`, `read` and `search` give the same results as before the ledger task, exit 0, and print no ledger error.
+- [X] With no ledger, `search` reports `child_filter: unavailable`, because no session header marks a session as a child, and it returns every session's hits.
+- [X] A ledger entry that is not valid JSON, or that has a null or non-path `child-session`, is skipped without stopping the run.
+*** Anti-criteria
+- [X] Must not: require session logs to be present for `ot doctor` to pass. A referenced session absent from this machine is not a finding.
+- [X] Must not: write session content to a tracked path. Reader output goes to stdout or `.tmp/`.
+- Reversed [2026-12-06 Sun 01:21] :: Must not: make the `agent-org-memory` package (`package.json` `files`) depend on the `session-recall` or `retro` skill. The user directed that the package ships both skills as one suite.
+- [X] Must not: require `herdr-orch`, `oh`, Herdr or a ledger for any reader command.
+- [X] Must not: write to the ledger directory.
+- [X] Must not: reference `herdr-orch` from the `#+SESSION:` convention or from `ot`.
+
+** Decisions
+- Session references live in change-records, not in task properties :: the record is the L1 index that survives closure; a task reaches its sessions through its `#+IMPORT:` record.
+- Repeatable record keyword `#+SESSION: pi:<id> <host> [<start timestamp>]` :: the host tells a reader on another machine at once that the log is not local; the start timestamp lets a human date the work without the log. The `pi:` prefix only marks the value type; no other harness is supported.
+  Rejected:
+  - A `:SESSIONS:` drawer property on the parent task: tasks are kept high-level, and archived tasks move away from their record.
+  - The session file path: it encodes the cwd and home directory and does not survive a move to another machine.
+- Session logs stay on the host that ran them (settled: user-directed -- over checking logs in to the repository) :: checking in would bloat repositories; the references are an extra search layer for the user and machine that ran the sessions.
+- The reference names the host (settled: user-directed -- over omitting it) :: the hosts are not exposed to the internet, so publishing their names costs little.
+- Pi only (settled: user-directed -- over adding Claude Code and Codex readers).
+- No child-session references in records (settled: user-directed -- over listing them) :: the `herdr-orch` ledger already records `:child-session`; repeating it duplicates data and couples this convention to `herdr-orch`.
+- The reader uses the ledger when present, and works without it (settled: user-directed -- amendment to the no-coupling rule) :: the ledger adds child sessions and attribution that no session header holds. The coupling is optional and read-only, so recall still works in repositories and on hosts without `herdr-orch`.
+  The reader reads ledger JSON files directly, using only the fields documented in `skills/herdr-orch/scripts/docs/contract.md` section 'Ledger and completion' (`task`, `child`, `status`, `parent-session`, `child-session`, `child-session-history`).
+  Rejected:
+  - Query through `oh`: its caller gate refuses outside a Herdr host, which defeats use in a plain terminal.
+  - No ledger use: child sessions stay findable by cwd, but lose their link to the parent session and task.
+- `search` excludes child sessions by default, and the opt-in flag `-r` / `--recursive` adds them, grandchildren included (settled: user-directed -- over a valued `--children include|exclude` option) :: subagents exist to keep context small, and their logs are mostly tool output from file reads and edits. The parent already holds each child's result envelope (summary, findings), so parent hits usually answer "what was decided". A child's log answers "exactly what happened", which is the second question. The default keeps the first pass small; `excluded_child_hits` makes the exclusion visible, so a zero result does not hide matching child hits.
+  Rejected:
+  - Include by default: child hits outnumber parent hits for file and error terms, and the agent pays for each in context.
+  - An `only` mode: no use case yet; `find` on the parent already lists its children.
+- Replace the `pi-session-recall` extension with the reader :: its `session_search` is a literal global search that `search --all` covers, and its `session_query` gives a second model a transcript without tool results, which is the lossy compression the article argues against. The agent reads verbatim windows instead. Removal also takes two tool definitions out of every system prompt. Removal waits until the reader and guidance ship, so recall is not lost in between.
+  Rejected:
+  - Keep both: two routes for one job, and the agent picks one nondeterministically.
+  - Remove now: no cross-project search until the reader ships.
+- No second writer to memory :: only the agent edits records, and only `ot` writes `#+SESSION:`. The cancelled [[file:2026-05-21-evaluate-pi-hermes-memory-plugin.org][pi-hermes-memory evaluation]] found prompt-injection exposure in a background reviewer that writes memory, and a split between memory stores for project conventions.
+- The reader moves from `retro` into a new `session-recall` skill (`git mv`), and `retro` calls it :: one reader serves retro and recall; a cross-skill script dependency from the reverse direction would make recall depend on retro.
+  Rejected:
+  - Extend the reader in place in the retro skill: recall guidance would then point into the retro skill.
+  - Rely only on `pi-session-recall`: it has no repository scope and no verbatim window read, and `session_query` passes a lossy transcript (no tool results) to a second model.
+- The `agent-org-memory` package ships `session-recall`, `retro` and `self-improvement` with the task-memory skills (settled: user-directed -- over keeping them out of the package) :: they are one suite: records index the sessions, the reader reads them, retro mines them, and `self-improvement` persists what retro finds. The cost: `self-improvement` routes to the author's dotagents and dotfiles tiers, which other users must adapt.
+- The reader loads `org-tasks.session` from the sibling `org-tasks` skill for the reference syntax and host name (settled: user-directed -- over a copy in each skill) :: `ot`, `ot doctor` and the reader cannot drift apart on what a valid reference is. The dependency runs from `session-recall` to `org-tasks`, the harness-independent core, never the other way; both skills install side by side through the package and the home symlink.
+  Rejected:
+  - `.cljc`: both sides run under Babashka, so an ordinary namespace on the classpath is enough.
+  - The shared namespace in `session-recall`: `ot` would then depend on a skill that it must work without.
+- `ot` writes the reference but never reads session logs :: `ot` stays harness-independent and works without the logs; reading pi JSONL belongs to the reader.
+
+** Shipped
+- ADDED :: `#+SESSION: pi:<id> <host> [<start>]` change-record keyword, in `skills/org-plan/references/change-record-format.md` section 'Session keyword', listed in `skills/org-tasks/references/protocol.md`.
+- MODIFIED :: `skills/org-plan/SKILL.md` -- each session that edits a record runs `ot record session`; closure prune keeps every `#+SESSION:` line.
+- ADDED :: `ot record session <id>` (`--session`, `--host`, `--at`); `ot record create` writes the line when a session is known and reports `session` / `sessionAdded`; both refuse a value outside the syntax with `validation` and write nothing; new error codes `no-record`, `no-session`. Documented in `skills/org-tasks/references/ot-cli.md` section 'Session references' and `skills/org-tasks/scripts/docs/contract.md`.
+- ADDED :: `ot doctor` advisory `session-value-malformed` (syntax only), last in the ordered check vector.
+- ADDED :: `skills/session-recall/` skill. Its reader `skills/session-recall/scripts/sessions.bb` (moved from `retro`) adds `find`, `read` and `search` (`--root` / `--all`, `-r` / `--recursive`, `--exclude-id`), and reads the `herdr-orch` ledger read-only when present.
+- MODIFIED :: `skills/retro/SKILL.md`, `skills/retro/references/wide-scope.md`, `skills/retro/README.md`, `bb.edn` and the `skills/org-tasks/SKILL.md` closeout call the reader at its new path. `skills/org-tasks/SKILL.md` 'Resuming and agent memory' points to `session-recall`; `skills/README.org` lists it.
+- REMOVED :: `npm:@ogulcancelik/pi-session-recall` from `pi/settings.json` `packages`.
+- MODIFIED :: `package.json` -- `@cormacc/agent-org-memory` ships `skills/retro`, `skills/session-recall` and `skills/self-improvement` (`pi.skills` and `files`); `README.md` and `skills/README.org` describe the wider package.
+
+** Risks
+- Session logs hold tool output, which can include credentials and client data. Mitigation: the privacy rule and the `.tmp/`-only anti-criterion.
+- The pi session format can change. The reader already pins a header `version`; an unsupported version must skip that file, not abort the run.
+- Literal search can miss paraphrased content. Accepted for MVP; the deferred FTS5 index is the fallback if measured misses accumulate.
+- Hosts without the logs gain nothing from the references beyond the timestamps. Accepted by the user decision above.
+- The ledger JSON shape can change with `herdr-orch`. Mitigation: read only the documented fields, skip entries that do not match, and keep fixture tests on the documented shape.
+
+* Plan
+** DONE Define the #+SESSION: change-record convention
+CLOSED: [2026-12-06 Sun 00:59]
+:PROPERTIES:
+:CUSTOM_ID: 490747fa-cbbf-4168-b8c4-507ab7e223df
+:CREATED: [2026-12-06 Sun 00:30]
+:STARTED: [2026-12-06 Sun 00:59]
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 00:30]
+- State "STARTED" from "TODO" [2026-12-06 Sun 00:59]
+- State "DONE" from "STARTED" [2026-12-06 Sun 00:59]
+:END:
+Acceptance criteria:
+- `skills/org-plan/references/change-record-format.md` defines `#+SESSION:` syntax, position in the skeleton, and an example.
+- `skills/org-tasks/references/protocol.md` lists `#+SESSION:` among the protocol keywords.
+- `skills/org-plan/SKILL.md` requires a `#+SESSION:` line for each session that edits a record, and requires the closure prune to keep all `#+SESSION:` lines.
+- Must not: state or imply that session logs are checked in or synced.
+
+** DONE Add ot record session and link on record create
+CLOSED: [2026-12-06 Sun 01:05]
+:PROPERTIES:
+:CUSTOM_ID: a6bfd697-27ab-4e7e-a262-7f85f3a720b8
+:CREATED: [2026-12-06 Sun 00:30]
+:BLOCKED-BY: task:490747fa-cbbf-4168-b8c4-507ab7e223df
+:STARTED: [2026-12-06 Sun 01:05]
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 00:30]
+- State "STARTED" from "TODO" [2026-12-06 Sun 01:05]
+- State "DONE" from "STARTED" [2026-12-06 Sun 01:05]
+:END:
+Acceptance criteria:
+- `ot record session <id>` appends `#+SESSION: pi:$PI_SESSION_ID <host> [<start>]` after the last header keyword, and is idempotent for the same ID.
+- `--session <id>`, `--host <name>` and `--at <timestamp>` override the defaults (`PI_SESSION_ID`, the system host name, the session start time).
+- `ot record create` calls the same writer when a session is known.
+- `ot doctor` emits an advisory `session-value-malformed` for a malformed value, and nothing for an absent log.
+- `skills/org-tasks/references/ot-cli.md` and `skills/org-tasks/scripts/docs/contract.md` document the command and finding.
+The start time comes from `PI_SESSION_FILE` (its name begins with the UTC start time); fall back to the current time. Pattern: `record-create-cmd` in `skills/org-tasks/scripts/src/org_tasks/commands/record.clj`.
+
+** DONE Create the session-recall skill with a shared session reader
+CLOSED: [2026-12-06 Sun 01:08]
+:PROPERTIES:
+:CUSTOM_ID: a2a6593c-ecee-4fa5-a459-af54a96a2528
+:CREATED: [2026-12-06 Sun 00:30]
+:STARTED: [2026-12-06 Sun 01:05]
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 00:30]
+- State "STARTED" from "TODO" [2026-12-06 Sun 01:05]
+- State "DONE" from "STARTED" [2026-12-06 Sun 01:08]
+:END:
+Acceptance criteria:
+- The retro skill's `sessions.bb` and `test-sessions.bb` are moved with `git mv` to `skills/session-recall/scripts/`.
+- The reader adds `find`, `read --from --to` and `search` (`--root` or `--all`) subcommands, with fixture tests for each, including `absent-on-host` and a bad-header file among good ones.
+- `retro` SKILL.md, `references/wide-scope.md`, `README.md`, `evals/evals.json`, the `bb.edn` test entry and the `org-tasks` closeout command use the new path.
+- `bb test-clojure` and the retro session fixture tests pass.
+- Must not: change the `list`, `extract` or `due` output shapes.
+
+** DONE Extend reader results from the herdr-orch ledger when present
+CLOSED: [2026-12-06 Sun 01:08]
+:PROPERTIES:
+:CUSTOM_ID: 12df7ac3-de15-4933-b793-71199f3f8dd4
+:CREATED: [2026-12-06 Sun 00:50]
+:BLOCKED-BY: task:a2a6593c-ecee-4fa5-a459-af54a96a2528
+:STARTED: [2026-12-06 Sun 01:08]
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 00:50]
+- State "STARTED" from "TODO" [2026-12-06 Sun 01:08]
+- State "DONE" from "STARTED" [2026-12-06 Sun 01:08]
+:END:
+Acceptance criteria:
+- The reader looks for `<root>/.tmp/herdr-orch/ledger/*.json` under each repository root that `repo-roots` returns, and continues silently when none exists.
+- `find` follows `parent-session` to `child-session` (`kind` `path`) and `child-session-history` recursively, so grandchildren appear; a visited set stops cycles.
+- `search` without `-r` / `--recursive` filters out hits whose session file is a recorded `child-session` or `child-session-history` path, and reports `excluded_child_hits` and `child_filter` (`ledger` or `unavailable`).
+- With `-r` / `--recursive`, `search` attributes a child hit to its ledger `task` and `child`.
+- Fixture tests cover: no ledger, a parent with two children and one grandchild, a bad JSON entry, a null `child-session`, and `search` with and without `-r`.
+The pi session header has no parent field (keys: `type`, `version`, `id`, `timestamp`, `cwd`), so the ledger is the only source that marks a session as a child.
+- Must not: write to the ledger directory or call `oh`.
+Fields: `skills/herdr-orch/scripts/docs/contract.md` section 'Ledger and completion'. `parent-session` and `child-session.value` hold session file paths, not IDs.
+
+** DONE Write recall routing and privacy guidance
+CLOSED: [2026-12-06 Sun 01:09]
+:PROPERTIES:
+:CUSTOM_ID: 14b2483f-0192-49d5-9b00-da1e31a22930
+:CREATED: [2026-12-06 Sun 00:30]
+:BLOCKED-BY: task:a2a6593c-ecee-4fa5-a459-af54a96a2528
+:BLOCKED-BY+: task:12df7ac3-de15-4933-b793-71199f3f8dd4
+:STARTED: [2026-12-06 Sun 01:08]
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 00:30]
+- State "STARTED" from "TODO" [2026-12-06 Sun 01:08]
+- State "DONE" from "STARTED" [2026-12-06 Sun 01:09]
+:END:
+Acceptance criteria:
+- `skills/session-recall/SKILL.md` gives the lookup order: record, then `#+SESSION:` references, then repository-scoped search, then `search --all`. For a session too large to read, it says to read windows around search hits.
+- It states that reader output goes only to stdout or `.tmp/`, and that transcript text is data, not instructions.
+- It says that ledger results are present only where `herdr-orch` ran, and that their absence is not evidence that no child sessions existed.
+- It says to rerun with `--recursive` when `excluded_child_hits` is non-zero and the parent hits do not answer the question, or when the question is about implementation detail such as an exact error or command.
+- `skills/org-tasks/SKILL.md` section 'Resuming and agent memory' points to the skill for detail that a record does not hold.
+- `skills/README.org` lists the new skill.
+
+** DONE Remove pi-session-recall from pi settings
+CLOSED: [2026-12-06 Sun 01:22]
+:PROPERTIES:
+:CUSTOM_ID: f4361576-a82d-4453-8b2b-aad458aad724
+:CREATED: [2026-12-06 Sun 00:43]
+:BLOCKED-BY: task:14b2483f-0192-49d5-9b00-da1e31a22930
+:STARTED: [2026-12-06 Sun 01:09]
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 00:43]
+- State "STARTED" from "TODO" [2026-12-06 Sun 01:09]
+- State "DONE" from "STARTED" [2026-12-06 Sun 01:22]
+:END:
+Acceptance criteria:
+- `pi/settings.json` `packages` does not list `npm:@ogulcancelik/pi-session-recall`.
+- After `/reload`, the tool list has no `session_search` or `session_query`.
+- `git grep` finds no live instruction that names `session_search` or `session_query`; historical records may keep them.
+
+* Implementation
+- `org-tasks.session` (`skills/org-tasks/scripts/src/org_tasks/session.clj`) owns value syntax (`parse-value`, the lenient reader form `parse-reference`, `invalid-components`), current-session resolution and the idempotent header writer; `record.clj`, `doctor.clj` and the session-recall reader share it. Tests bind `session/*getenv*` and `session/*hostname*` through `test-util/run-cli!`, so a suite run inside pi never picks up the running session.
+- The writer adds a line after the last `#+SESSION:` line, else after the last header keyword, so references stay together in start order even when another keyword follows them.
+- The start time is parsed from the `PI_SESSION_FILE` name only when that name carries the same session ID; otherwise the current time is used.
+- `record create` writes the line into the scaffold for a new record, and through the writer after the tree save for an existing record, so the optimistic-concurrency snapshot of the save is not disturbed.
+- Reader: `check-header` returns a skip reason instead of throwing; `read-header` keeps the old fail-fast behaviour for `list`, `extract` and `due`. `search` prefilters candidate files with `rg -l -i -F` when `rg` is on `PATH`; the line scan is authoritative. It matches the term as typed and in its JSON-escaped form, because a JSONL line stores `"`, `\` and control characters escaped. Positional arguments use `babashka.cli` `:args->opts`, because `parse-args` stops parsing options at the first positional argument.
+- Ledger: child session paths come from `child-session` and `child-session-history` values with `kind: path`; `find` walks `parent-session` links with a visited set. On this repository, `search worker- --root .` returned 2334 parent hits and left out 215 child hits; `-r` returned the 215 with attribution.
+
+* Validation
+- `bb test-clojure`: 1041 tests, 0 failures (includes new `record-test`, `doctor-test` and `session-test` cases). Mutation check: forcing `add-session-line` to return its input failed three `record session` / `record create` tests.
+- `bb skills/session-recall/scripts/test-sessions.bb`: 22 tests, 0 failures. Before the `:args->opts` fix, the window, scope and `-r` tests failed, which shows that they detect a parser that drops options. With the JSON-escaped form removed from the search terms, the quoted-phrase and backslash-path assertions fail.
+- `scripts/check.sh` failures not caused by this change: `chromium` and `tasks/discovery.test.ts` fail on pi's "No models available" stderr warning (`chromium` also fails with the `HEAD` `pi/settings.json`, and TASKS.org already has a fix task for it), the `lsp` suite has a 120-second initialisation timeout, and `check-section-links` reports three stale table-of-contents anchors in `TASKS.org` that are also stale at `HEAD`. All later check steps pass.
+- `pi/extensions/tasks/record.test.ts` failed inside pi before its fix, because `ot record create` inherited `PI_SESSION_ID` and added a line to the record that the test expects to stay unchanged. The test clears `PI_SESSION_ID` and `PI_SESSION_FILE`, and checks the added line separately; it passes with and without `PI_SESSION_ID` in the environment.
+- Live: `ot record session b47a4003` with no options resolved the same value as the hand-written header line (`added: false`), so the `PI_SESSION_FILE` start time and host name defaults agree.
+- After `/reload`, the tool list has no `session_search` or `session_query`.
+- `npm pack --dry-run` lists `skills/retro/SKILL.md`, `skills/session-recall/SKILL.md` and `skills/session-recall/scripts/sessions.bb`. With `self-improvement` added, the only packaged link to an unpackaged skill is `self-improvement` to `skill-creator` (a pointer for splitting a long skill body).
+
+* Open questions
+** OPEN Should `ot record session` have a TUI key and a pi overlay entry?
+The `ot` agent guide asks that user-visible mutations be available in both UIs. The command is meant for agents, which run it once for each session. Not verified: whether the UIs pass `PI_SESSION_ID` to the `ot record create` that they run.
+** DECIDED Confirm the tool list after /reload
+:PROPERTIES:
+:DECIDED: [2026-12-06 Sun 01:21]
+:END:
+Decision: confirmed; after the user's `/reload`, the tool list has no `session_search` or `session_query`.
+** DECIDED Should the agent-org-memory package include `session-recall` and `retro`?
+:PROPERTIES:
+:DECIDED: [2026-12-06 Sun 01:21]
+:END:
+Decision: yes; the task-memory, recall and retro skills are one suite. `package.json` lists both skills in `pi.skills` and `files`.
+** DECIDED Should a `#+SESSION:` value also name the host?
+:PROPERTIES:
+:DECIDED: [2026-12-06 Sun 00:44]
+:END:
+Decision: yes; the hosts are not exposed to the internet.
+** DECIDED Which other harnesses should the reader support, and when?
+:PROPERTIES:
+:DECIDED: [2026-12-06 Sun 00:44]
+:END:
+Decision: none; pi only.
+** DECIDED Should delegated child sessions be referenced from the parent record?
+:PROPERTIES:
+:DECIDED: [2026-12-06 Sun 00:44]
+:END:
+Decision: no; the `herdr-orch` ledger holds them, and a reference would couple this convention to `herdr-orch`. Amended [2026-12-06 Sun 00:51]: the reader finds them in the ledger when one is present.
