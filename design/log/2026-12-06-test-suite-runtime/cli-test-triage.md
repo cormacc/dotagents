@@ -8,6 +8,7 @@ Plan task: Triage every herdr-orch.cli-test test, in [2026-12-06-test-suite-runt
 - `oh calls` counts the static `oh` subprocess call sites in the test body and in the spawning test helpers that it calls (`call!`, `call-in!`, `fake-start!`, `start-child!`, `spawn-worktree!` and others). A call site in a loop counts once.
 - The rows were classified by a rule table over the test names, then corrected by hand where a name was misleading. The scripts are not tracked; the rule table and the overrides are reproduced by this file's rows. A conversion task that reads a test body and disagrees with its row changes the row in the same commit.
 - The contract column restates the test name, which each test uses as its contract sentence.
+- Plan change (option B in the record): the per-test conversion of the unit rows is cancelled. The `herdr-orch.cli-test` tests run `oh` in-process instead, and the test runner shards them across worker processes. This file remains the map of the kept wiring and process tests, which keep a real `oh` subprocess, and of candidate decision functions, which are extracted only where a test can then drop its fixture processes. The Status column is not maintained after this change.
 
 ## Classes
 

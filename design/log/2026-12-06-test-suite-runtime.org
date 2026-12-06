@@ -22,7 +22,8 @@ Baseline 2026-12-06, after the parallel test commands (commit 4325b02): `bb test
 - Reading the environment and working directory once at the CLI edge, and a guard test against direct reads elsewhere in the herdr-orch source.
 - The supervisor tests in `scripts/test-herdr-org-tasks.bb` and the timing tests in `scripts/test-herdr-orch-tree.bb`: a pure state machine driven by timed events, instead of real-time waits.
 - The measurement supervisor tests in `herdr-orch.cli-test`: lifecycle decisions as pure functions of observed facts; one process test per OS mechanism.
-- An in-process CLI seam, only if the steps above leave `bb test` above the target.
+- An in-process call path for `herdr-orch.cli-test` (test-only; `cli/run` extracted from `-main`), and sharding of `bb test-clojure` across worker processes.
+- Pure-decision extractions from `cli.clj` only where a test can then drop its fixture processes.
 *** Out of scope
 - An opt-in integration task, or skipping tests by default.
 - `test-pi-adapters`: it is the installed-Pi compatibility check and runs in parallel with the rest.
@@ -51,7 +52,7 @@ Baseline 2026-12-06, after the parallel test commands (commit 4325b02): `bb test
 - Read the environment once, at the CLI edge (settled: user-approved -- over passing an environment argument through every function, and over 53 scattered `System/getenv` reads). A pure `env->settings` turns the snapshot into domain values; decision functions take values as arguments; only the I/O adapters read the per-call context, which extends the existing `backend/*context*`. This makes the extracted decision functions pure and gives the in-process seam its environment half.
 - Measurement supervisor tests: test each OS mechanism with one process test, and each lifecycle decision as a pure function (settled: user-approved -- over keeping all 28 kept supervisor and process tests as subprocess tests).
 - Run the `bb test` commands in parallel (done, 4325b02): coverage unchanged, 202 s to about 92 s.
-- Order the cli-test work by summed time: managed-modules (28 tests, 117 s), worktree-remove (25, 37 s), collect-any (17, 24 s), close-abandon (7, 23 s), then the rest.
+- Replace the per-test conversion of the 365 unit rows with an in-process `call!` plus test-process sharding (settled: user-approved, option B of the open question -- over the per-test conversion, which measured slower for git-heavy rows, and over sharding only, about 45 s for cli-test). The triage stays as the map of kept wiring tests and of candidate decision functions.
 
 ** Risks
 - Extracting decision functions from `cli.clj` can change behaviour; the kept subprocess wiring tests and the unit tests together must cover each extracted path.
@@ -97,7 +98,37 @@ Acceptance criteria:
 - A guard test fails when System/getenv, user.dir or fs/cwd appears in skills/herdr-orch/scripts/src outside the edge function.
 - No behaviour change: the existing cli-test, hc-test and herdr-test pass before the conversions start.
 
-** WAITING Convert the managed-modules tests
+** TODO In-process call path for herdr-orch.cli-test
+:PROPERTIES:
+:CUSTOM_ID: 50d1f089-807a-410a-9305-b9e6a3798648
+:CREATED: [2026-12-06 Sun 19:14]
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 19:14]
+:END:
+Acceptance criteria:
+- cli/run returns {:exit :out} for an argv; -main prints and exits through it; no CLI behaviour change.
+- herdr-orch.cli-test call! runs cli/run in the test process under a bound call-env snapshot; the fixture transport of herdr-orch.fixture-cli is installed once per test process, with no test-only branch in production code.
+- Each command keeps one subprocess wiring test (the triage "Kept wiring test per command" table), and the supervisor and process rows keep their real processes.
+- The 7 assertions that failed in-process pass; bb test passes.
+- Namespace time recorded before and after with OT_TEST_TIMING.
+
+** TODO Shard test-clojure across worker processes
+:PROPERTIES:
+:CUSTOM_ID: f7de50dc-ec01-4a03-bbdd-e687ad19cc72
+:CREATED: [2026-12-06 Sun 19:14]
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 19:14]
+:END:
+Acceptance criteria:
+- org-tasks.test-runner runs the selected namespaces, and the vars of a large parallel namespace, in several worker processes, and reports one combined result and exit status.
+- Serial vars and namespaces keep their isolation rules; a failure in any worker fails the run and names the test.
+- The worker count has a measured default and an override.
+- bb test median of 3 with OT_TEST_TIMING=1 recorded.
+
+** CANCELLED Convert the managed-modules tests
+CLOSED: [2026-12-06 Sun 19:14]
 :PROPERTIES:
 :CUSTOM_ID: a4ecb128-8549-4e6f-98a1-a1bc41a1f689
 :CREATED: [2026-12-06 Sun 16:51]
@@ -109,13 +140,15 @@ Acceptance criteria:
 - Created [2026-12-06 Sun 16:51]
 - State "STARTED" from "TODO" [2026-12-06 Sun 18:18]
 - State "WAITING" from "STARTED" [2026-12-06 Sun 18:52]
+- State "CANCELLED" from "WAITING" [2026-12-06 Sun 19:14]
 :END:
 Acceptance criteria:
 - The managed-modules rows of the triage are applied: decision functions extracted from cli.clj, unit tests added, CLI tests removed or kept as listed.
 - One deliberate break per moved contract fails its unit test (Validation).
 - bb test passes; the summed time of the group is recorded before and after.
 
-** TODO Convert the worktree-remove, collect-any and close-abandon tests
+** CANCELLED Convert the worktree-remove, collect-any and close-abandon tests
+CLOSED: [2026-12-06 Sun 19:14]
 :PROPERTIES:
 :CUSTOM_ID: f6775515-6723-44e6-b4e5-6b044925f002
 :CREATED: [2026-12-06 Sun 16:51]
@@ -124,13 +157,15 @@ Acceptance criteria:
 :END:
 :LOGBOOK:
 - Created [2026-12-06 Sun 16:51]
+- State "CANCELLED" from "TODO" [2026-12-06 Sun 19:14]
 :END:
 Acceptance criteria:
 - The triage rows for the three groups are applied, as for managed-modules.
 - Mutation checks recorded in Validation.
 - bb test passes; group times recorded before and after.
 
-** TODO Convert the remaining cli-test groups
+** CANCELLED Convert the remaining cli-test groups
+CLOSED: [2026-12-06 Sun 19:14]
 :PROPERTIES:
 :CUSTOM_ID: 678d273d-7521-417d-a340-809b3e776c05
 :CREATED: [2026-12-06 Sun 16:51]
@@ -139,6 +174,7 @@ Acceptance criteria:
 :END:
 :LOGBOOK:
 - Created [2026-12-06 Sun 16:51]
+- State "CANCELLED" from "TODO" [2026-12-06 Sun 19:14]
 :END:
 Acceptance criteria:
 - Every triage row is applied; the triage file marks each row done.
@@ -188,7 +224,8 @@ Acceptance criteria:
 - Breaking either rule fails its test.
 - scripts/test-herdr-orch-tree.bb takes under 5 s.
 
-** TODO Decide on an in-process CLI seam from the measured runtime
+** CANCELLED Decide on an in-process CLI seam from the measured runtime
+CLOSED: [2026-12-06 Sun 19:14]
 :PROPERTIES:
 :CUSTOM_ID: dad25088-aed0-4af8-a23e-e8f1bf25385c
 :CREATED: [2026-12-06 Sun 16:51]
@@ -200,6 +237,7 @@ Acceptance criteria:
 :END:
 :LOGBOOK:
 - Created [2026-12-06 Sun 16:51]
+- State "CANCELLED" from "TODO" [2026-12-06 Sun 19:14]
 :END:
 Acceptance criteria:
 - bb test runtime after the earlier tasks is recorded (median of 3).
@@ -222,7 +260,11 @@ Acceptance criteria:
   - The other test-clojure namespaces run one after another and sum to about 30 s (the largest are `hc-test` 6.1 s, `hc-prompt-test` 5.7 s and `org-tasks.launcher-test` 4.4 s), so the 30 s target also needs those namespaces to run in parallel with cli-test.
 
 * Open questions
-** OPEN Change the plan from per-test conversion to an in-process call path plus test-process sharding?
+** DECIDED Change the plan from per-test conversion to an in-process call path plus test-process sharding?
+:PROPERTIES:
+:DECIDED: [2026-12-06 Sun 19:14]
+:END:
+Decision: option B, by user direction. The three conversion tasks and the seam decision task are cancelled; plan tasks "In-process call path for herdr-orch.cli-test" and "Shard test-clojure across worker processes" replace them.
 The plan converts 365 unit rows one by one and puts the in-process CLI seam last. The measurements in Implementation contradict its premise for git-heavy rows: an in-process test is not faster, because the remaining `git` and fake `herdr` children dominate, and one test process cannot start them fast enough. Two mechanisms, each without a change to any test body, gave the largest gain: run every `call!` in-process (user CPU 406 s to about 100 s), and run the tests in several test processes (the process starts then spread across processes). Together they took `herdr-orch.cli-test` from 65 s to a median of 26 s.
 Option A: keep the plan. Cost: weeks of per-test work; for the git-heavy rows the measured result is slower, not faster.
 Option B: replace the three conversion tasks with (1) the in-process `call!` for `herdr-orch.cli-test` (test-only, plus `cli/run` from `-main`, the fixture transport installed once per test process, and fixes for the 7 failing assertions), (2) sharding in `org-tasks.test-runner`: run the namespaces and the `cli-test` vars in several worker processes. Keep the pure-decision extractions only where a test can then drop its fixture processes. Cost: the decided order (seam last) changes, and a subprocess wiring test per command must remain, as the triage lists.
