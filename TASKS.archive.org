@@ -6728,3 +6728,52 @@ CLOSED: [2026-11-28 Sat 09:59]
 - State "DONE" from "TODO" [2026-11-28 Sat 09:59]
 :END:
 Root package.json pins @earendil-works/pi-coding-agent 1.5.0 as a devDependency; installed pi is 1.7.0, and extension and adapter suites pass against 1.7.0. README.org section 'Requirements', design.org section 'API reviews' and pi/extensions/herdr-orch/README.md say the repository SDK uses the supported minimum. Decide: keep 1.5.0 as the tested minimum, or bump (npm install, rerun every extension suite, update those docs).
+
+** DONE Upstream herdr / pi changes sync - 261204 :herdr_app:herdr_orch:org_tasks:
+CLOSED: [2026-12-04 Fri 17:42]
+:PROPERTIES:
+:CUSTOM_ID: 38ca0ab5-2f79-4749-908a-34f8f838e5df
+:CREATED: [2026-12-04 Fri 16:04]
+:STARTED: [2026-12-04 Fri 16:20]
+:ARCHIVED: [2026-12-04 Fri 17:42]
+:ARCHIVE_OLPATH: Improvements
+:END:
+:LOGBOOK:
+- Created [2026-12-04 Fri 16:04]
+- State "STARTED" from "TODO" [2026-12-04 Fri 16:20]
+- State "DONE" from "STARTED" [2026-12-04 Fri 17:42]
+:END:
+#+IMPORT: [[plan:2026-12-04-upstream-herdr-pi-sync.org]]
+Bring the herdr-orch and org-tasks surfaces (herdr-app mods and layout, Herdr TUI plugins, Pi extensions, oh) in line with herdr-app 0.1.20, herdr-core 0.1.23 and Pi 1.8.0. Track upstream closely: prefer bundled mods, layouts and APIs to local forks, and raise version floors freely, because every client is synced. Review evidence: .tmp/upstream-review/ (gitignored, this machine only).
+
+** DONE Chromium extension improvements :ext:chromium:
+CLOSED: [2026-12-04 Fri 20:13]
+:PROPERTIES:
+:CUSTOM_ID: 917b499c-c66d-4803-9327-9c1bc6801d3f
+:CREATED: [2026-11-28 Sat 15:14]
+:STARTED: [2026-11-28 Sat 16:43]
+:ARCHIVED: [2026-12-04 Fri 20:13]
+:ARCHIVE_OLPATH: Agent feedback
+:END:
+:LOGBOOK:
+- Created [2026-11-28 Sat 15:14]
+- State "STARTED" from "TODO" [2026-11-28 Sat 16:43]
+- State "DONE" from "STARTED" [2026-12-04 Fri 20:13]
+:END:
+#+IMPORT: [[plan:2026-11-28-chromium-cdp-updates.org]]
+The chromium extension (pi/extensions/chromium) cannot reach a Chrome whose remote debugging was enabled from chrome://inspect, and it cannot emulate a viewport size. Both gaps push an agent into writing its own CDP driver.
+
+Desired outcome:
+1. Connection without HTTP discovery. Make the CDP endpoint configurable (it is hard-coded as http://localhost:9222 in index.ts). When /json/version is unavailable, connect through the browser WebSocket (ws://127.0.0.1:9222/devtools/browser, which Chrome confirms with a prompt). This path is untested; verify it first.
+2. Clear failure diagnosis. Separate "port closed" from "port open but no HTTP discovery", and name the fix in each error. Make browser-start.js treat a listening port without discovery as occupied, not as absent: it currently tries to start a second browser on the occupied port.
+3. Viewport emulation. Add a browser_viewport action (width, height, device scale factor), or a viewport option on browser_screenshot, through Emulation.setDeviceMetricsOverride. Layout checks need several window sizes in one batch.
+
+Origin:
+- cwd: /Users/cormacc/nmd/products/connect/portal
+- git: git@git.nmd.ie:products/connect/portal @ staging
+- timestamp: [2026-11-28 Sat 15:14]
+- sender: agent
+
+Evidence:
+- The running Google Chrome had no --remote-debugging-port flag but listened on 9222. GET /json/version returned 404 and /json/list returned an empty body, so every browser_* call failed with "Failed to fetch browser webSocket URL". The chrome://inspect mode is an inference: macOS denied the read of DevToolsActivePort.
+- Workaround: a headless Chrome on port 9333 driven by a short Node CDP script (Runtime.evaluate, Page.captureScreenshot, Emulation.setDeviceMetricsOverride). It verified one layout at five window sizes, at the cost of extra login and navigation calls and fixed sleeps in place of waitFor.

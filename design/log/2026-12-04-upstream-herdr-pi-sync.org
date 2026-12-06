@@ -1,6 +1,6 @@
 #+TITLE: Upstream herdr / pi changes sync - 261204
 #+DATE: 2026-12-04 Fri
-#+PARENT: [[task:38ca0ab5-2f79-4749-908a-34f8f838e5df][Upstream herdr / pi changes sync - 261204]]
+#+PARENT: [[archive:38ca0ab5-2f79-4749-908a-34f8f838e5df][Upstream herdr / pi changes sync - 261204]]
 #+SETUPFILE: ../../TASKS.setup.org
 #+STATUS: Complete
 #+SPEC: [[proj:herdr-app/README.md]]

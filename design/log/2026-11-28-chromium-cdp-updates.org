@@ -1,6 +1,6 @@
 #+TITLE: Chromium extension: CDP connection and viewport updates
 #+DATE: 2026-11-28 Sat
-#+PARENT: [[task:917b499c-c66d-4803-9327-9c1bc6801d3f][Chromium extension improvements]]
+#+PARENT: [[archive:917b499c-c66d-4803-9327-9c1bc6801d3f][Chromium extension improvements]]
 #+SETUPFILE: ../../TASKS.setup.org
 #+STATUS: Complete
 #+SPEC: [[proj:pi/extensions/chromium/README.md]]
