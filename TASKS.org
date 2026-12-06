@@ -191,20 +191,6 @@ Follow-up from [[archive:b9d2a8f2-4380-492f-a8bc-9644afcba9c3][Emacs tabs in Her
 :END:
 skills/design-source/scripts/figma-cdp.mjs is Node host code (CDP transport, input, argument parsing, download polling); every function that runs in the Figma page is in figma-page-snippets.mjs. The repository prefers Babashka for automation, and bb 1.13 has babashka.http-client.websocket built in: a probe on 2026-11-27 sent a CDP Runtime.evaluate to a Figma tab and received the result. Decide whether to port the host to bb and keep the snippets module as JavaScript that the bb host reads and sends as source text. Weigh: one scripting language across the repository against a working, dependency-free Node host; how bb would read the snippet sources (e.g. run node once to list them, or parse the module); keeping the snippet isolation test. A port must repeat the live checks against a Figma tab: select, props, deep click, single and multiple export, search with select-results, comments.
 
-** STARTED Session recall refinements
-:PROPERTIES:
-:CUSTOM_ID: b47a4003-cba7-4a4d-a606-db460a54089e
-:CREATED: [2026-12-06 Sun 00:29]
-:STARTED: [2026-12-06 Sun 00:59]
-:HANDOFF: All plan tasks DONE; open question decided 2026-12-06 (agent-only, overlay passes the session to ot record create). Next: closure refresh and prune per org-plan, then DONE and archive.
-:END:
-:LOGBOOK:
-- Created [2026-12-06 Sun 00:29]
-- State "STARTED" from "TODO" [2026-12-06 Sun 00:59]
-:END:
-#+IMPORT: [[plan:2026-12-06-session-recall-refinements.org]]
-Link change-records to the local agent session logs (session ID and timestamp) and give agents a route to search and read those logs verbatim. Basis: https://hatchery.build/blog/the-bitter-lesson-for-agent-memory
-
 * Fixes
 ** DONE Chromium pi-integration test fails on pi's "No models available" stderr warning :ext:chromium:
 CLOSED: [2026-12-06 Sun 02:05]
@@ -361,7 +347,7 @@ Wide retro: two sessions prefixed every test call with env -u for one or more HE
 :CUSTOM_ID: 24b51eba-9ab9-42b2-8426-5169ca243d9d
 :CREATED: [2026-11-27 Fri 17:51]
 :STARTED: [2026-12-06 Sun 02:36]
-:HANDOFF: Change-record drafted (Draft): design/log/2026-12-06-test-suite-runtime.org, 7 plan tasks. Open: runtime target (proposed 30 s), then accept and start with the cli-test triage (968f8128).
+:HANDOFF: Change-record design/log/2026-12-06-test-suite-runtime.org (Draft), 8 plan tasks. Runtime target decided 2026-12-06: 30 s for bb test on this 20-core workstation (now about 90 s; test-clojure is the critical path). Next: accept the record, then start the cli-test triage (968f8128).
 :END:
 :LOGBOOK:
 - Created [2026-11-27 Fri 17:51]

@@ -6777,3 +6777,20 @@ Origin:
 Evidence:
 - The running Google Chrome had no --remote-debugging-port flag but listened on 9222. GET /json/version returned 404 and /json/list returned an empty body, so every browser_* call failed with "Failed to fetch browser webSocket URL". The chrome://inspect mode is an inference: macOS denied the read of DevToolsActivePort.
 - Workaround: a headless Chrome on port 9333 driven by a short Node CDP script (Runtime.evaluate, Page.captureScreenshot, Emulation.setDeviceMetricsOverride). It verified one layout at five window sizes, at the cost of extra login and navigation calls and fixed sleeps in place of waitFor.
+
+** DONE Session recall refinements
+CLOSED: [2026-12-06 Sun 17:45]
+:PROPERTIES:
+:CUSTOM_ID: b47a4003-cba7-4a4d-a606-db460a54089e
+:CREATED: [2026-12-06 Sun 00:29]
+:STARTED: [2026-12-06 Sun 00:59]
+:ARCHIVED: [2026-12-06 Sun 17:45]
+:ARCHIVE_OLPATH: Improvements
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 00:29]
+- State "STARTED" from "TODO" [2026-12-06 Sun 00:59]
+- State "DONE" from "STARTED" [2026-12-06 Sun 17:45]
+:END:
+#+IMPORT: [[plan:2026-12-06-session-recall-refinements.org]]
+Link change-records to the local agent session logs (session ID and timestamp) and give agents a route to search and read those logs verbatim. Basis: https://hatchery.build/blog/the-bitter-lesson-for-agent-memory
