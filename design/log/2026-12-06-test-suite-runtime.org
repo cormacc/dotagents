@@ -168,7 +168,8 @@ Acceptance criteria:
 - git process count and summed time of the managed-modules tests recorded before (9,840 processes) and after.
 - bb test passes.
 
-** STARTED Cut the process cost of the fake herdr fixture
+** DONE Cut the process cost of the fake herdr fixture
+CLOSED: [2026-12-06 Sun 21:31]
 :PROPERTIES:
 :CUSTOM_ID: 2f1e3e9e-af0f-45d8-bfe6-450d497d19bb
 :CREATED: [2026-12-06 Sun 21:09]
@@ -177,6 +178,7 @@ Acceptance criteria:
 :LOGBOOK:
 - Created [2026-12-06 Sun 21:09]
 - State "STARTED" from "TODO" [2026-12-06 Sun 21:09]
+- State "DONE" from "STARTED" [2026-12-06 Sun 21:31]
 :END:
 Acceptance criteria:
 - The fake herdr fixture starts fewer processes per call, with the same call log, state files and replies; no test contract changes.
@@ -348,6 +350,11 @@ Acceptance criteria:
 - 2026-12-06 process starts by program (`strace -f -e trace=execve` over `bb test-clojure`, successful starts): `bash` 35,999 (the fake `herdr` is a bash script: `pane process-info` 2,854, `tab create` 2,413, `tab list` 2,243, `tab rename` 1,941, `pane rename` 1,894 starts), `git` 18,618 (with git's own helper starts), `mkdir` 8,730, `herdr` 7,464, `bb` 2,875. Of the `bb` starts, 659 were `oh` subprocess calls in the 28 `as-process` wiring tests, each about as costly as a whole in-process call. Inside `as-process`, only the first call of each command (its first two arguments) now starts a process; later calls of that command run in-process. `bb test-clojure herdr-orch.cli-test`: 26.7 s, user 116 s (one run; before about 31 s and user about 170 s for all of `test-clojure`). The `-main` exit-code break still fails `usage-errors-are-distinct-from-runtime-failures` (4 assertions; 8 before, because the repeated calls are now in-process).
   - `bb test`, `OT_TEST_TIMING=1`: 36.7, 38.0 and 46.7 s (median 38.0 s); user 253 to 313 s, system 275 to 320 s. Critical path `bb test-clojure` 35.7 to 45.2 s, whose ten workers end at 26 to 33 s; then `scripts/test-herdr-app.bb` and `bb test-pi-adapters` (19 to 23 s).
 - 2026-12-06 cost of the `git` query cache (98e8180a), before any change: 500 `git rev-parse --show-toplevel` calls took 0.92 s (about 1.8 ms of CPU each); 500 `git ls-tree -r -z HEAD` calls in this repository 2.37 s. The cacheable `rev-parse` queries (`--show-toplevel`, `--git-common-dir`, `--git-path modules`, `--absolute-git-dir`: about 3,100 starts) therefore cost about 6 CPU-seconds of about 530 per `bb test`. Several of them are identity re-checks before a removal (`assert-same-repository!`, the recorded-checkout checks), which a cache would weaken.
+- 2026-12-06 fake `herdr` fixture (2f1e3e9e): each call is one bash process. Helpers read files and env lines with builtins (`slurp`, `env_value`) instead of `cat`, `grep | head | cut`, `basename` and `dirname`; functions set variables instead of printing into command substitutions; the state directory is created only before a write to its top level, because `git-launch-failure-warns-once` runs a read-only call with a `PATH` that has no `mkdir`. `env_value` fails when the key is absent, as the old pipeline did under `set -o pipefail`, so a call without `HERDR_ORCH_WORK_ROOT` still ends with exit 1 where it did. Differential check (`.tmp/fhdiff.sh`, 83 calls over every branch and knob, 29 of them failing): replies, exit codes, every written file and the directory tree are identical to the old fixture; a first version differed in 4 calls (the absent-key failures), which the check found. Results:
+  - Successful process starts in `bb test-clojure` (`strace`): 69,010, from 81,994 (`mkdir` 8,730 to 1,015; `grep`, `head`, `cut` and `cat` from about 1,000 each to none). `herdr-orch.cli-test` alone makes 13,409 fake `herdr` calls.
+  - 200 `tab list` calls: 2.18 s to 1.31 s.
+  - `bb test-clojure herdr-orch.cli-test`, ABAB, old then new: 29.1/27.9, 28.9/26.8, 29.9/40.5 s wall; CPU 331, 336, 337 s old against 310, 304 s new, and 482 s in the slow new run, which matches the earlier slow runs that doubled CPU in every worker.
+  - `bb test`: 39.2, 37.7 and 74.4 s; the 74.4 s run also failed `publish-and-close-contend-for-one-child-lock`, a lock-timing test, and used about twice the normal CPU.
 
 * Open questions
 ** DECIDED Cancel the git query cache task (98e8180a)?

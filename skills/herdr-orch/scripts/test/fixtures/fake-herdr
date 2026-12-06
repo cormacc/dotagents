@@ -2,15 +2,41 @@
 set -euo pipefail
 printf '%s\037' "$@" >>"${FAKE_HERDR_LOG:?}"
 printf '\n' >>"$FAKE_HERDR_LOG"
+# Every call is one bash process: the helpers below use builtins only, and functions that
+# return a value set a variable instead of printing into a command substitution, which
+# would fork. The suite calls this fixture several thousand times per run.
+#
+# slurp VAR FILE: the file's content without trailing newlines, as `$(cat FILE)` gives.
+slurp() {
+  local __v=""
+  IFS= read -r -d '' __v <"$2" || true
+  while [[ $__v == *$'\n' ]]; do __v=${__v%$'\n'}; done
+  printf -v "$1" '%s' "$__v"
+}
+# env_value VAR FILE KEY: the value of the first KEY=value line, as `grep | head -1 | cut`.
+# Like that pipeline under `set -o pipefail`, it fails when no line matches, so an
+# unguarded call ends the fixture with exit 1 exactly where the pipeline did.
+env_value() {
+  local __line __v="" __found=1
+  while IFS= read -r __line || [ -n "$__line" ]; do
+    if [[ $__line == "$3="* ]]; then __v=${__line#*=}; __found=0; break; fi
+  done <"$2"
+  printf -v "$1" '%s' "$__v"
+  return "$__found"
+}
 # FAKE_SESSION_FROM names the single hook that reports `agent_session`
 # (start|get|wait|none).
+# session_json VAR: sets VAR to the session fragment.
 session_json() {
-  printf ',"agent_session":{"agent":"pi","kind":"path","source":"pi","value":"%s"}' "${FAKE_SESSION_VALUE:-/tmp/fake-child-session.jsonl}"
+  printf -v "$1" ',"agent_session":{"agent":"pi","kind":"path","source":"pi","value":"%s"}' "${FAKE_SESSION_VALUE:-/tmp/fake-child-session.jsonl}"
 }
-session_fragment() {
-  [ "${FAKE_SESSION_FROM:-start}" = "$1" ] && session_json
-  return 0
-}
+# SF_<hook>: the session fragment for that hook, empty for the others.
+SF_start=""; SF_get=""; SF_wait=""
+case "${FAKE_SESSION_FROM:-start}" in
+  start) session_json SF_start ;;
+  get) session_json SF_get ;;
+  wait) session_json SF_wait ;;
+esac
 # Multi-child state lives under a per-test directory (FAKE_HERDR_STATE_DIR, default
 # `<log>.state`) rather than in new global knobs:
 #
@@ -30,45 +56,45 @@ session_fragment() {
 #                                        publishes the first and consumes the line
 #
 # FAKE_HERDR_ENV_FILE keeps its single-child meaning: the most recent placement.
-state_dir() {
-  local dir="${FAKE_HERDR_STATE_DIR:-${FAKE_HERDR_LOG}.state}"
-  mkdir -p "$dir"
-  printf '%s' "$dir"
-}
+STATE_DIR="${FAKE_HERDR_STATE_DIR:-${FAKE_HERDR_LOG}.state}"
+# Created only before a write to its top level; a read of an absent file needs no directory,
+# and a test may run a read-only call with a PATH that has no `mkdir`.
+ensure_state_dir() { [ -d "$STATE_DIR" ] || mkdir -p "$STATE_DIR"; }
 # The first child keeps the historical `w:child` id, so single-child expectations across
 # the existing suite are unchanged; later children get `w:child-2`, `w:child-3`, …
+# Sets NEXT_PANE.
 next_pane_id() {
-  local dir n
-  dir="$(state_dir)"
-  n=0; [ -f "$dir/pane-seq" ] && n="$(cat "$dir/pane-seq")"
-  n=$((n + 1)); echo "$n" >"$dir/pane-seq"
-  if [ "$n" = 1 ]; then printf 'w:child'; else printf 'w:child-%s' "$n"; fi
+  local n=0
+  [ -f "$STATE_DIR/pane-seq" ] && slurp n "$STATE_DIR/pane-seq"
+  n=$((n + 1)); ensure_state_dir; echo "$n" >"$STATE_DIR/pane-seq"
+  if [ "$n" = 1 ]; then NEXT_PANE='w:child'; else NEXT_PANE="w:child-$n"; fi
 }
 # Records a placement's env into both the legacy single file and the per-child directory,
-# and echoes the allocated pane id.
+# and sets CAPTURED_PANE to the allocated pane id.
 capture_env() {
-  local dir pane child
+  local child content
   : >"${FAKE_HERDR_ENV_FILE:?}"
   while [ "$#" -gt 0 ]; do [ "$1" = --env ] && echo "$2" >>"$FAKE_HERDR_ENV_FILE"; shift; done
-  dir="$(state_dir)"
-  pane="$(next_pane_id)"
-  child="$(grep '^HERDR_ORCH_CHILD=' "$FAKE_HERDR_ENV_FILE" | head -1 | cut -d= -f2- || true)"
+  next_pane_id
+  env_value child "$FAKE_HERDR_ENV_FILE" HERDR_ORCH_CHILD || true
   if [ -n "$child" ]; then
-    mkdir -p "$dir/children/$child"
-    cp "$FAKE_HERDR_ENV_FILE" "$dir/children/$child/env"
-    printf '%s' "$pane" >"$dir/children/$child/pane"
+    mkdir -p "$STATE_DIR/children/$child"
+    content=""; IFS= read -r -d '' content <"$FAKE_HERDR_ENV_FILE" || true
+    printf '%s' "$content" >"$STATE_DIR/children/$child/env"
+    printf '%s' "$NEXT_PANE" >"$STATE_DIR/children/$child/pane"
   fi
-  printf '%s' "$pane"
+  CAPTURED_PANE=$NEXT_PANE
 }
+# Sets CHILD_STATUS.
 child_status() {
-  local file="$(state_dir)/children/$1/status"
-  if [ -f "$file" ]; then cat "$file"; else printf '%s' "${FAKE_AGENT_STATUS:-idle}"; fi
+  local file="$STATE_DIR/children/$1/status"
+  if [ -f "$file" ]; then slurp CHILD_STATUS "$file"; else CHILD_STATUS="${FAKE_AGENT_STATUS:-idle}"; fi
 }
 # Write a child's lifecycle state through, so a later `agent get`/`agent list` agrees with
 # whatever the last hook reported: a prompt drives a child to `working` and a settled wait
 # drives it back.
 set_child_status() {
-  local dir="$(state_dir)/children/${1:-}"
+  local dir="$STATE_DIR/children/${1:-}"
   [ -n "${1:-}" ] && [ -d "$dir" ] || return 0
   printf '%s' "$2" >"$dir/status"
   return 0
@@ -81,26 +107,26 @@ set_child_status() {
 publish_result() {
   local env_file="${FAKE_HERDR_ENV_FILE:-}" per_child status
   if [ -n "${1:-}" ]; then
-    per_child="$(state_dir)/children/$1/env"
+    per_child="$STATE_DIR/children/$1/env"
     [ -f "$per_child" ] && env_file="$per_child"
   fi
   [ -n "$env_file" ] && [ -f "$env_file" ] || return 0
   local base_result result child task status item=1 count_file="" count=0 work_root
-  base_result="$(grep '^HERDR_ORCH_RESULT=' "$env_file" | head -1 | cut -d= -f2-)"
-  work_root="$(grep '^HERDR_ORCH_WORK_ROOT=' "$env_file" | head -1 | cut -d= -f2-)"
-  child="$(grep '^HERDR_ORCH_CHILD=' "$env_file" | head -1 | cut -d= -f2-)"
-  task="$(grep '^HERDR_ORCH_TASK=' "$env_file" | head -1 | cut -d= -f2-)"
+  env_value base_result "$env_file" HERDR_ORCH_RESULT
+  env_value work_root "$env_file" HERDR_ORCH_WORK_ROOT
+  env_value child "$env_file" HERDR_ORCH_CHILD
+  env_value task "$env_file" HERDR_ORCH_TASK
   status="${FAKE_PUBLISH_STATUS:-COMPLETE}"
-  if [ -n "$child" ] && [ -f "$(state_dir)/children/$child/publish-status" ]; then
-    status="$(cat "$(state_dir)/children/$child/publish-status")"
+  if [ -n "$child" ] && [ -f "$STATE_DIR/children/$child/publish-status" ]; then
+    slurp status "$STATE_DIR/children/$child/publish-status"
   fi
   # An optional sequence makes repeated child waits publish immutable stream items. Without
   # it, preserve the historic one-result fixture behaviour exactly.
   if [ -n "${FAKE_PUBLISH_STATUSES:-}" ]; then
     local -a statuses
     read -r -a statuses <<<"$FAKE_PUBLISH_STATUSES"
-    count_file="$(state_dir)/children/${child:-default}/publish-count"
-    [ -f "$count_file" ] && count="$(cat "$count_file")"
+    count_file="$STATE_DIR/children/${child:-default}/publish-count"
+    [ -f "$count_file" ] && slurp count "$count_file"
     [ "$count" -lt "${#statuses[@]}" ] || return 0
     status="${statuses[$count]}"
     item=$((count + 1))
@@ -115,8 +141,9 @@ publish_result() {
 - $FAKE_PUBLISH_PROCESS
 "
   fi
-  mkdir -p "$(dirname "$result")"
-  cat >"$result" <<EOF
+  [ -d "${result%/*}" ] || mkdir -p "${result%/*}"
+  local body=""
+  IFS= read -r -d '' body <<EOF || true
 --- HERDR RESULT v1 ---
 CHILD: $child
 TASK: $task
@@ -131,6 +158,7 @@ FINDINGS:
 NEXT: none
 ${process_section}--- END HERDR RESULT ---
 EOF
+  printf '%s' "$body" >"$result"
   if [ -n "$count_file" ]; then
     printf '%s' "$item" >"$count_file"
   fi
@@ -138,12 +166,14 @@ EOF
 # Each `agent list` publishes the first child named in <state>/publish-queue and consumes
 # that line, modelling children that publish while a parent polls in `collect --any`.
 publish_queue_step() {
-  local dir queue head rest
-  dir="$(state_dir)"
-  queue="$dir/publish-queue"
+  local queue head rest lines
+  queue="$STATE_DIR/publish-queue"
   [ -s "$queue" ] || return 0
-  head="$(head -1 "$queue")"
-  rest="$(tail -n +2 "$queue")"
+  mapfile -t lines <"$queue"
+  head=${lines[0]-}
+  rest=""
+  if [ "${#lines[@]}" -gt 1 ]; then printf -v rest '%s\n' "${lines[@]:1}"; fi
+  while [[ $rest == *$'\n' ]]; do rest=${rest%$'\n'}; done
   printf '%s' "$rest" >"$queue"
   [ -n "$head" ] && publish_result "$head"
   return 0
@@ -169,15 +199,16 @@ case "${1:-}" in
       # released -- the two facts task ca6fecef's `close` fallback must tell apart.
       get)
         target="${3:-w:p}"
-        if [ -f "$(state_dir)/panes/$target/gone" ]; then
+        if [ -f "$STATE_DIR/panes/$target/gone" ]; then
           echo '{"error":{"code":"pane_not_found","message":"pane not found"}}' >&2; exit 1
         fi
         # A lookup that *fails without proving absence* -- the server is unreachable, the
         # request is malformed, the daemon is mid-restart. Distinct from `gone` above on
         # purpose: only `pane_not_found` is positive evidence that a pane is absent, and a
         # caller that treats any failure as absence fails open (reviewer finding P2).
-        if [ -f "$(state_dir)/panes/$target/get-error" ]; then
-          printf '{"error":{"code":"%s","message":"pane lookup failed"}}\n' "$(cat "$(state_dir)/panes/$target/get-error")" >&2; exit 1
+        if [ -f "$STATE_DIR/panes/$target/get-error" ]; then
+          slurp get_error "$STATE_DIR/panes/$target/get-error"
+          printf '{"error":{"code":"%s","message":"pane lookup failed"}}\n' "$get_error" >&2; exit 1
         fi
         printf '{"result":{"pane":{"pane_id":"%s","label":"%s","tab_id":"w:t1","workspace_id":"w"}}}\n' "$target" "${FAKE_PARENT_LABEL:-planner-1-model}" ;;
       # `--pane <id>`, herdr 0.8.0 shape: `.result.process_info.shell_pid`. Same `gone`
@@ -189,21 +220,21 @@ case "${1:-}" in
         while [ "$#" -gt 0 ]; do
           case "$1" in --pane) target="$2"; shift 2 ;; *) shift ;; esac
         done
-        if [ -f "$(state_dir)/panes/$target/gone" ]; then
+        if [ -f "$STATE_DIR/panes/$target/gone" ]; then
           echo '{"error":{"code":"pane_not_found","message":"pane not found"}}' >&2; exit 1
         fi
-        shell_pid_file="$(state_dir)/panes/$target/shell-pid"
-        if [ -f "$shell_pid_file" ]; then shell_pid="$(cat "$shell_pid_file")"; else shell_pid="${FAKE_SHELL_PID:-9000}"; fi
+        shell_pid_file="$STATE_DIR/panes/$target/shell-pid"
+        if [ -f "$shell_pid_file" ]; then slurp shell_pid "$shell_pid_file"; else shell_pid="${FAKE_SHELL_PID:-9000}"; fi
         # `foreground_process_group_id`, task ca6fecef's busy-foreground guard on the close
         # shell_pid fallback: a per-pane `foreground-pgid` file lets a test model a busy,
         # non-agent foreground process (build/tail/REPL) invisible to `agent list`; absent,
         # it defaults to `shell_pid` itself, matching root's measurement that an idle pane's
         # foreground *is* its own shell -- so every existing shell_pid-fallback test, which
         # sets no such file, stays idle/unaffected.
-        fg_pgid_file="$(state_dir)/panes/$target/foreground-pgid"
-        if [ -f "$fg_pgid_file" ]; then fg_pgid="$(cat "$fg_pgid_file")"; else fg_pgid="$shell_pid"; fi
+        fg_pgid_file="$STATE_DIR/panes/$target/foreground-pgid"
+        if [ -f "$fg_pgid_file" ]; then slurp fg_pgid "$fg_pgid_file"; else fg_pgid="$shell_pid"; fi
         printf '{"result":{"process_info":{"pane_id":"%s","shell_pid":%s,"foreground_process_group_id":%s}}}\n' "$target" "$shell_pid" "$fg_pgid" ;;
-      split) shift 2; pane="$(capture_env "$@")"; printf '{"result":{"pane":{"pane_id":"%s"}}}\n' "$pane" ;;
+      split) shift 2; capture_env "$@"; pane=$CAPTURED_PANE; printf '{"result":{"pane":{"pane_id":"%s"}}}\n' "$pane" ;;
       rename) printf '{"result":{"pane":{"pane_id":"%s","label":"%s"}}}\n' "${3:-}" "${4:-}" ;;
       close) echo '{"result":{}}' ;;
       # The sidebar tree reconcile (herdr/plugins/herdr-orch/tree.bb) reports metadata per
@@ -224,15 +255,15 @@ case "${1:-}" in
     esac ;;
   tab)
     case "$2" in
-      create) shift 2; pane="$(capture_env "$@")"; printf '{"result":{"root_pane":{"pane_id":"%s"},"tab":{"tab_id":"%s"}}}\n' "$pane" "${pane/child/tab}" ;;
+      create) shift 2; capture_env "$@"; pane=$CAPTURED_PANE; printf '{"result":{"root_pane":{"pane_id":"%s"},"tab":{"tab_id":"%s"}}}\n' "$pane" "${pane/child/tab}" ;;
       # Every pane is in tab `w:t1` of workspace `w`. Its label is <state>/root-tab-label,
       # else FAKE_ROOT_TAB_LABEL, else its number; a second tab is FAKE_OTHER_TAB_LABEL.
       list)
         root_label="${FAKE_ROOT_TAB_LABEL:-1}"
-        [ -f "$(state_dir)/root-tab-label" ] && root_label="$(cat "$(state_dir)/root-tab-label")"
+        [ -f "$STATE_DIR/root-tab-label" ] && slurp root_label "$STATE_DIR/root-tab-label"
         printf '{"result":{"tabs":[{"tab_id":"w:t1","workspace_id":"w","number":1,"label":"%s"},{"tab_id":"w:t2","workspace_id":"w","number":2,"label":"%s"}]}}\n' "$root_label" "${FAKE_OTHER_TAB_LABEL:-2}" ;;
       rename)
-        [ "${3:-}" = w:t1 ] && printf '%s' "${4:-}" >"$(state_dir)/root-tab-label"
+        if [ "${3:-}" = w:t1 ]; then ensure_state_dir; printf '%s' "${4:-}" >"$STATE_DIR/root-tab-label"; fi
         echo '{"result":{}}' ;;
     esac ;;
   agent)
@@ -251,11 +282,11 @@ case "${1:-}" in
         if [ "${3:-}" = w:p ]; then printf '{"result":{"agent":{"agent":"%s","pane_id":"w:p","agent_session":{"kind":"%s","value":"%s"},"agent_status":"%s"}}}\n' "${FAKE_PARENT_AGENT:-pi}" "${FAKE_PARENT_SESSION_KIND:-path}" "${FAKE_PARENT_SESSION:-session}" "${FAKE_PARENT_STATUS:-idle}"; else
           # A `gone` marker models a vanished child: `agent get` fails as it does when
           # Herdr no longer knows the agent name.
-          if [ -f "$(state_dir)/children/${3:-}/gone" ]; then
+          if [ -f "$STATE_DIR/children/${3:-}/gone" ]; then
             echo '{"error":{"code":"agent_not_found","message":"no such agent"}}' >&2; exit 1
           fi
-          fragment="$(session_fragment get)"
-          printf '{"result":{"agent":{"agent_status":"%s"%s}}}\n' "$(child_status "${3:-}")" "$fragment"
+          child_status "${3:-}"
+          printf '{"result":{"agent":{"agent_status":"%s"%s}}}\n' "$CHILD_STATUS" "$SF_get"
         fi ;;
       # Reports every placed child that has not been marked `gone`, with its per-child
       # status and pane id — the single call `collect --any` uses per poll tick. Absent
@@ -268,20 +299,21 @@ case "${1:-}" in
         # `agents` key, so a caller can prove it degrades to polling instead of deciding
         # every child has vanished.
         if [ "${FAKE_AGENT_LIST_NO_AGENTS_KEY:-}" = 1 ]; then echo '{"result":{}}'; publish_queue_step; exit 0; fi
-        dir="$(state_dir)"
+        dir="$STATE_DIR"
         printf '{"result":{"agents":['
         first=1
         if [ -d "$dir/children" ]; then
           for child_dir in "$dir"/children/*; do
             [ -d "$child_dir" ] || continue
             if [ -f "$child_dir/gone" ]; then continue; fi
-            name="$(basename "$child_dir")"
-            pane=""; [ -f "$child_dir/pane" ] && pane="$(cat "$child_dir/pane")"
+            name=${child_dir##*/}
+            pane=""; [ -f "$child_dir/pane" ] && slurp pane "$child_dir/pane"
+            child_status "$name"
             if [ "$first" = 1 ]; then first=0; else printf ','; fi
             if [ -f "$child_dir/nameless" ]; then
-              printf '{"agent":"pi","agent_status":"%s","pane_id":"%s"}' "$(child_status "$name")" "$pane"
+              printf '{"agent":"pi","agent_status":"%s","pane_id":"%s"}' "$CHILD_STATUS" "$pane"
             else
-              printf '{"agent":"pi","name":"%s","agent_status":"%s","pane_id":"%s"}' "$name" "$(child_status "$name")" "$pane"
+              printf '{"agent":"pi","name":"%s","agent_status":"%s","pane_id":"%s"}' "$name" "$CHILD_STATUS" "$pane"
             fi
           done
         fi
@@ -310,8 +342,9 @@ case "${1:-}" in
         # FAKE_START_WRITE names a path, relative to the placed child's work root, that
         # `agent start` writes before any failure: content a launch left in its checkout.
         if [ -n "${FAKE_START_WRITE:-}" ]; then
-          work_root="$(grep '^HERDR_ORCH_WORK_ROOT=' "$FAKE_HERDR_ENV_FILE" | head -1 | cut -d= -f2-)"
-          mkdir -p "$(dirname "$work_root/$FAKE_START_WRITE")"
+          env_value work_root "$FAKE_HERDR_ENV_FILE" HERDR_ORCH_WORK_ROOT
+          start_write="$work_root/$FAKE_START_WRITE"
+          mkdir -p "${start_write%/*}"
           printf 'launch residue\n' >"$work_root/$FAKE_START_WRITE"
         fi
         [ "${FAKE_FAIL_START:-}" = 1 ] && { echo '{"error":"start"}' >&2; exit 1; }
@@ -322,7 +355,7 @@ case "${1:-}" in
           printf '{"error":{"code":"%s","message":"fake non-busy error"}}\n' "$FAKE_START_ERROR_CODE" >&2
           exit 1
         fi
-        printf '{"result":{"agent":{"name":"child"%s}}}\n' "$(session_fragment start)" ;;
+        printf '{"result":{"agent":{"name":"child"%s}}}\n' "$SF_start" ;;
       # FAKE_FAIL_PROMPT models a submission that fails *after* the parent may already
       # have seen partial text, which is why the CLI names that reason separately.
       prompt)
@@ -367,9 +400,9 @@ case "${1:-}" in
       # this child's settled state times out instead of being handed a settlement it did
       # not ask for, which is what keeps `--until`-free waits distinguishable in tests.
       settle_target="${3:-}"
-      settle_marker="$(state_dir)/children/$settle_target/settle-to"
+      settle_marker="$STATE_DIR/children/$settle_target/settle-to"
       if [ -f "$settle_marker" ]; then
-        settle_to="$(cat "$settle_marker")"
+        slurp settle_to "$settle_marker"
         settle_untils=""
         while [ "$#" -gt 0 ]; do
           if [ "$1" = --until ]; then settle_untils="$settle_untils ${2:-}"; shift 2 || break; else shift; fi
@@ -384,28 +417,28 @@ case "${1:-}" in
             *) echo '{"error":{"code":"timeout","message":"timed out waiting for agent status"}}' >&2; exit 1 ;;
           esac
         fi
-        printf '%s' "$settle_to" >"$(state_dir)/children/$settle_target/status"
-        printf '{"result":{"agent":{"agent_status":"%s"%s}}}\n' "$settle_to" "$(session_fragment wait)"
+        printf '%s' "$settle_to" >"$STATE_DIR/children/$settle_target/status"
+        printf '{"result":{"agent":{"agent_status":"%s"%s}}}\n' "$settle_to" "$SF_wait"
         exit 0
       fi
       # Every branch writes its reported state through (see set_child_status): a child left
       # `working` by its dispatched prompt must settle for the close probe that follows.
       case "${FAKE_WAIT:-publish}" in
-        publish) publish_result "${3:-}"; set_child_status "${3:-}" idle; printf '{"result":{"agent":{"agent_status":"idle"%s}}}\n' "$(session_fragment wait)" ;;
+        publish) publish_result "${3:-}"; set_child_status "${3:-}" idle; printf '{"result":{"agent":{"agent_status":"idle"%s}}}\n' "$SF_wait" ;;
         timeout-publish) publish_result "${3:-}"; set_child_status "${3:-}" idle; echo '{"error":"timeout"}' >&2; exit 1 ;;
-        blocked) set_child_status "${3:-}" blocked; printf '{"result":{"agent":{"agent_status":"blocked"%s}}}\n' "$(session_fragment wait)" ;;
+        blocked) set_child_status "${3:-}" blocked; printf '{"result":{"agent":{"agent_status":"blocked"%s}}}\n' "$SF_wait" ;;
         idle-then-publish)
           counter_file="${FAKE_WAIT_COUNTER_FILE:-${FAKE_HERDR_LOG}.wait-count}"
           count=0
-          [ -f "$counter_file" ] && count="$(cat "$counter_file")"
+          [ -f "$counter_file" ] && slurp count "$counter_file"
           count=$((count + 1))
           echo "$count" >"$counter_file"
           if [ "$count" -gt "${FAKE_WAIT_PUBLISH_AFTER:-3}" ]; then
             publish_result "${3:-}"
           fi
           set_child_status "${3:-}" idle
-          printf '{"result":{"agent":{"agent_status":"idle"%s}}}\n' "$(session_fragment wait)" ;;
-        *) set_child_status "${3:-}" idle; printf '{"result":{"agent":{"agent_status":"idle"%s}}}\n' "$(session_fragment wait)" ;;
+          printf '{"result":{"agent":{"agent_status":"idle"%s}}}\n' "$SF_wait" ;;
+        *) set_child_status "${3:-}" idle; printf '{"result":{"agent":{"agent_status":"idle"%s}}}\n' "$SF_wait" ;;
       esac ;;
     esac ;;
   # FAKE_WORKSPACE_LIST_FILE answers `workspace list` with that file verbatim (the sidebar
