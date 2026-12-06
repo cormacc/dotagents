@@ -182,6 +182,7 @@ Acceptance criteria:
 :CUSTOM_ID: 1f9aadd4-96f4-4419-a6da-d75fff18f40b
 :CREATED: [2026-11-27 Fri 09:21]
 :BLOCKED-BY: task:ce3f398e-1fb6-4516-9920-8370dca9e015
+:HANDOFF: emacs/README.org pointer added (branch backlog-autonomous-2026-12-06). Open: evil key choice for config.org (parent repo) needs user; manual /review in a real pi session not done.
 :END:
 :LOGBOOK:
 - Created [2026-11-27 Fri 09:21]
