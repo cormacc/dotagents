@@ -112,13 +112,17 @@ Acceptance criteria:
 
 New module beside =pi/extensions/emacsclient/emacsclient.ts=; ordering: review-wide, then file notes, then line notes by path and line.
 
-** TODO pi-review.el: Magit and file scopes, location adapter, notes buffer
+** DONE pi-review.el: Magit and file scopes, location adapter, notes buffer
+CLOSED: [2026-12-06 Sun 02:19]
 :PROPERTIES:
 :CUSTOM_ID: 48138a01-28dc-432a-9732-f10e0de1ac34
 :CREATED: [2026-11-27 Fri 09:21]
+:STARTED: [2026-12-06 Sun 02:16]
 :END:
 :LOGBOOK:
 - Created [2026-11-27 Fri 09:21]
+- State "STARTED" from "TODO" [2026-12-06 Sun 02:16]
+- State "DONE" from "STARTED" [2026-12-06 Sun 02:19]
 :END:
 Acceptance criteria:
 - =(pi-review-start ROOT SCOPE FILE)= shows the Magit diff (or the file for a file scope) and the notes buffer for FILE in the selected frame, and returns non-nil.

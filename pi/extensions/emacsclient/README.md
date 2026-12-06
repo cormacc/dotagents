@@ -353,6 +353,7 @@ Test suites:
 
 - **Unit tests** (`unit_test.test.ts`): Test pure functions
 - **Review-notes tests** (`review-notes.test.ts`): Test the notes-file parser and the prompt builder
+- **pi-review ERT tests** (`elisp/test-pi-review.sh`): Test `pi-review.el` in `emacs --batch` against temporary git repositories. The script finds Magit in a local elpaca or package.el install, or in `PI_REVIEW_LOAD_PATH`; without Magit, ERT skips and names the diff-scope tests
 - **Emacs integration tests** (`emacs-integration.test.ts`): Test emacsclient
   interaction
 - **Pi integration tests** (`pi-integration.test.ts`): Test extension API
@@ -366,6 +367,7 @@ Test suites:
 - `emacsclient.ts`: Low-level emacsclient invocation
 - `elisp.ts`: Elisp code generation and output parsing
 - `review-notes.ts`: Review notes file parser and `/review` prompt builder
+- `elisp/pi-review.el`: Emacs side of the review: scopes, location adapter, notes buffer and markers
 - `*.test.ts`: Test suites
 
 ## Troubleshooting
