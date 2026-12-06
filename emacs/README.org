@@ -4,7 +4,7 @@ This directory contains the Emacs companion code for the org-tasks / org-plan pr
 
 - =tasks-org/= — lightweight commands for finding =TASKS.org=, capturing new tasks, toggling between a task and its linked change-record, and toggling =TASKS.local.org= selection.
 - =herdr-tabs/= -- Emacs terminal frames as Herdr tabs. See [[*herdr-tabs]].
-- =pi-review.el= is not here: it ships with the pi =emacsclient= extension at =../pi/extensions/emacsclient/elisp/pi-review.el=, which loads it into the server for =/review=. Its keys (the =C-c r= prefix in the reviewed buffer, =C-c C-c= and =C-c C-k= in the notes buffer) are in [[file:../pi/extensions/emacsclient/README.md]] section 'Commands'.
+- =pi-review.el= is not here: it ships with the pi =emacsclient= extension at =../pi/extensions/emacsclient/elisp/pi-review.el=, which loads it into the server for =/review=. Its keys (the =C-c r= prefix in the reviewed buffer, =C-c C-c= and =C-c C-k= in the notes buffer) are in [[file:../pi/extensions/emacsclient/README.md]] section 'Commands'. The dotfiles Emacs config adds them under the Evil local leader as =, R=.
 
 * herdr-tabs
 
