@@ -138,7 +138,7 @@ Follow [../org-plan/SKILL.md#Executing from a change-record](../org-plan/SKILL.m
 
 ## Write confirmation
 
-Every Atlassian write needs the user's consent: `createJiraIssue`, `editJiraIssue`, `transitionJiraIssue`, `addOrEditJiraIssueComment`, `createConfluenceContent`, `updateConfluenceContent`, `addTeamworkGraphContext`, and any operation run through `executeWrite` or `executeDestructive`. In pi the `jira` extension enforces this with a `tool_call` hook, which also covers writes from `codemode` scripts. Without a UI (print or JSON mode) the hook blocks the write. In another harness, ask the user before each write. Smoke-test a new write workflow against project `SAND` first.
+Every Atlassian write needs the user's consent: `createJiraIssue`, `editJiraIssue`, `transitionJiraIssue`, `addOrEditJiraIssueComment`, `createConfluenceContent`, `updateConfluenceContent`, `addTeamworkGraphContext`, and any operation run through `executeWrite` or `executeDestructive`. In pi the `jira` extension enforces this with a `tool_call` hook, which also covers writes from `codemode` scripts. Without a UI (print or JSON mode) the hook blocks the write. A delegated Herdr child has a UI in its own pane, so its write waits there until someone confirms it in that pane. In another harness, ask the user before each write. Smoke-test a new write workflow against project `SAND` first.
 
 ## Offline / disconnected behaviour
 
