@@ -57,6 +57,11 @@ export default function question(pi: ExtensionAPI) {
 		description:
 			"Ask the user a question and let them pick from pre-defined options or type a free-form answer. " +
 			"Use this whenever you need user input to proceed (e.g. choosing between alternatives, confirming a decision, or requesting clarification).",
+		promptGuidelines: [
+			// An option selection returns only its label, so an option that needs typed
+			// detail forces a second question.
+			"In a question tool call, make each option a complete answer. Do not add an 'Other' option or an option that needs typed detail: the question tool appends a free-text entry, and a selected option carries no text.",
+		],
 		parameters: QuestionParams,
 		// Custom UI blocks on user input; run one question at a time instead of
 		// racing multiple overlays for the same terminal.

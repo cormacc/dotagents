@@ -343,13 +343,17 @@ Origin:
 Evidence:
 Wide retro 2026-11-27: reviewers rebuilt baselines by hand in about 5 sessions with git archive exports and ad-hoc runners; one git-aware check in an export silently ran against the enclosing worktree.
 
-** TODO question tool: guide agents to make each option a complete answer :ext:question:
+** DONE question tool: guide agents to make each option a complete answer :ext:question:
+CLOSED: [2026-12-06 Sun 01:58]
 :PROPERTIES:
 :CUSTOM_ID: df3e6079-c6a7-43e1-80f9-2f21101391a2
 :CREATED: [2026-12-04 Fri 20:19]
+:STARTED: [2026-12-06 Sun 01:58]
 :END:
 :LOGBOOK:
 - Created [2026-12-04 Fri 20:19]
+- State "STARTED" from "TODO" [2026-12-06 Sun 01:58]
+- State "DONE" from "STARTED" [2026-12-06 Sun 01:58]
 :END:
 Add a promptGuidelines entry to pi/extensions/question.ts: make each option a complete answer; do not add an 'Other' option, or an option that needs typed detail, because the tool appends a free-text entry. An option selection carries no text, so such an option forces a follow-up question.
 

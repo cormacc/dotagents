@@ -11,6 +11,10 @@ something…" entry.
   inline free-text editor for "Type something…"), `Esc` cancels (or, from
   the editor, returns to the option list).
 
+### Prompt guideline
+
+The tool adds one `promptGuidelines` bullet: make each option a complete answer, and do not add an "Other" option or an option that needs typed detail. A selected option returns only its label, so such an option forces a follow-up question; the appended free-text entry already covers typed answers.
+
 ### Mode contract
 
 - **TUI only.** The tool opens its selector via `ctx.ui.custom()`, which

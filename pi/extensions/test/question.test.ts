@@ -71,6 +71,12 @@ const BASE_PARAMS = {
     assert(tool.executionMode === "sequential", `expected "sequential", got ${JSON.stringify(tool.executionMode)}`);
   });
 
+  await test("question guidelines tell agents to make each option a complete answer", () => {
+    const tool = registerQuestionTool();
+    const guidelines: string[] = tool.promptGuidelines ?? [];
+    assert(guidelines.some((g) => g.includes("question tool") && g.includes("complete answer") && g.includes("'Other'")), `unexpected guidelines ${JSON.stringify(guidelines)}`);
+  });
+
   for (const mode of ["rpc", "json", "print"] as const) {
     await test(`execute() rejects mode="${mode}" without opening custom UI`, async () => {
       const tool = registerQuestionTool();
