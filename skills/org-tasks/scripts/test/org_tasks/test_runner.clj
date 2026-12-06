@@ -33,14 +33,15 @@
   The selected tests run in several worker processes, `OT_TEST_WORKERS` of them (default
   `default-workers`; 1 runs everything in this process). One process that starts many
   subprocesses contends on process creation, so several smaller processes finish sooner.
-  The vars of a parallel namespace, except its `^:serial` vars, are dealt across the
-  workers; every other namespace, and the serial vars of a parallel namespace, stay
+  The vars of a parallel namespace are spread across the workers; a `^:serial` var is
+  serial only within its process, so it can run in any worker. Every other namespace stays
   together in one worker. Each worker is `bb test-clojure` with var selectors; it writes
   its counts and timings to the file named by its leading `--worker-result <path>`
   arguments (arguments, not an environment variable, so a test that starts its own
   `bb test-clojure` is not taken for a worker), and this process
   prints each worker's output whole, one combined summary and timing report, and fails
-  when any worker fails or ends without a result."
+  when any worker fails or ends without a result. After a run with no failed worker it
+  writes the var times to `history-file`, which `shard-plan` uses to balance the next run."
   (:require [babashka.classpath :as cp]
             [babashka.fs :as fs]
             [babashka.process :as process]
@@ -342,27 +343,64 @@
         parallel? (boolean (:parallel-tests (meta (the-ns n))))
         syms #(mapv symbol %)]
     (if parallel?
+      ;; ^:serial guards in-process state, so each serial var is a unit of its own.
       {:spread (syms (remove serial-var? vars))
-       :units (filterv seq [(syms (filter serial-var? vars))])}
+       :units (mapv vector (syms (filter serial-var? vars)))}
       {:spread [] :units (filterv seq [(syms vars)])})))
 
 (defn shard-plan
   "Split namespace descriptions (see `ns-description`) into at most `n` worker selector
-  vectors. `:spread` vars are dealt in turn; each unit then goes whole to the worker with
-  the fewest vars, largest unit first. Returns nil when fewer than two workers get vars,
-  so a small selection runs in this process."
-  [descriptions n]
-  (let [n (max 1 n)
-        dealt (reduce (fn [groups [i v]] (update groups (mod i n) conj v))
-                      (vec (repeat n []))
-                      (map-indexed vector (mapcat :spread descriptions)))
-        groups (reduce (fn [groups unit]
-                         (update groups (apply min-key #(count (groups %)) (range n)) into unit))
-                       dealt
-                       (sort-by (comp - count) (mapcat :units descriptions)))
-        groups (filterv seq groups)]
-    (when (> (count groups) 1)
-      (mapv #(mapv str %) groups))))
+  vectors. An item is a `:spread` var or a unit; its weight is the sum of its vars'
+  `weights` (milliseconds from earlier runs), where a var without a weight counts as the
+  median known weight, and each weight is at least 1. Units and spread vars are balanced
+  separately, because a worker runs its namespaces one after another: a unit adds its
+  whole time, while spread vars overlap on the worker's pool. In each phase the items go,
+  heaviest first, to the worker with the least weight of that kind. Each worker's
+  selectors are ordered heaviest first, so its slowest vars start first. Returns nil when
+  fewer than two workers get vars, so a small selection runs in this process."
+  ([descriptions n] (shard-plan descriptions n {}))
+  ([descriptions n weights]
+   (let [n (max 1 n)
+         known (sort (vals weights))
+         default (if (seq known) (nth known (quot (count known) 2)) 1)
+         w #(max 1 (get weights % default))
+         weight #(reduce + (map w %))
+         ;; sort-by is stable: equal items keep source order.
+         place (fn [groups items]
+                 (first (reduce (fn [[groups loads] item]
+                                  ;; The first lightest worker.
+                                  (let [i (first (sort-by loads (range n)))]
+                                    [(update groups i into item) (update loads i + (weight item))]))
+                                [groups (vec (repeat n 0))]
+                                (sort-by #(- (weight %)) items))))
+         groups (-> (vec (repeat n []))
+                    (place (mapcat :units descriptions))
+                    (place (map vector (mapcat :spread descriptions))))
+         groups (filterv seq groups)]
+     (when (> (count groups) 1)
+       (mapv (fn [group] (mapv str (sort-by #(- (w %)) group))) groups)))))
+
+(defn update-history
+  "Var weights `history` with the var rows of `timings` (`{:var sym :ms n}`) replacing
+  older values."
+  [history timings]
+  (into (or history {}) (keep (fn [{:keys [var ms]}] (when var [var ms]))) timings))
+
+(def ^:private history-file
+  "Var timings of the last sharded run, for `shard-plan`. Under `.tmp/`, which git ignores."
+  ".tmp/test-var-timings.edn")
+
+(defn- read-history []
+  (try (let [h (edn/read-string (slurp history-file))] (if (map? h) h {}))
+       (catch Exception _ {})))
+
+(defn- write-history! [timings]
+  (try (fs/create-dirs (fs/parent history-file))
+       (let [tmp (str history-file ".tmp")]
+         (spit tmp (pr-str (update-history (read-history) timings)))
+         (fs/move tmp history-file {:replace-existing true :atomic-move true}))
+       (catch Exception e
+         (binding [*out* *err*] (println "test-runner: cannot write" history-file (ex-message e))))))
 
 (defn merge-worker-results
   "Combine worker outcomes `{:index :exit :result}`, where `:result` is the worker's result
@@ -410,10 +448,14 @@
                        started ended)
         {:keys [counts failures] merged :timings} (merge-worker-results outcomes)]
     (fs/delete-tree dir)
+    (when (empty? failures) (write-history! merged))
     (t/do-report (assoc counts :type :summary))
     (doseq [f failures] (println (str "test-runner: " f)))
     (when limit (reset! timings merged) (print-timings! limit))
     (if (or (seq failures) (pos? (+ (:fail counts) (:error counts)))) 1 0)))
+
+;; Var symbol -> position among the var selectors of this run.
+(def ^:private selection-order (atom {}))
 
 (defn- run-parallel-ns
   "Runs every deftest var in ns-sym, which carries `^{:parallel-tests
@@ -430,7 +472,9 @@
         _ (assert-serial-global-var-mutations! ns-obj)
         vars (->> (ns-interns ns-obj) vals (filter test-var?))
         serial-vars (filter serial-var? vars)
-        parallel-vars (remove serial-var? vars)]
+        ;; A worker runs its vars in the order of its selectors, heaviest first.
+        order @selection-order
+        parallel-vars (sort-by #(get order (symbol %) Long/MAX_VALUE) (remove serial-var? vars))]
     (binding [t/*report-counters* (ref t/*initial-report-counters*)]
       (t/do-report {:type :begin-test-ns :ns ns-obj})
       (doseq [v serial-vars] (timed {:ns ns-obj :var v} #(t/test-var v)))
@@ -461,6 +505,7 @@
             (println "test-runner: no test namespaces found"))
           (System/exit 1))
       (do (doseq [n nses] (require n))
+          (reset! selection-order (into {} (keep-indexed (fn [i {:keys [ns var]}] (when var [(symbol (str ns) (str var)) i]))) selectors))
           (deselect-vars! (try
                             (var-selection selectors)
                             (catch clojure.lang.ExceptionInfo error
@@ -468,7 +513,7 @@
           (let [os-name (System/getProperty "os.name")]
             (skip-vars! (platform-skipped-vars nses os-name) os-name))
           (when-let [groups (and (nil? (worker-result-path))
-                                 (shard-plan (mapv ns-description nses) (worker-count)))]
+                                 (shard-plan (mapv ns-description nses) (worker-count) (read-history)))]
             (System/exit (run-workers! groups (timing-limit))))
           (let [parallel? (fn [n] (boolean (:parallel-tests (meta (find-ns n)))))
                 pool (when (some parallel? nses) (Executors/newFixedThreadPool (pool-size)))

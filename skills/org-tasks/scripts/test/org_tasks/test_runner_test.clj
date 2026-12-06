@@ -149,19 +149,37 @@
                    (swap! (atom 0) inc))]
       (is (nil? (#'runner/unsafe-call `(deftest fixture ~body))) (str body)))))
 
-(deftest shard-plan-deals-spread-vars-and-keeps-units-whole
-  (let [plan (runner/shard-plan [{:spread '[p/a p/b p/c p/d p/e] :units '[[p/s1 p/s2]]}
-                                 {:spread [] :units '[[q/x q/y q/z]]}]
-                                2)]
-    (testing "spread vars are dealt in turn, then each unit goes whole to the smaller worker, largest first"
-      (is (= [["p/a" "p/c" "p/e" "p/s1" "p/s2"]
-              ["p/b" "p/d" "q/x" "q/y" "q/z"]]
-             plan))))
+(deftest shard-plan-balances-weights-and-keeps-units-whole
+  (testing "without weights, the larger unit goes first and the spread vars are dealt in turn"
+    (is (= [["q/x" "q/y" "q/z" "p/a" "p/c" "p/e"]
+            ["p/s1" "p/s2" "p/b" "p/d"]]
+           (runner/shard-plan [{:spread '[p/a p/b p/c p/d p/e] :units '[[p/s1 p/s2]]}
+                               {:spread [] :units '[[q/x q/y q/z]]}]
+                              2))))
+  (testing "heaviest items first, each to the lightest worker, each worker's selectors heaviest first"
+    (is (= [["p/slow"] ["p/mid" "p/b" "p/a"]]
+           (runner/shard-plan [{:spread '[p/a p/b p/mid p/slow] :units []}] 2
+                              '{p/slow 100 p/mid 60 p/a 10 p/b 20}))))
+  (testing "units and spread vars are balanced separately"
+    (is (= [["p/x" "u/a"] ["u/b" "p/y"]]
+           (runner/shard-plan [{:spread '[p/x p/y] :units '[[u/a] [u/b]]}] 2
+                              '{u/a 50 u/b 40 p/x 100 p/y 10}))))
+  (testing "a zero weight counts as 1, so light units still spread"
+    (is (= 2 (count (runner/shard-plan [{:spread [] :units '[[u/a u/b] [u/c]]}] 2 '{u/a 0 u/b 0 u/c 0})))))
+  (testing "a var without a weight counts as the median known weight"
+    (is (= [["p/slow" "p/b"] ["p/new" "p/mid"]]
+           (runner/shard-plan [{:spread '[p/new p/b p/mid p/slow] :units []}] 2
+                              '{p/slow 100 p/mid 60 p/b 20}))))
   (testing "a selection that fills only one worker runs in this process"
     (is (nil? (runner/shard-plan [{:spread [] :units '[[q/x q/y]]}] 6)))
     (is (nil? (runner/shard-plan [{:spread '[p/a p/b] :units []}] 1))))
-  (testing "no more workers than vars"
+  (testing "no more workers than items"
     (is (= 2 (count (runner/shard-plan [{:spread '[p/a p/b] :units []}] 6))))))
+
+(deftest history-keeps-the-latest-time-of-each-var
+  (is (= '{p/a 5 p/b 9 q/c 1}
+         (runner/update-history '{p/a 3 p/b 9} [{:ns 'p :var nil :ms 40} {:ns 'p :var 'p/a :ms 5} {:ns 'q :var 'q/c :ms 1}])))
+  (is (= '{p/a 5} (runner/update-history nil [{:var 'p/a :ms 5}]))))
 
 (deftest worker-results-merge-and-a-failed-or-silent-worker-fails-the-run
   (let [ok {:counts {:test 2 :pass 5 :fail 0 :error 0}

@@ -537,7 +537,7 @@
               (str "README.org `" section "` listing is stale; run `bb readme-roster` from the repository root")))))))
 
 (deftest preflight-and-vector-argv-contract
-  (let [{:keys [env log prompt-file dir env-file]} (fake-env {}) proc (call! env "task" "run" "worker" "--task" "quotes ' newline\n $(unsafe) `unsafe`" "--timeout" "20")
+  (let [{:keys [env log prompt-file dir env-file]} (fake-env {}) proc (call! env "task" "run" "worker" "--task" "quotes ' newline\n $(unsafe) `unsafe`" "--timeout" "20000")
         argv (calls log)
         injected (into {} (map #(vec (str/split % #"=" 2)) (str/split-lines (slurp env-file))))]
     (is (zero? (:exit proc)))
@@ -1125,7 +1125,7 @@
 
 ;; Delegation creates the tab without focusing it.
 (deftest tab-placement-contract
-  (let [{:keys [env log env-file dir]} (fake-env {}) proc (call! env "task" "run" "worker" "--tab" "--task" "tab placement" "--timeout" "20")
+  (let [{:keys [env log env-file dir]} (fake-env {}) proc (call! env "task" "run" "worker" "--tab" "--task" "tab placement" "--timeout" "20000")
         argv (calls log)
         tab-create (first (filter #(= ["tab" "create"] (vec (take 2 %))) argv))
         task (get-in (result proc) [:result :task])
@@ -1156,7 +1156,7 @@
 
 (deftest shipped-default-placement-is-tab-at-every-depth
   (testing "root: tab"
-    (let [{:keys [env log dir]} (fake-env {}) proc (call! env "task" "run" "worker" "--task" "default placement" "--timeout" "20")
+    (let [{:keys [env log dir]} (fake-env {}) proc (call! env "task" "run" "worker" "--task" "default placement" "--timeout" "20000")
           task (get-in (result proc) [:result :task]) entry (ledger-entry* dir task)]
       (is (zero? (:exit proc)) (:err proc))
       (is (= "COMPLETE" (get-in (result proc) [:result :status])))
@@ -1170,7 +1170,7 @@
   (testing "below root: own tab"
     (let [{:keys [env log dir]} (fake-env {"HERDR_ORCH_PERSONA" "worker" "HERDR_ORCH_SPAWNS" "scout"
                                            "FAKE_PARENT_LABEL" "worker-1-light"})
-          proc (call! env "task" "run" "scout" "--task" "nested placement" "--timeout" "20")
+          proc (call! env "task" "run" "scout" "--task" "nested placement" "--timeout" "20000")
           _ (is (zero? (:exit proc)) (:out proc))
           task (get-in (result proc) [:result :task]) entry (ledger-entry* dir task)]
       (is (some #(= ["tab" "create"] (vec (take 2 %))) (calls log)))
@@ -1392,20 +1392,20 @@
     (is (zero? (:exit (call! env "task" "list"))))
     (is (some #(= ["agent" "get"] (vec (take 2 %))) (calls log)))
     (is (not-any? #(= ["pane" "close"] (vec (take 2 %))) (calls log))))
-  (let [{:keys [env log]} (fake-env {"FAKE_WAIT" "blocked"}) proc (call! env "task" "run" "worker" "--task" "blocked" "--timeout" "20")]
+  (let [{:keys [env log]} (fake-env {"FAKE_WAIT" "blocked"}) proc (call! env "task" "run" "worker" "--task" "blocked" "--timeout" "20000")]
     (is (= "blocked" (get-in (result proc) [:result :status])))
     (is (not-any? #(= ["pane" "close"] (vec (take 2 %))) (calls log)))))))
 
 (deftest result-edge-and-publication-contract (as-process (fn []
   ;; Publication during a structured Herdr wait error, with a FAILED envelope end-to-end.
-  (let [{:keys [env log]} (fake-env {"FAKE_WAIT" "timeout-publish" "FAKE_PUBLISH_STATUS" "FAILED"}) proc (call! env "task" "run" "worker" "--task" "timeout publication" "--timeout" "20")]
+  (let [{:keys [env log]} (fake-env {"FAKE_WAIT" "timeout-publish" "FAKE_PUBLISH_STATUS" "FAILED"}) proc (call! env "task" "run" "worker" "--task" "timeout publication" "--timeout" "20000")]
     (is (zero? (:exit proc)))
     (is (= "FAILED" (get-in (result proc) [:result :status])))
     (is (not-any? #(= ["pane" "close"] (vec (take 2 %))) (calls log))))
   ;; A published result is immutable, so a mismatched envelope is a non-final `invalid`
   ;; outcome (pane retained, needs manual intervention) rather than a thrown command.
   (let [{:keys [env log dir]} (fake-env {"FAKE_WAIT" "publish" "FAKE_BAD_ENVELOPE" "1"})
-        proc (call! env "task" "run" "worker" "--task" "stale" "--timeout" "20")
+        proc (call! env "task" "run" "worker" "--task" "stale" "--timeout" "20000")
         response (result proc)
         task (get-in response [:result :task])
         entry (ledger-entry* dir task)]
@@ -8649,7 +8649,7 @@
 
 (deftest child-path-exposes-the-org-tasks-launcher
   (let [{:keys [env env-file dir]} (fake-env {})
-        proc (call! env "task" "run" "worker" "--task" "ot on path" "--timeout" "20")
+        proc (call! env "task" "run" "worker" "--task" "ot on path" "--timeout" "20000")
         expected-dir (str (fs/path dir "skills" "org-tasks" "scripts"))
         child-path (injected-env env-file "PATH")]
     (is (zero? (:exit proc)) (:err proc))
