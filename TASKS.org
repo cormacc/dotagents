@@ -347,7 +347,7 @@ Wide retro: two sessions prefixed every test call with env -u for one or more HE
 :CUSTOM_ID: 24b51eba-9ab9-42b2-8426-5169ca243d9d
 :CREATED: [2026-11-27 Fri 17:51]
 :STARTED: [2026-12-06 Sun 02:36]
-:HANDOFF: Paused at open question 'Change the plan from per-test conversion to an in-process call path plus test-process sharding?' in the record. Measured: managed-modules in-process is slower (40 s vs 30 s); whole cli-test in-process + 6 test processes: median 26 s vs 65 s today. e06ad3f routes all subprocesses through call-env/process (needed by any in-process test). Experiment files in .tmp/ (cli_test.inproc-experiment.clj, fixture_cli.experiment.clj, cli-run.patch, shard.sh). a4ecb128 WAITING on the decision.
+:HANDOFF: Plan changed to option B (in-process cli-test calls + test-process sharding), both DONE; bb test median 42.2 s (from ~92 s); script tests run concurrently (4.4 s, 6.6 s); several load-sensitive test timeouts fixed. Two OPEN questions in the record (path to 30 s: CPU floor ~28 s, critical path now test-pi-adapters; cancel the two pure-core script tasks?). Remaining TODO: 82bdb0c5, d719e3ba, 1fe8e51a.
 :END:
 :LOGBOOK:
 - Created [2026-11-27 Fri 17:51]
