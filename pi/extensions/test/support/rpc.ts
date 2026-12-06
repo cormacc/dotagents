@@ -61,7 +61,17 @@ export interface Harness {
   send(cmd: Record<string, unknown>): string;
   waitFor(predicate: (event: any) => boolean, label: string, opts?: { since: number }): Promise<any>;
   diagnostics(): string;
+  stderr(): string;
   dispose(): Promise<void>;
+}
+
+/**
+ * Installed Pi warns on stderr when the isolated test HOME has no model credentials.
+ * RPC tests that never start an agent turn do not need a model, so this warning is not
+ * a failure; any other stderr text still is.
+ */
+export function withoutNoModelsWarning(stderr: string): string {
+  return stderr.replace(/^Warning: No models available\..*\n(?:[ \t]+\S.*\n)*/m, "");
 }
 
 /**
@@ -209,5 +219,5 @@ export function createHarness(ext: string, cwd: string, opts: { command?: string
     });
   }
 
-  return { proc, events, send, waitFor, diagnostics, dispose };
+  return { proc, events, send, waitFor, diagnostics, stderr: () => stderrChunks.join(""), dispose };
 }

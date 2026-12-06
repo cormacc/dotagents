@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { createHarness } from "../test/support/rpc.ts";
+import { createHarness, withoutNoModelsWarning } from "../test/support/rpc.ts";
 import { runOtResult, otCreateTask, otSelectTask } from "./ot.ts";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
@@ -82,7 +82,7 @@ try {
       });
       harness.proc.stdin!.end();
       assert.equal(await closed, 0, "stdin EOF shuts down the runtime cleanly");
-      assert.match(harness.diagnostics(), /stderr=""/, harness.diagnostics());
+      assert.equal(withoutNoModelsWarning(harness.stderr()), "", harness.diagnostics());
       console.log(`ok - installed Pi ${mode} orderly shutdown: exit=0, stderr empty`);
     } finally {
       await harness.dispose();

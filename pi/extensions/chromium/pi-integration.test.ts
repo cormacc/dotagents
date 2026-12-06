@@ -3,7 +3,7 @@ import test from "node:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createHarness } from "../test/support/rpc.ts";
+import { createHarness, withoutNoModelsWarning } from "../test/support/rpc.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../../..");
@@ -41,7 +41,7 @@ test("installed Pi loads Chromium and exposes all targeting schemas without a br
     }
     const inspect = tools.find((tool: any) => tool.name === "browser_inspect");
     assert.ok(inspect.parameters.properties.action.enum.includes("raw"));
-    assert.match(harness.diagnostics(), /stderr=""/);
+    assert.equal(withoutNoModelsWarning(harness.stderr()), "", harness.diagnostics());
     assert.equal(harness.events.some((event: any) => event.type === "agent_start"), false);
   } finally {
     await harness.dispose();

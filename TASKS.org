@@ -194,13 +194,17 @@ skills/design-source/scripts/figma-cdp.mjs is Node host code (CDP transport, inp
 Link change-records to the local agent session logs (session ID and timestamp) and give agents a route to search and read those logs verbatim. Basis: https://hatchery.build/blog/the-bitter-lesson-for-agent-memory
 
 * Fixes
-** TODO Chromium pi-integration test fails on pi's "No models available" stderr warning :ext:chromium:
+** DONE Chromium pi-integration test fails on pi's "No models available" stderr warning :ext:chromium:
+CLOSED: [2026-12-06 Sun 02:05]
 :PROPERTIES:
 :CUSTOM_ID: 10a6c52d-53a5-4ab6-91af-c8963fd84194
 :CREATED: [2026-12-04 Fri 20:12]
+:STARTED: [2026-12-06 Sun 02:03]
 :END:
 :LOGBOOK:
 - Created [2026-12-04 Fri 20:12]
+- State "STARTED" from "TODO" [2026-12-06 Sun 02:03]
+- State "DONE" from "STARTED" [2026-12-06 Sun 02:05]
 :END:
 pi/extensions/chromium/pi-integration.test.ts asserts empty stderr. pi 1.7.0 and 1.8.0 write "Warning: No models available ..." to stderr under the isolated test HOME, so bash pi/extensions/chromium/test.sh exits 1 although the tool-list assertion passes. Seen before and after the chrome://inspect attach and viewport change (design/log/2026-11-28-chromium-cdp-updates.org).
 
