@@ -74,6 +74,16 @@ For a substantial spec-backed change, the root may split fresh `reviewer` assign
 
 The `advisor` remains a focused consult for a stuck worker; this recipe does not introduce pre-publish reviews. See [../SKILL.md#Executor tier and advisor strategy](../SKILL.md#executor-tier-and-advisor-strategy).
 
+## Reference checkouts for read-only reviewers
+
+Use this recipe when a read-only `reviewer` or `base-analyst` must run checks at another ref, for example the suite at the base commit to test a "pre-existing failure" claim. A read-only child must not create a worktree, and an export without Git metadata can make a git-aware check resolve the enclosing repository. The root owns the reference checkout from creation to removal.
+
+1. Resolve the ref to a full commit, and create a detached linked worktree for it outside every child's write scope: `git worktree add --detach .tmp/ref-<short-sha> <sha>`. Do not pass it to `--worktree`: `oh` refuses a detached HEAD, and the child does not deliver on it. If the checks need submodule content, run `git -C .tmp/ref-<short-sha> submodule update --init --recursive` and confirm that it did not need the network, or name the missing content in the assignment.
+2. Put the absolute path, the full commit and its purpose in the assignment, for example "Baseline checkout for `<sha>`: `<path>`. Run baseline checks there; do not edit it." Name each check that needs the baseline, so that the reviewer does not spend effort on an export.
+3. After you capture the result and reconcile its findings, remove the checkout: `git worktree remove .tmp/ref-<short-sha>`. If Git refuses because the checkout has changes, inspect them before you use `--force`: a read-only child must not have written there. Run `git worktree prune` if the directory was deleted another way.
+
+Reuse one reference checkout for sibling reviewers of the same commit only when none of their checks writes to the tree, for example build output inside the checkout. Otherwise give each reviewer its own checkout.
+
 ## Repeated measurements
 
 A measurement is headless by default, so repeated samples do not allocate one pane per sample. Start or run one sample at a time, or use the root's own bounded fan-in policy with `collect --any --wait`; `oh` does not schedule batches. The measurement configuration controls its treatment, tools, hard limit and optional `expectedOutputs`.

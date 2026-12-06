@@ -355,13 +355,17 @@ Origin:
 Evidence:
 User direction after the 2026-11-27 wide retro: the suite is far too slow to be useful as a unit test suite. The retro found 2-6 minute runs repeated across about 11 sessions in one week.
 
-** TODO Orchestrator supplies reference worktrees to read-only reviewers :skill:herdr_orch:skill:org_execute:
+** DONE Orchestrator supplies reference worktrees to read-only reviewers :skill:herdr_orch:skill:org_execute:
+CLOSED: [2026-12-06 Sun 02:11]
 :PROPERTIES:
 :CUSTOM_ID: 5d2a9f5b-276a-4d6a-8270-3cc96875e3e5
 :CREATED: [2026-11-27 Fri 17:51]
+:STARTED: [2026-12-06 Sun 02:11]
 :END:
 :LOGBOOK:
 - Created [2026-11-27 Fri 17:51]
+- State "STARTED" from "TODO" [2026-12-06 Sun 02:11]
+- State "DONE" from "STARTED" [2026-12-06 Sun 02:11]
 :END:
 A read-only reviewer must not create a worktree, but some reviews need a reference branch or baseline checked out (for example to run a suite at the base commit). Define in herdr-orch (workflow recipe or contract) and org-execute's review gate that the orchestrator creates a detached worktree for the named ref and passes its path in the assignment, and who removes it. The reviewer persona already asks for one instead of creating it.
 
