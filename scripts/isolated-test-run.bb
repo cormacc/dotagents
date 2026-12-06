@@ -86,22 +86,49 @@
       (System/exit (:exit @(process/process (into ["bb"] argv)
                                             {:inherit true :env (without-caller-session-env env)}))))))
 
-(defn run-suites
-  "Run each `bb` argument vector in `commands` with java.io.tmpdir and TMPDIR set to one fresh root outside the repository, and without `caller-session-env`.
+(defn- suite-parallelism
+  "Commands that run at once: OT_SUITE_PARALLELISM when it is a positive integer, else the processor count."
+  []
+  (let [n (some-> (System/getenv "OT_SUITE_PARALLELISM") str/trim not-empty parse-long)]
+    (if (and n (pos? n)) n (.availableProcessors (Runtime/getRuntime)))))
 
-  The root is under the system temporary directory, not under `.tmp/`: several tests need a directory outside any git checkout. The root is deleted afterwards unless DOTAGENTS_KEEP_TEST_TMP is set. Every command runs even when an earlier one fails, so one failing suite cannot hide the results of the others. The run fails, listing each failed command and its exit code, if any command fails. It exits 1 if git-state changes. With OT_TEST_TIMING set, it prints the wall time of each command."
+(defn- run-command
+  "Run one `bb` argument vector with its own temporary directory below `root`, and return
+  its exit code, wall time and combined output."
+  [root i argv]
+  (let [tmp (str (fs/create-dirs (fs/path root (str "suite-" i))))
+        start (System/nanoTime)
+        {:keys [exit out]} @(process/process (into ["bb" (str "-Djava.io.tmpdir=" tmp)] argv)
+                                             {:in "" :out :string :err :out
+                                              :env (suite-env (into {} (System/getenv)) tmp)})]
+    {:argv argv :exit exit :out out :ms (quot (- (System/nanoTime) start) 1000000)}))
+
+(defn run-suites
+  "Run each `bb` argument vector in `commands` in parallel, each with java.io.tmpdir and TMPDIR set to its own fresh directory outside the repository, and without `caller-session-env`. Each command's combined output is printed as one block when it ends, so output never interleaves.
+
+  The directories are below one per-run root under the system temporary directory, not under `.tmp/`: several tests need a directory outside any git checkout. The root is deleted afterwards unless DOTAGENTS_KEEP_TEST_TMP is set. Every command runs even when another one fails, so one failing suite cannot hide the results of the others. The run fails, listing each failed command and its exit code in command order, if any command fails. It exits 1 if git-state changes. OT_SUITE_PARALLELISM limits how many commands run at once. With OT_TEST_TIMING set, it prints the wall time of each command."
   [commands]
   (let [root (str (fs/canonicalize (fs/create-temp-dir {:prefix "dotagents-test-"})))
         repo (str/trim (:out (process/shell {:out :string} "git rev-parse --show-toplevel")))
         before (git-state repo)
-        timings (atom [])
-        failures (vec (keep (fn [argv]
-                              (let [start (System/nanoTime)
-                                    exit (:exit @(process/process (into ["bb" (str "-Djava.io.tmpdir=" root)] argv)
-                                                                   {:inherit true :env (suite-env (into {} (System/getenv)) root)}))]
-                                (swap! timings conj [(quot (- (System/nanoTime) start) 1000000) argv])
-                                (when-not (zero? exit) {:argv argv :exit exit})))
-                            commands))
+        print-lock (Object.)
+        pool (java.util.concurrent.Executors/newFixedThreadPool (suite-parallelism))
+        results (try
+                  (->> commands
+                       (map-indexed (fn [i argv]
+                                      (.submit pool ^Callable
+                                               (fn []
+                                                 (let [r (run-command root i argv)]
+                                                   (locking print-lock
+                                                     (println (str "\n==> bb " (str/join " " argv)
+                                                                   " (exit " (:exit r) ", " (:ms r) " ms)"))
+                                                     (print (:out r))
+                                                     (flush))
+                                                   r)))))
+                       doall
+                       (mapv #(.get ^java.util.concurrent.Future %)))
+                  (finally (.shutdown pool)))
+        failures (vec (keep (fn [{:keys [argv exit]}] (when-not (zero? exit) {:argv argv :exit exit})) results))
         changes (state-changes before (git-state repo))]
     (if (str/blank? (System/getenv keep-env))
       (fs/delete-tree root)
@@ -109,7 +136,7 @@
     (when changes (report-changes! changes))
     (when-not (str/blank? (System/getenv "OT_TEST_TIMING"))
       (println "\nTest command wall time (ms):")
-      (doseq [[ms argv] (sort-by first > @timings)]
+      (doseq [{:keys [ms argv]} (sort-by :ms > results)]
         (println (format "%8d  bb %s" ms (str/join " " argv)))))
     (when (seq failures)
       (println (str "\n" (count failures) " of " (count commands) " test commands failed:"))

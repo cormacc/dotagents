@@ -21,6 +21,22 @@
            (:failures (ex-data error))))
     (is (str/includes? (str out) "2 of 3 test commands failed"))))
 
+(deftest commands-run-at-the-same-time-each-with-its-own-temporary-directory
+  ;; The first command waits for a file that only the second command writes, so a
+  ;; sequential run fails it. Each command records its TMPDIR.
+  (let [dir (str (fs/create-temp-dir {:prefix "run-suites-test-"}))
+        marker (str (fs/path dir "second-started"))
+        tmp-of #(str (fs/path dir (str "tmp-" %)))
+        commands [["-e" (str "(spit " (pr-str (tmp-of 1)) " (System/getenv \"TMPDIR\"))"
+                             "(loop [n 0] (cond (babashka.fs/exists? " (pr-str marker) ") nil"
+                             " (< n 100) (do (Thread/sleep 50) (recur (inc n)))"
+                             " :else (System/exit 7)))")]
+                  ["-e" (str "(spit " (pr-str (tmp-of 2)) " (System/getenv \"TMPDIR\"))"
+                             "(spit " (pr-str marker) " \"x\")")]]]
+    (is (nil? (binding [*out* (java.io.StringWriter.)] (run-suites commands)))
+        "the waiting command saw the other command start")
+    (is (not= (slurp (tmp-of 1)) (slurp (tmp-of 2))) "each command has its own TMPDIR")))
+
 (deftest caller-session-variables-are-removed
   (is (= {"PATH" "/bin" "HOME" "/h" "PI_CODING_AGENT_DIR" "/p"}
          (without-caller-session-env
