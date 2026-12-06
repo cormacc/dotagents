@@ -6823,3 +6823,222 @@ User direction after the 2026-11-27 wide retro: the suite is far too slow to be 
 
 Progress 2026-12-06 (branch backlog-autonomous-2026-12-06): `OT_TEST_TIMING=N` added to the test runner (namespace wall times and N slowest vars). Baseline namespace wall times: herdr-orch.cli-test 64.3 s (already parallel), herdr-orch.hc-test 44.4 s (serial), herdr-orch.traits-test 7.4 s, herdr-orch.hc-prompt-test 5.7 s, every other namespace under 4 s. hc-test and traits-test now run their vars in parallel: hc-test 44.8 s -> 6.7 s (3 runs: 6.72, 6.68, 6.79 s; one serial control 44.8 s, `bb test-clojure herdr-orch.hc-test` wall time), traits-test about 2.3 s. `bb test-clojure` took 92 s after the change; full `bb test` 199 s, so about 107 s is in the non-Clojure suites, which were not profiled. Remaining Clojure cost is cli-test: its slowest var takes 15.5 s and 40 vars take more than 3.8 s each, mostly in subprocess and git fixture work. Open decision: which slow cli-test cases and script suites move to an opt-in integration task.
 Update 2026-12-06 (later): `bb test` runs its 26 commands in parallel (commit 4325b02): 202 s -> 90 s and 94 s; `bb test-clojure` (about 93 s) is the critical path. User direction: no opt-in split yet; first remove or speed up tests, preferring unit tests that state the design contract over tests that add maintenance. Measurements: herdr-orch.cli-test has 454 tests and about 700 `oh` subprocess calls (`call!`, `call-in!`, `start!`); one call costs about 300 ms uncontended (`bb` start and herdr-orch load about 135 ms, then work and nested fake-herdr processes); summed var time is 746 s on 20 cores, so the namespace is CPU-bound. 277 tests make 1-2 calls, mostly to check one refusal or one result shape. Heaviest themes by summed time: managed-modules 28 tests 117 s, worktree-remove 25 tests 37 s, collect-any 17 tests 24 s, close-abandon 7 tests 23 s. Script suites: test-herdr-org-tasks.bb 35 s, of which 10 supervisor tests run real-time probes of 2.3-3.8 s each; test-herdr-orch-tree.bb 16 s, of which two timing tests take 6.4 s and 3.2 s; test-pi-adapters 24 s runs the installed Pi.
+
+** DONE Measure the effect of the compact-at-new-task rule on Opus compaction (after 2026-12-03) :pi:
+CLOSED: [2026-12-06 Sun 02:26]
+:PROPERTIES:
+:CUSTOM_ID: e6c80c77-3f9b-40e2-a60a-5a4bd89960a8
+:CREATED: [2026-11-26 Thu 22:23]
+:ARCHIVED: [2026-12-06 Sun 02:26]
+:ARCHIVE_OLPATH: Explorations
+:END:
+:LOGBOOK:
+- Created [2026-11-26 Thu 22:23]
+- State "DONE" from "TODO" [2026-12-06 Sun 02:26]
+:END:
+On 2026-11-26 a rule was added to home/AGENTS.md (Context management): when a user message starts a different task or gives an explicit next step, run `context_timeline`; above 150k tokens, compact to the checkpoint or user turn before the completed work unless the new work needs that raw material. Reason: the 2026-11-26 outcome of task 57d782a0 (archived) found that claude-opus-5-5 root sessions read the context-management skill (20 of 26) and checkpointed (105 calls) but compacted only 4 times, and 10 of 13 sessions above 200k peak context never compacted. Upstream origin of the deferral rule: ttttmr/pi-context#25, commits 7bcce41 and 039919b. To evaluate: copy .tmp/pi-context-eval-2026-11-26/ scan.clj and agg.clj (scratch) to a new directory, set the post-rule boundary to the commit time of this rule, and compare claude-opus-5-5 root sessions before and after: pi-context compactions per session, sessions above 200k peak with no compaction, median peak context, skill reads, and context per request. Also sample 3 compactions: check that each was at a new-task user turn, not at a review or follow-up turn, and that later turns did not re-read the discarded material. Also check cache cost: count compactions per session and compare cost per request, because each compaction rebuilds the prompt cache. If compactions stay rare, consider the context-nudge extension.
+Outcome (2026-12-06, scratch .tmp/pi-context-eval-2026-12-06/ agg.txt and sample.txt; boundary e64b53b at 2026-11-26T22:41:01Z; pre window from 2026-11-18): claude-opus-5-5 root sessions, pre 26 / post 17 (the post set includes the evaluating session). Compactions per session 0.15 -> 0.47; sessions compacted 4 -> 7; sessions above 200k peak with no compaction 11 of 14 -> 4 of 10; median peak 224k -> 216k; mean context per request 283k -> 193k; cost per request USD 0.100 -> 0.070; skill reads 21 of 26 -> 14 of 17; context_timeline calls 1 -> 20. All 8 post-rule compactions in the 6 sampled sessions came at a new-task or explicit next-step user turn, none at a review turn. Not checked: whether later turns re-read discarded material. Limits: 10 days and 17 sessions, with workload and project mix not controlled, so the change is consistent with the rule but not proven to come from it. Decision: compactions are no longer rare, so the context-nudge extension is not needed now.
+
+** DONE [#B] Shared babashka bootstrap helper for bb-dependent skills :herdr_orch:org_tasks:
+CLOSED: [2026-12-06 Sun 14:17]
+:PROPERTIES:
+:CUSTOM_ID: 41ca2ed9-9eff-47e0-b0ca-294e20f6c334
+:CREATED: [2026-08-16 Sun 11:57]
+:ARCHIVED: [2026-12-06 Sun 14:17]
+:ARCHIVE_OLPATH: Improvements
+:END:
+:LOGBOOK:
+- Created [2026-08-16 Sun 11:57]
+- State "DONE" from "TODO" [2026-12-06 Sun 14:17]
+:END:
+#+IMPORT: [[plan:2026-11-04-babashka-bootstrap.org]]
+Design and ship a shared skill-level helper that bootstraps a local Babashka copy when `bb` is absent. Both `org-tasks` (`ot`) and `herdr-orch` (`oh`, `traits`) depend on `bb`, so the helper belongs at skill level, not inside the Herdr plugin. Open design questions: where the helper lives, how both skills consume it, download and checksum policy, PATH placement, and the update story. Include the `ot` executable in the bootstrap decision: when `ot` is absent, define whether to install it with bbin or invoke the checked-out launcher. The helper must not assume an absolute user-local `ot` path. Raised during planning of the herdr plugin wrapper ([[plan:2026-08-16-herdr-plugin-wrapper-for-herdr-orch.org]]); that change ships an install hint only.
+Priority lowered from A to B [2026-10-20 Tue] to match the plugin wrapper, its only recorded driver. Raise it again if `ot` or `oh` portability on hosts without `bb` becomes urgent on its own.
+
+** DONE org-tasks: expose ot retitle in the TUI and the pi tasks overlay :org_tasks:
+CLOSED: [2026-12-06 Sun 02:11]
+:PROPERTIES:
+:CUSTOM_ID: be037370-cd5f-4733-ae1a-a47f97d3f26c
+:CREATED: [2026-11-26 Thu 23:32]
+:STARTED: [2026-12-06 Sun 02:07]
+:ARCHIVED: [2026-12-06 Sun 02:11]
+:ARCHIVE_OLPATH: Improvements
+:END:
+:LOGBOOK:
+- Created [2026-11-26 Thu 23:32]
+- State "STARTED" from "TODO" [2026-12-06 Sun 02:07]
+- State "DONE" from "STARTED" [2026-12-06 Sun 02:11]
+:END:
+skills/org-tasks/scripts/AGENTS.md (Workflows, Parity) asks that user-visible mutations stay available in both the standalone TUI and the pi overlay (pi/extensions/tasks/). `ot retitle` (task 930c2230) shipped as a CLI verb only. Add a retitle key in the TUI (registry `:tui-key`, tui/dispatch.clj) and the equivalent pi overlay action, both dispatching through `ot retitle`; update references/ot-cli.md Interactive TUI key map.
+
+** DONE Chromium pi-integration test fails on pi's "No models available" stderr warning :ext:chromium:
+CLOSED: [2026-12-06 Sun 02:05]
+:PROPERTIES:
+:CUSTOM_ID: 10a6c52d-53a5-4ab6-91af-c8963fd84194
+:CREATED: [2026-12-04 Fri 20:12]
+:STARTED: [2026-12-06 Sun 02:03]
+:ARCHIVED: [2026-12-06 Sun 02:05]
+:ARCHIVE_OLPATH: Fixes
+:END:
+:LOGBOOK:
+- Created [2026-12-04 Fri 20:12]
+- State "STARTED" from "TODO" [2026-12-06 Sun 02:03]
+- State "DONE" from "STARTED" [2026-12-06 Sun 02:05]
+:END:
+pi/extensions/chromium/pi-integration.test.ts asserts empty stderr. pi 1.7.0 and 1.8.0 write "Warning: No models available ..." to stderr under the isolated test HOME, so bash pi/extensions/chromium/test.sh exits 1 although the tool-list assertion passes. Seen before and after the chrome://inspect attach and viewport change (design/log/2026-11-28-chromium-cdp-updates.org).
+
+** DONE Guard against a parallel tool batch that writes and reads the same path :agents_md:
+CLOSED: [2026-12-06 Sun 14:31]
+:PROPERTIES:
+:CUSTOM_ID: 503585ee-3c52-45ed-b5aa-9e99e5a91ed4
+:CREATED: [2026-10-14 Wed 11:10]
+:STARTED: [2026-11-04 Wed 00:48]
+:ARCHIVED: [2026-12-06 Sun 14:31]
+:ARCHIVE_OLPATH: Agent feedback
+:END:
+:LOGBOOK:
+- Created [2026-10-14 Wed 11:10]
+- State "STARTED" from "TODO" [2026-11-04 Wed 00:48]
+- State "DONE" from "STARTED" [2026-12-06 Sun 14:31]
+:END:
+#+IMPORT: [[plan:2026-11-04-parallel-file-guard.org]]
+The portable rule "Read a path only after the call that writes it has finished and succeeded. Never run the two calls in parallel." (home/AGENTS.md, File operations) does not stop the agent from batching a write and its verifying read into one parallel tool call. The check then reads the old file and its result is wrong. Restating the rule has not changed the behaviour, so add a structural guard: a harness check that warns, or serialises, when one parallel tool batch both writes a path (Edit, Write) and reads it (Read, grep or bash naming the same path), or writes the same path twice (Edit, Write, or a bash ~sed -i~ or redirect naming it).
+
+Origin:
+- cwd: /home/cormacc/nmd/products/connect/portal
+- git: git@git.nmd.ie:products/connect/portal @ fail-fast
+- timestamp: [2026-10-14 Wed 11:10]
+- sender: agent
+
+Evidence:
+- 2026-10-14: four batches paired an Edit with a grep or sed of the same file; each check read the pre-edit content, and one led the agent to report a remaining match that the edit had already removed.
+- RETROLOG.org 2026-10-01 records the same failure ("Parallel read and write"), after which the rule was rewritten as an ordering rule.
+- 2026-10-22 (dotagents, herdr-orch change-record closure): one batch ran an Edit and a bash ~sed -i~ line deletion on the same record. The Edit wrote content from its own earlier read, so the deletion was lost without an error; a diff against a snapshot showed it.
+
+** DONE ot: flag and normalise task-link blockers that resolve as opaque text :skill:org_tasks:
+CLOSED: [2026-12-06 Sun 02:01]
+:PROPERTIES:
+:CUSTOM_ID: dc9c3128-c993-44e6-8736-c029ba6fbf54
+:CREATED: [2026-11-27 Fri 16:12]
+:STARTED: [2026-12-06 Sun 01:58]
+:ARCHIVED: [2026-12-06 Sun 02:01]
+:ARCHIVE_OLPATH: Agent feedback
+:END:
+:LOGBOOK:
+- Created [2026-11-27 Fri 16:12]
+- State "STARTED" from "TODO" [2026-12-06 Sun 01:58]
+- State "DONE" from "STARTED" [2026-12-06 Sun 02:01]
+:END:
+A :BLOCKED-BY: value written as an org link ([[task:<UUID>]]), or as two links on one line, parses as one opaque human blocker, so ot ready never resolves it and the dependency is not enforced. ot blocker add with a [[task:<UUID>]] token stores it as "human: [[task:<UUID>]]". The org-tasks rule says to write task:<UUID>, but nothing catches a violation.
+
+Desired outcome:
+- ot doctor warns when an unresolved/opaque blocker contains a task: link or a full UUID, naming the task and the suggested task:<UUID> tokens.
+- ot blocker add normalises a [[task:<UUID>]] (or [[task:<UUID>][label]]) token to task:<UUID>, or rejects it with a validation error that names the accepted form.
+
+Origin:
+- cwd: /home/cormacc/dotfiles/agents
+- git: git@github.com:cormacc/dotagents.git @ main
+- timestamp: [2026-11-27 Fri 16:12]
+- sender: agent
+
+Evidence:
+- design/log/2026-11-27-emacs-diff-review.org plan tasks carried [[task:...]] blockers (one line with two links); ot ready reported them [opaque] until rewritten with ot blocker add task:<UUID> (commit e12de09).
+- design/log/2026-08-07-herdr-orch-flexible-lifecycle-append-onl.org still holds 5 such :BLOCKED-BY: lines.
+
+** DONE Let the Clojure test runner select single test vars :skill:org_tasks:skill:herdr_orch:
+CLOSED: [2026-12-06 Sun 02:03]
+:PROPERTIES:
+:CUSTOM_ID: 1123305c-03aa-4916-91ad-0106513e1de2
+:CREATED: [2026-11-27 Fri 17:48]
+:ARCHIVED: [2026-12-06 Sun 02:03]
+:ARCHIVE_OLPATH: Agent feedback
+:END:
+:LOGBOOK:
+- Created [2026-11-27 Fri 17:48]
+- State "DONE" from "TODO" [2026-12-06 Sun 02:03]
+:END:
+org-tasks.test-runner/run (used by bb test-clojure) accepts namespaces only. herdr-orch.cli-test takes about two minutes, so iteration on one failing test costs a full namespace run. Accept ns/var selectors (for example herdr-orch.cli-test/some-test) and document them in skills/herdr-orch/scripts/AGENTS.md section 'Tests'.
+
+Origin:
+- cwd: /home/cormacc/dotfiles/agents
+- git: git@github.com:cormacc/dotagents.git @ main
+- timestamp: [2026-11-27 Fri 17:48]
+- sender: agent (wide retro, window 2026-11-20..2026-11-27, approved by user)
+
+Evidence:
+Wide retro: full or whole-namespace runs of 2 to 6 minutes repeated across about 11 sessions in the window, with sleep waits and timeouts; agents built ad-hoc timing and reproduction scripts to isolate single tests.
+
+** DONE Clear HERDR_ORCH_* variables inside the test runners :skill:herdr_orch:
+CLOSED: [2026-12-06 Sun 02:03]
+:PROPERTIES:
+:CUSTOM_ID: 72344444-0f23-44e8-b5af-63d813694ed7
+:CREATED: [2026-11-27 Fri 17:48]
+:STARTED: [2026-12-06 Sun 02:01]
+:ARCHIVED: [2026-12-06 Sun 02:03]
+:ARCHIVE_OLPATH: Agent feedback
+:END:
+:LOGBOOK:
+- Created [2026-11-27 Fri 17:48]
+- State "STARTED" from "TODO" [2026-12-06 Sun 02:01]
+- State "DONE" from "STARTED" [2026-12-06 Sun 02:03]
+:END:
+Delegated children inherit HERDR_ORCH_* variables, and skills/herdr-orch/scripts/AGENTS.md section 'Tests' asks for a manual env -u prefix before a cited suite run. Make scripts/isolated-test-run.bb and the test-clojure task clear these variables themselves (tests that need round metadata set it explicitly), then remove the manual rule after reading its RETROLOG history.
+
+Origin:
+- cwd: /home/cormacc/dotfiles/agents
+- git: git@github.com:cormacc/dotagents.git @ main
+- timestamp: [2026-11-27 Fri 17:48]
+- sender: agent (wide retro, window 2026-11-20..2026-11-27, approved by user)
+
+Evidence:
+Wide retro: two sessions prefixed every test call with env -u for one or more HERDR_ORCH_* variables, and found the set by trial.
+
+** DONE Orchestrator supplies reference worktrees to read-only reviewers :skill:herdr_orch:skill:org_execute:
+CLOSED: [2026-12-06 Sun 02:11]
+:PROPERTIES:
+:CUSTOM_ID: 5d2a9f5b-276a-4d6a-8270-3cc96875e3e5
+:CREATED: [2026-11-27 Fri 17:51]
+:STARTED: [2026-12-06 Sun 02:11]
+:ARCHIVED: [2026-12-06 Sun 02:11]
+:ARCHIVE_OLPATH: Agent feedback
+:END:
+:LOGBOOK:
+- Created [2026-11-27 Fri 17:51]
+- State "STARTED" from "TODO" [2026-12-06 Sun 02:11]
+- State "DONE" from "STARTED" [2026-12-06 Sun 02:11]
+:END:
+A read-only reviewer must not create a worktree, but some reviews need a reference branch or baseline checked out (for example to run a suite at the base commit). Define in herdr-orch (workflow recipe or contract) and org-execute's review gate that the orchestrator creates a detached worktree for the named ref and passes its path in the assignment, and who removes it. The reviewer persona already asks for one instead of creating it.
+
+Origin:
+- cwd: /home/cormacc/dotfiles/agents
+- git: git@github.com:cormacc/dotagents.git @ main
+- timestamp: [2026-11-27 Fri 17:51]
+- sender: human (wide retro follow-up)
+
+Evidence:
+Wide retro 2026-11-27: reviewers rebuilt baselines by hand in about 5 sessions with git archive exports and ad-hoc runners; one git-aware check in an export silently ran against the enclosing worktree.
+
+** DONE question tool: guide agents to make each option a complete answer :ext:question:
+CLOSED: [2026-12-06 Sun 01:58]
+:PROPERTIES:
+:CUSTOM_ID: df3e6079-c6a7-43e1-80f9-2f21101391a2
+:CREATED: [2026-12-04 Fri 20:19]
+:STARTED: [2026-12-06 Sun 01:58]
+:ARCHIVED: [2026-12-06 Sun 01:58]
+:ARCHIVE_OLPATH: Agent feedback
+:END:
+:LOGBOOK:
+- Created [2026-12-04 Fri 20:19]
+- State "STARTED" from "TODO" [2026-12-06 Sun 01:58]
+- State "DONE" from "STARTED" [2026-12-06 Sun 01:58]
+:END:
+Add a promptGuidelines entry to pi/extensions/question.ts: make each option a complete answer; do not add an 'Other' option, or an option that needs typed detail, because the tool appends a free-text entry. An option selection carries no text, so such an option forces a follow-up question.
+
+Origin:
+- cwd: /Users/cormacc/dotfiles/agents
+- git: git@github.com:cormacc/dotagents.git @ main
+- timestamp: [2026-12-04 Fri 20:19]
+- sender: agent
+
+Evidence:
+In one session the agent offered 'Other -- type the count' and 'Only one appeared -- type which'. The user selected each, no text arrived, and each needed a second question.

@@ -1,8 +1,8 @@
 #+TITLE: Shared babashka bootstrap helper for bb-dependent skills
 #+DATE: 2026-11-04 Wed
-#+PARENT: [[task:41ca2ed9-9eff-47e0-b0ca-294e20f6c334][Shared babashka bootstrap helper for bb-dependent skills]]
+#+PARENT: [[archive:41ca2ed9-9eff-47e0-b0ca-294e20f6c334][Shared babashka bootstrap helper for bb-dependent skills]]
 #+SETUPFILE: ../../TASKS.setup.org
-#+STATUS: Accepted
+#+STATUS: Complete
 #+SPEC: [[proj:skills/org-tasks/SKILL.md]]
 #+SPEC: [[proj:skills/herdr-orch/scripts/docs/contract.md]]
 
@@ -15,43 +15,19 @@ Make the Babashka-dependent skill launchers usable on a machine without `bb`, wi
 Decided 2026-12-06: no bootstrap helper. The three `bb` launchers print the upstream Babashka installation URL and exit 127 when `bb` is not on PATH; see Open questions for the reasons. The planned helper tasks are cancelled.
 
 ** Scope
-*** In scope
-- Shared bootstrap contract for `skills/org-tasks/scripts/ot`, `skills/herdr-orch/scripts/oh`, and `skills/herdr-orch/scripts/traits`.
-- Standalone skill-subtree installs, full checkouts, and symlinked deployment.
-- Version pin, checksum verification, cache location, supported platforms, and update policy.
-- Missing `ot`: choose the checked-out launcher or an explicit bbin installation; never assume one user's absolute path.
+*** Shipped
+- MODIFIED `skills/org-tasks/scripts/ot`, `skills/herdr-orch/scripts/oh`, `skills/herdr-orch/scripts/traits`: when `bb` is not on PATH, print the Babashka installation URL and exit 127 (commit c0897f3). Test: `org-tasks.launcher-test/launchers-name-the-babashka-install-when-bb-is-missing`.
 *** Out of scope
-- Automatic downloads during ordinary task or orchestration commands.
-- Herdr plugin installation logic beyond an actionable prerequisite hint.
+- Any download or install of Babashka by these launchers or the Herdr plugin.
 - Silent edits to shell startup files or system package state.
 
 ** Acceptance
-Proposed criteria; not yet approved.
-*** Core functionality
-- [ ] An installed `bb` is used without network access.
-- [ ] An explicit bootstrap operation installs the selected pinned version after checksum verification.
-- [ ] `ot`, `oh`, and `traits` use the same bootstrap policy.
-- [ ] A bare skill-subtree deployment resolves its helper without a full repository checkout.
-*** Edge cases
-- [ ] Unsupported platforms fail with an actionable message before download.
-- [ ] Checksum mismatch leaves no executable in the final cache location.
-- [ ] Interrupted installation leaves an existing working binary unchanged.
-- [ ] Launcher tests preserve the caller's working directory.
-*** Anti-criteria
-- [ ] Must not: download binaries during ordinary launcher invocation without explicit consent.
-- [ ] Must not: mutate PATH or shell startup files implicitly.
-- [ ] Must not: require an absolute user-local `ot` path.
+- [X] A launcher with `bb` on PATH runs without network access (unchanged behaviour).
+- [X] A launcher without `bb` names the installation and exits 127, for all three launchers.
+- Reversed 2026-12-06 (user decision, see Open questions): the proposed bootstrap criteria (pinned download, checksum, cache publication, bare-subtree helper). No helper was built.
 
 ** Decisions
-- Recommend an explicit bootstrap command plus a prerequisite hint from ordinary launchers :: preserves predictable offline invocation and limits installation side effects. Rejected:
-  - Transparent first-run installation: introduces network and trust changes during a task command.
-  - Plugin-owned bootstrap: excludes `org-tasks` and makes a shared runtime depend on optional UI packaging.
-- Distribution remains undecided :: a repository-root helper alone does not satisfy standalone skill-subtree installs; copying an unversioned helper into each skill creates competing sources of truth.
-
-** Risks
-- A helper present only in a full checkout breaks standalone distribution; test both layouts before integration.
-- A downloaded binary is a new trust boundary; require a reviewed pin and checksum source before enabling installation.
-- Concurrent installers can corrupt a cache entry; stage downloads separately and publish atomically.
+- A missing-`bb` hint, not a bootstrap helper (user decision 2026-12-06). Rejected: a shared helper, because `npm pack` drops symlinks, so it would reach only full checkouts; an own download helper, because the upstream installer already offers `--dir`, `--version` and `--checksum`.
 
 * Plan
 ** DONE Confirm bootstrap distribution and installation policy
@@ -64,12 +40,7 @@ CLOSED: [2026-12-06 Sun 14:17]
 - Created [2026-11-04 Wed 00:34]
 - State "DONE" from "TODO" [2026-12-06 Sun 14:17]
 :END:
-Acceptance criteria:
-- The helper distribution supports standalone skill-subtree installs.
-- The binary pin and checksum source are approved.
-- Cache location, PATH policy, and update policy are explicit.
-- The missing-ot policy selects checkout invocation or bbin.
-Human input is required for the OPEN decisions in this record.
+Decided: no helper; missing-`bb` hint in each launcher.
 
 ** CANCELLED Implement the approved bootstrap helper and launcher contract
 CLOSED: [2026-12-06 Sun 14:17]
@@ -81,17 +52,10 @@ CLOSED: [2026-12-06 Sun 14:17]
 - Created [2026-11-04 Wed 00:38]
 - State "CANCELLED" from "TODO" [2026-12-06 Sun 14:17]
 :END:
-Acceptance criteria:
-- The approved pin is verified before atomic cache publication.
-- The three launchers retain offline installed-bb behaviour.
-- Full-checkout and bare-subtree fixtures pass.
-- Missing, corrupt, interrupted and concurrent download fixtures exercise failures without changing the live home.
-- README installation guidance matches the approved policy.
+Cancelled: no helper to implement.
 
 * Implementation
-- Inspected the three checked-out bash launchers. Each invokes `bb`; each supports a repository `bb.edn` path and a standalone source-classpath path. `oh` exports its resolved launcher path as `HERDR_ORCH_BIN`.
-- The `ot` launcher documents bbin as a general-use installation option; it also supports direct checkout invocation. The missing-`ot` policy remains a separate explicit choice.
-- 2026-12-06: `ot`, `oh` and `traits` check `command -v bb` after `set -euo pipefail` and print the hint; `org-tasks.launcher-test/launchers-name-the-babashka-install-when-bb-is-missing` covers all three with `PATH=/nonexistent` and a positive control with `bb` present.
+- The three launchers check `command -v bb` after `set -euo pipefail`; the launcher test runs them with `PATH=/nonexistent`, with a positive control that has `bb`.
 
 * Open questions
 ** DECIDED How should standalone skills receive the shared helper?
