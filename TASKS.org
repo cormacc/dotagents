@@ -243,6 +243,16 @@ The cross-origin iframe test in pi/extensions/chromium/browser.test.ts navigates
 :END:
 pi/extensions/chromium/browser.test.ts (test 'real CDP: cross-origin iframe routing...') asserts picked.details.result.id === 'pick-me' after childFrame.click('#pick-me'). On Linux with nix chromium, 2 of 7 runs on 2026-12-06 got null, including one run at the unchanged base commit, so the fault predates the 127.0.0.2 change (c63432ce). Probable cause: the click lands before the picker overlay attaches its listener, or the overlay intercepts the click. Find the cause and make the test deterministic.
 
+** TODO Fix: /mcp login sign-in URL does not copy to the clipboard from herdr-app on macOS to xps15 :herdr:
+:PROPERTIES:
+:CUSTOM_ID: 7ad150f6-9fb3-417a-bcd6-38a69498dde0
+:CREATED: [2026-12-06 Sun 17:40]
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 17:40]
+:END:
+Seen 2026-12-06: herdr-app on macOS, connected remotely to the Linux host xps15. During `/mcp login atlassian` in pi, the sign-in URL did not reach the macOS clipboard. The same setup connected to the Linux host strix appears to work. Cause not investigated. Compare the two hosts: herdr and herdr-app versions, pi version, the copy mechanism pi uses for the URL (OSC 52 or a local clipboard tool such as wl-copy or xclip), terminal environment variables (TERM, SSH_*, WAYLAND_DISPLAY, DISPLAY), and herdr OSC 52 passthrough settings in agents/herdr/config.toml and agents/herdr-app/settings.json. Acceptance: the URL reaches the macOS clipboard from xps15, or the cause is recorded with a workaround.
+
 * Upstream issues
 
 * Chores
