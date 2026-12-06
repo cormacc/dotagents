@@ -14,6 +14,9 @@
  * `ctx.executeTool()`; a slash command (or the auto-transition listener)
  * resolves its inputs in TypeScript and sends the model one hidden line that
  * names a single `codemode` call of one of those tools.
+ *
+ * A `tool_call` hook asks the user to confirm every Atlassian write, whether
+ * the model, a `codemode` script or a `jira_*` tool makes it.
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -28,12 +31,11 @@ import {
 } from "./tools.ts";
 import {
   ATLASSIAN_TOOL_PREFIX,
-  buildClaimTrigger,
+  atlassianWriteName,
   buildCloneTrigger,
-  buildCommentTrigger,
   buildCreateTrigger,
-  buildGetTrigger,
   buildTransitionTrigger,
+  describeAtlassianWrite,
   parseCreateArgs,
   resolveKey,
 } from "./utils.ts";
@@ -117,7 +119,7 @@ export default function (pi: ExtensionAPI) {
   /**
    * Send the model one hidden line. `display: false` hides it from the
    * terminal only; pi still sends it to the model, so each trigger stays a
-   * single `codemode` call of one `jira_*` tool (see `buildGetTrigger`).
+   * single `codemode` call of one `jira_*` tool (see `buildCloneTrigger`).
    */
   const sendTrigger = (content: string, deliverAs?: "followUp"): void => {
     pi.sendMessage(
@@ -141,7 +143,7 @@ export default function (pi: ExtensionAPI) {
 
   pi.registerCommand("jira", {
     description:
-      "Jira integration via the Atlassian MCP server (status, clone, get, claim, comment, create)",
+      "Jira integration via the Atlassian MCP server (status, clone, create)",
     handler: async (args, ctx) => {
       const trimmed = args.trim();
       const parts = trimmed.length === 0 ? [] : trimmed.split(/\s+/);
@@ -170,10 +172,10 @@ export default function (pi: ExtensionAPI) {
         return;
       }
 
-      if (subcommand === "get" || subcommand === "clone") {
+      if (subcommand === "clone") {
         if (rest.length === 0) {
           ctx.ui.notify(
-            `Usage: /jira ${subcommand} KEY [KEY...]   (KEY = PROJ-NNN or a bare number when #+JIRA_PROJECT is set)`,
+            `Usage: /jira clone KEY [KEY...]   (KEY = PROJ-NNN or a bare number when #+JIRA_PROJECT is set)`,
             "warning",
           );
           return;
@@ -196,43 +198,9 @@ export default function (pi: ExtensionAPI) {
           return;
         }
 
-        sendTrigger(
-          subcommand === "get" ? buildGetTrigger(resolved) : buildCloneTrigger(resolved),
-        );
+        sendTrigger(buildCloneTrigger(resolved));
         ctx.ui.notify(
-          `Dispatched /jira ${subcommand} for ${resolved.length} issue${resolved.length === 1 ? "" : "s"}: ${resolved.join(", ")}.`,
-          "info",
-        );
-        return;
-      }
-
-      if (subcommand === "claim" || subcommand === "comment") {
-        if (!isConnected) {
-          ctx.ui.notify(DISCONNECTED, "warning");
-          return;
-        }
-        const body = rest.join(" ").trim();
-        if (subcommand === "comment" && !body) {
-          ctx.ui.notify(
-            "Usage: /jira comment <markdown body>   (operates on the selected task's :LINKED_ISSUES:)",
-            "warning",
-          );
-          return;
-        }
-        const cfg = await loadJiraConfig(ctx.cwd);
-        const task = await selectedTaskOrNotify(ctx, cfg);
-        if (!task) return;
-        if (task.keys.length === 0) {
-          ctx.ui.notify("The selected task has no Jira-shaped :LINKED_ISSUES:.", "warning");
-          return;
-        }
-        sendTrigger(
-          subcommand === "claim"
-            ? buildClaimTrigger(task.keys)
-            : buildCommentTrigger(task.keys, body),
-        );
-        ctx.ui.notify(
-          `Dispatched /jira ${subcommand} for ${task.keys.join(", ")}.`,
+          `Dispatched /jira clone for ${resolved.length} issue${resolved.length === 1 ? "" : "s"}: ${resolved.join(", ")}.`,
           "info",
         );
         return;
@@ -264,10 +232,30 @@ export default function (pi: ExtensionAPI) {
       }
 
       ctx.ui.notify(
-        `Unknown subcommand "${subcommand}". Available: status, clone, get, claim, comment, create.`,
+        `Unknown subcommand "${subcommand}". Available: status, clone, create. For other reads and writes, call the Atlassian MCP tools directly (see the org-jira skill).`,
         "warning",
       );
     },
+  });
+
+  // ── Write confirmation ─────────────────────────────────────────────
+  //
+  // Every Atlassian write needs the user's consent. Nested calls from
+  // `codemode` scripts and `jira_*` tools pass through `tool_call` too, so
+  // this one hook covers all of them. Without a UI (print or JSON mode)
+  // nobody can consent, so the write is blocked.
+
+  pi.on("tool_call", async (event, ctx) => {
+    const name = atlassianWriteName(event.toolName);
+    if (!name) return;
+    if (!ctx.hasUI) {
+      return {
+        block: true,
+        reason: `Atlassian write ${name} needs user confirmation, and this session has no UI. Run it in an interactive session.`,
+      };
+    }
+    const ok = await ctx.ui.confirm("Allow Atlassian write?", describeAtlassianWrite(name, event.input));
+    if (!ok) return { block: true, reason: `The user declined the Atlassian write ${name}.` };
   });
 
   // ── Auto-transition ────────────────────────────────────────────────

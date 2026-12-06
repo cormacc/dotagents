@@ -12,8 +12,7 @@ skill describes what the `/jira` commands do when this extension is not loaded.
 
 ## Status
 
-Read and write workflows implemented (status / clone / get / claim /
-comment / create). Optional `autoTransition` on live local status-change events is
+Workflows implemented: status, clone and create, plus auto-transition and a confirmation hook for every Atlassian write. Summaries, claims, comments and other reads and writes are direct Atlassian MCP calls that the `org-jira` skill describes; this extension has no tool or command for them. Optional `autoTransition` on live local status-change events is
 implemented as an event listener on `tasks:status-changed`; off by default,
 opt in via `<configured agent directory>/jira-ext.json` (default:
 `~/.pi/agent/jira-ext.json`). Durable task LOGBOOK
@@ -30,42 +29,41 @@ Task selection, cloning and task reads use `ot` and remain available without Pi'
 | `/jira`                                | Implemented | Print Atlassian MCP connection status.                 |
 | `/jira status`                         | Implemented | Alias for `/jira`.                                     |
 | `/jira clone KEY [KEY...]`             | Implemented | Pull issue(s) from Jira → create local task(s) through the `jira_clone` tool. |
-| `/jira get KEY [KEY...]`               | Implemented | Render a compact human-readable summary of one or more issues. No file writes. |
-| `/jira claim`                          | Implemented | Set assignee on every Jira-shaped issue on the selected task. |
-| `/jira comment <markdown>`             | Implemented | Add a comment to every Jira-shaped issue on the selected task. |
 | `/jira create [PROJECT] [--type Type]` | Implemented | Promote the selected task to a new Jira issue.         |
 | auto-transition (no command)           | Implemented | Reflect live local status changes on linked Jira issues. Off by default. |
+| write confirmation (no command)        | Implemented | Ask the user to confirm each Atlassian write. Always on. |
 
 ## Tools
 
-Six tools are registered with `exposure: "deferred"` in the `jira` namespace.
+Three tools are registered with `exposure: "deferred"` in the `jira` namespace.
 They are callable from a `codemode` script, are never declared to the model on
 their own (none is in `pi.getActiveTools()`), and are not listed in the
 `codemode` description, so they cost nothing per request. `codemode` exposure
 would list them there on every request. A script addresses a
-tool by its name: `tools.jira_get({...})`, and can find them with
+tool by its name: `tools.jira_clone({...})`, and can find them with
 `searchTools("jira")` or `ALL_TOOLS`. The namespace does not nest the `tools`
 object (verified in `pi-codemode`'s `toCodemodeIdentifier` and sandbox prelude).
 
 Each tool calls `mcp__atlassian__*` through `ctx.executeTool()` and returns only
 the fields or text its flow needs, so no raw `CallToolResult` reaches the model.
 A nested call that resolves with `isError: true` throws with the Jira message and
-a `/mcp login atlassian` hint (per-key write calls report it on their key).
+a `/mcp login atlassian` hint (`jira_transition` reports it on its key).
 
 | Tool              | Input                              | Returns |
 | ----------------- | ---------------------------------- | ------- |
-| `jira_get`        | `keys`                             | Compact text block per issue, one line per field and `none` when empty: heading and status, priority/type/labels, components, affects and fix versions, assignee, reporter, updated date, parent, up to 5 subtasks, up to 5 issue links, comment count, 300-character description preview, footer link. |
 | `jira_clone`      | `keys`, `file?`, `section?`, `allowCreateSection?` | `[{key, status, ...}]` with `status` of `inserted`, `duplicate`, `section_not_found` or `error`. The write goes through `insertTaskIntoFile()` (`ot create`); the issue body, summary and labels never enter model context. |
-| `jira_claim`      | `keys`                             | `[{key, ok, error}]`; `atlassianUserInfo` once, then `editJiraIssue` per key. |
-| `jira_comment`    | `keys`, `body`                     | `[{key, ok, error}]`; `addCommentToJiraIssue` with `contentFormat: "markdown"`. |
-| `jira_create`     | `taskId`, `project`, `type?`       | `{key, url}`; reads the task heading and body through `ot show`, checks the type with `getJiraProjectIssueTypesMetadata`, creates, then runs `ot issue add`. |
-| `jira_transition` | `keys`, `status` (`STARTED`/`DONE`) | `[{key, ok, transition}]`, or `{key, choices: [{id, name}]}` when no transition name matches (nothing is done for that key). |
+| `jira_create`     | `taskId`, `project`, `type?`       | `{key, url}`; reads the task heading and body through `ot show`, checks the type with `listJiraProjectIssueTypesMetadata` through `executeRead`, creates, then runs `ot issue add`. |
+| `jira_transition` | `keys`, `status` (`STARTED`/`DONE`) | `[{key, ok, transition}]`, or `{key, choices: [{id, name}]}` when no transition name matches (nothing is done for that key). Lists transitions with `listJiraIssueTransitions` through `executeRead`. |
 
-Write tools (`jira_claim`, `jira_comment`, `jira_create`, `jira_transition`)
-throw before any MCP call for a key or project outside `SAND`. `jira_transition`
-matches names case-insensitively in order: `Start Progress`, `In Progress` for
-`STARTED`; `Done`, `Closed`, `Resolved` for `DONE`. `jira_clone_apply` is
-removed; `jira_clone` replaces it.
+`listJiraIssueTransitions` and `listJiraProjectIssueTypesMetadata` are deferred operations in Atlassian MCP v2, so the tools call `executeRead` with `{name, cloudId, inputs}`. That shape is from Atlassian's skill tool reference and a third-party report, and is not yet checked against our site.
+
+`jira_transition`
+`jira_transition` matches names case-insensitively in order: `Start Progress`, `In Progress` for
+`STARTED`; `Done`, `Closed`, `Resolved` for `DONE`.
+
+### Write confirmation
+
+A `tool_call` hook asks the user to confirm every Atlassian write before it runs: `createJiraIssue`, `editJiraIssue`, `transitionJiraIssue`, `addOrEditJiraIssueComment`, `createConfluenceContent`, `updateConfluenceContent`, `addTeamworkGraphContext`, `executeWrite` and `executeDestructive` (`ATLASSIAN_WRITE_TOOLS` in `utils.ts`). Pi sends nested calls through `tool_call` too, so the hook covers a direct model call, a `codemode` script and the writes inside `jira_create` and `jira_transition`. The dialog shows the tool, the deferred operation name for the `execute*` runners, and the arguments without `cloudId`, capped at 600 characters. A declined write is blocked with a reason. Without a UI (`ctx.hasUI` false: print or JSON mode) nobody can consent, so the hook blocks the write. The guard sits on the MCP tools, not in the `jira_*` tools, because most writes are direct MCP calls from `codemode`.
 
 ### Hidden one-line triggers
 
@@ -75,15 +73,15 @@ tool `execute()` context), so each flow sends the model one hidden line with
 The line names a single `codemode` call with literal arguments, for example:
 
 ```
-Call `codemode` once with exactly this code, then show the returned text verbatim and add nothing: return await tools.jira_get({"keys":["SAND-77"]});
+Call `codemode` once with exactly this code, then state each key's status in one line: return await tools.jira_clone({"keys":["SAND-77"]});
 ```
 
 `display: false` hides the message from the terminal only; pi still sends it to
 the model, so a trigger carries no script, protocol steps or rendering rules.
-The handlers resolve the keys in TypeScript: `/jira get` and `/jira clone` from
-the arguments and `#+JIRA_PROJECT`; `/jira claim`, `/jira comment` and
-`/jira create` from the selected task through `ot selected` (Jira keys come from
-its `:LINKED_ISSUES:`); auto-transition from `ot show <id>`. The model reads no
+The handlers resolve their inputs in TypeScript: `/jira clone` from the
+arguments and `#+JIRA_PROJECT`; `/jira create` from the selected task through
+`ot selected`; auto-transition from `ot show <id>` (Jira keys come from the
+task's `:LINKED_ISSUES:`). The model reads no
 task file. Auto-transition sends nothing for a task with no Jira key, and queues
 its trigger as a follow-up when the event arrives mid-turn.
 
@@ -97,7 +95,7 @@ To connect:
 ```
 
 (or `pi mcp login atlassian` from a shell). The server entry lives in
-`pi/mcp.json`, linked to `~/.pi/agent/mcp.json`. With the default
+`pi/mcp.json`, linked to `~/.pi/agent/mcp.json`, and points at Atlassian MCP v2 (`https://mcp.atlassian.com/v2/mcp`). v2 is a separate OAuth resource from v1, so log in again after the URL change. With the default
 `codemode` exposure, the server's tools are not declared to the model; they
 are registered as `mcp__atlassian__<tool>` and are callable only through
 `ctx.executeTool()` or from a `codemode` script. `pi.getAllTools()` lists them,
@@ -106,9 +104,9 @@ connection-status check without invoking it.
 
 ## Requirements exploration
 
-Use the existing `jira_*` tools for compact display and deterministic task/write workflows. Requirements planning needs source bodies, not `jira_get`'s description preview. The [org-jira exploration reference](../../../skills/org-jira/references/atlassian-exploration.md) supplies a portable read-only procedure and optional native pi code-mode recipes for selected source reads, one-hop Teamwork Graph discovery, Rovo search and selected-object hydration. No new command or runtime tool is registered.
+Use the `jira_*` tools for the flows that touch local tasks. Requirements planning needs source bodies, not a compact summary's description preview. The [org-jira exploration reference](../../../skills/org-jira/references/atlassian-exploration.md) supplies a portable read-only procedure and optional native pi code-mode recipes for selected source reads, one-hop Teamwork Graph discovery, Rovo search and selected-object hydration. No new command or runtime tool is registered.
 
-The recipes batch independent reads, filter results before they reach the model, preserve partial failures and expose omissions/warnings. The reference owns the call budget. Graph/search access is optional; missing permissions or Rovo credits must not block targeted source reads or existing Jira flows. Code mode is orchestration, not a transaction: earlier calls are not undone if a later step fails. Keep sandbox-enforced writes in the existing tools.
+The recipes batch independent reads, filter results before they reach the model, preserve partial failures and expose omissions/warnings. The reference owns the call budget. Graph/search access is optional; missing permissions or Rovo credits must not block targeted source reads or existing Jira flows. Code mode is orchestration, not a transaction: earlier calls are not undone if a later step fails. Every write still passes the confirmation hook.
 
 ## Linkage to tasks
 
@@ -124,7 +122,7 @@ Jira keys live in the generic `:LINKED_ISSUES:` drawer property defined by the `
 :END:
 ```
 
-`tasks` renders these as cyan badges and opens them with `J`. Link templates and `#+JIRA_*` keywords are project-local trusted configuration; see the `org-jira` skill's trust-boundary section for details. This extension's `/jira *` commands enumerate `:LINKED_ISSUES:`, filter to typed Jira links (`[[jira:KEY]]`) or raw org links whose target host matches the base URL derived from `#+LINK: jira`, and operate only on those. Tokens belonging to other trackers (GitHub, Linear, Confluence pages) are ignored, so a single task can carry multi-tracker references without confusing the Jira workflow.
+`tasks` renders these as cyan badges and opens them with `J`. Link templates and `#+JIRA_*` keywords are project-local trusted configuration; see the `org-jira` skill's trust-boundary section for details. This extension's auto-transition enumerates `:LINKED_ISSUES:`, filter to typed Jira links (`[[jira:KEY]]`) or raw org links whose target host matches the base URL derived from `#+LINK: jira`, and operate only on those. Tokens belonging to other trackers (GitHub, Linear, Confluence pages) are ignored, so a single task can carry multi-tracker references without confusing the Jira workflow.
 
 ## Configuration
 
@@ -140,7 +138,7 @@ One `tasks`-owned link abbreviation plus two optional Jira keywords live in the 
 | ------------------ | ------------------------------------------------------------- |
 | `#+LINK: jira`     | Org-native URL template for `[[jira:KEY]]` badges, `J` browser-open, raw-URL filtering, and base URL derivation. |
 | `#+JIRA_CLOUDID`   | Skip the `mcp__atlassian__getAccessibleAtlassianResources` round-trip on every call. |
-| `#+JIRA_PROJECT`   | Default project for `/jira create`; disambiguates short keys. |
+| `#+JIRA_PROJECT`   | Default project for `/jira create`; disambiguates short keys for `/jira clone`. |
 
 When `#+JIRA_CLOUDID` is absent, each tool calls
 `mcp__atlassian__getAccessibleAtlassianResources` once and picks the resource whose
@@ -160,10 +158,10 @@ work with Jira-shaped tasks.
 ./test.sh
 ```
 
-Runs `jira.test.ts`: the pure helpers, the trigger shape of every flow, and each
+Runs `jira.test.ts`: the pure helpers, the trigger shape of every flow, each
 `jira_*` tool against a fake `ctx.executeTool` (arguments sent, filtered return,
-`isError` throw, `SAND` guard, transition match and no-match), plus the command
-handlers and the auto-transition listener against throwaway `ot` projects. No
+`isError` throw, transition match and no-match), the write-confirmation hook,
+plus the command handlers and the auto-transition listener against throwaway `ot` projects. No
 test calls Jira. The `tasks:status-changed` listener's session-scoped cleanup is
 covered by `pi/extensions/test/event-subscriptions.test.ts` (run from
 `pi/extensions/test/test.sh`). Live smoke tests use `SAND` as their

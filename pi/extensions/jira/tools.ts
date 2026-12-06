@@ -6,8 +6,8 @@
  * reaches the model. The `/jira` command handlers (see `./index.ts`) send one
  * hidden line that names a single `codemode` call of one of these tools.
  *
- * Write tools enforce the `SAND`-only restriction in TypeScript, before any
- * MCP call.
+ * Each Atlassian write, nested or direct, passes the confirmation hook in
+ * `./index.ts`; these tools do not restrict projects themselves.
  */
 
 import type { ExtensionAPI, ExtensionToolContext } from "@earendil-works/pi-coding-agent";
@@ -20,13 +20,11 @@ import { runOtResult } from "../tasks/ot.ts";
 import {
   ATLASSIAN_TOOL_PREFIX,
   assertKeys,
-  assertSandboxProject,
   ISSUE_FIELDS,
   jiraKeysFromTokens,
   normalizeIssue,
   orgTags,
   pickTransition,
-  renderIssueBlock,
   resolveJiraConfig,
   type JiraConfig,
   type TransitionStatus,
@@ -120,6 +118,22 @@ async function callAtlassian(
   }
 }
 
+/**
+ * Run a deferred (non-Primary) Atlassian MCP v2 read operation through the
+ * `executeRead` runner. The argument shape `{name, cloudId, inputs}`, with
+ * `cloudId` outside `inputs`, follows Atlassian's skill tool reference and a
+ * third-party live report; it is not yet verified against our site.
+ */
+async function executeRead(
+  ctx: ToolCtx,
+  signal: AbortSignal | undefined,
+  cloudId: string,
+  name: string,
+  inputs: Record<string, unknown>,
+): Promise<any> {
+  return callAtlassian(ctx, signal, "executeRead", { name, cloudId, inputs });
+}
+
 /** `#+JIRA_CLOUDID`, else the accessible site matching the `#+LINK: jira` base URL. */
 async function resolveCloudId(
   ctx: ToolCtx,
@@ -144,10 +158,6 @@ async function resolveCloudId(
   return ids[0]!;
 }
 
-function textResult<T>(text: string, details: T) {
-  return { content: [{ type: "text" as const, text }], details };
-}
-
 /** A data result: the text for the model and `structuredContent` for scripts. */
 function dataResult<T>(data: T) {
   return {
@@ -164,15 +174,6 @@ function errorText(e: unknown): string {
 // ── Schemas ─────────────────────────────────────────────────────────────
 
 const Keys = Type.Array(Type.String(), { description: "Jira keys, PROJ-NNN" });
-const WriteKeys = Type.Array(Type.String(), { description: "Jira keys in project SAND" });
-
-const PerKeyOutcome = Type.Array(
-  Type.Object({
-    key: Type.String(),
-    ok: Type.Boolean(),
-    error: Type.Optional(Type.String()),
-  }),
-);
 
 const TransitionOutcome = Type.Array(
   Type.Object({
@@ -248,24 +249,6 @@ async function fetchIssues(
 
 export function registerJiraTools(pi: ExtensionAPI): void {
   pi.registerTool({
-    name: "jira_get",
-    label: "Jira: get",
-    description: "Compact summary block per Jira issue.",
-    exposure: "deferred",
-    namespace: NAMESPACE,
-    parameters: Type.Object({ keys: Keys }),
-    async execute(_id, params, signal, _onUpdate, ctx) {
-      assertKeys(params.keys, false);
-      const cfg = await loadJiraConfig(ctx.cwd);
-      const issues = await fetchIssues(ctx, signal, params.keys, cfg);
-      return textResult(
-        issues.map((i) => renderIssueBlock(i, cfg.baseUrl)).join("\n\n"),
-        { keys: params.keys },
-      );
-    },
-  });
-
-  pi.registerTool({
     name: "jira_clone",
     label: "Jira: clone",
     description:
@@ -280,7 +263,7 @@ export function registerJiraTools(pi: ExtensionAPI): void {
     }),
     outputSchema: CloneOutcome,
     async execute(_id, params, signal, _onUpdate, ctx) {
-      assertKeys(params.keys, false);
+      assertKeys(params.keys);
       const cwd = ctx.cwd;
       const cfg = await loadJiraConfig(cwd);
       // Fetch every issue first: a failed fetch inserts nothing.
@@ -332,71 +315,10 @@ export function registerJiraTools(pi: ExtensionAPI): void {
   });
 
   pi.registerTool({
-    name: "jira_claim",
-    label: "Jira: claim",
-    description: "Assign Jira issues (project SAND only) to the current Atlassian user. Returns [{key, ok, error}].",
-    exposure: "deferred",
-    namespace: NAMESPACE,
-    parameters: Type.Object({ keys: WriteKeys }),
-    outputSchema: PerKeyOutcome,
-    async execute(_id, params, signal, _onUpdate, ctx) {
-      assertKeys(params.keys, true);
-      const cfg = await loadJiraConfig(ctx.cwd);
-      const cloudId = await resolveCloudId(ctx, signal, cfg);
-      const me = await callAtlassian(ctx, signal, "atlassianUserInfo", {});
-      const accountId = me?.account_id;
-      if (!accountId) throw new Error("atlassianUserInfo returned no account_id");
-      const out = await perKey<{ key: string; ok: boolean; error?: string }>(
-        params.keys,
-        async (key) => {
-          await callAtlassian(ctx, signal, "editJiraIssue", {
-            cloudId,
-            issueIdOrKey: key,
-            fields: { assignee: { accountId } },
-          });
-          return { ok: true };
-        },
-        (key, error) => ({ key, ok: false, error }),
-      );
-      return dataResult(out);
-    },
-  });
-
-  pi.registerTool({
-    name: "jira_comment",
-    label: "Jira: comment",
-    description: "Add a markdown comment to Jira issues (project SAND only). Returns [{key, ok, error}].",
-    exposure: "deferred",
-    namespace: NAMESPACE,
-    parameters: Type.Object({ keys: WriteKeys, body: Type.String({ description: "Markdown comment" }) }),
-    outputSchema: PerKeyOutcome,
-    async execute(_id, params, signal, _onUpdate, ctx) {
-      assertKeys(params.keys, true);
-      if (!params.body.trim()) throw new Error("Empty comment body.");
-      const cfg = await loadJiraConfig(ctx.cwd);
-      const cloudId = await resolveCloudId(ctx, signal, cfg);
-      const out = await perKey<{ key: string; ok: boolean; error?: string }>(
-        params.keys,
-        async (key) => {
-          await callAtlassian(ctx, signal, "addCommentToJiraIssue", {
-            cloudId,
-            issueIdOrKey: key,
-            commentBody: params.body,
-            contentFormat: "markdown",
-          });
-          return { ok: true };
-        },
-        (key, error) => ({ key, ok: false, error }),
-      );
-      return dataResult(out);
-    },
-  });
-
-  pi.registerTool({
     name: "jira_create",
     label: "Jira: create",
     description:
-      "Create a Jira issue (project SAND only) from a local task and link it back with ot. Returns {key, url}.",
+      "Create a Jira issue from a local task and link it back with ot. Returns {key, url}.",
     exposure: "deferred",
     namespace: NAMESPACE,
     parameters: Type.Object({
@@ -406,15 +328,13 @@ export function registerJiraTools(pi: ExtensionAPI): void {
     }),
     outputSchema: Type.Object({ key: Type.String(), url: Type.Optional(Type.String()) }),
     async execute(_id, params, signal, _onUpdate, ctx) {
-      assertSandboxProject(params.project);
       const type = params.type ?? "Task";
       const cfg = await loadJiraConfig(ctx.cwd);
       const { task } = await runOtResult<{ task: OtTask }>(["show", params.taskId], {
         cwd: ctx.cwd,
       });
       const cloudId = await resolveCloudId(ctx, signal, cfg);
-      const meta = await callAtlassian(ctx, signal, "getJiraProjectIssueTypesMetadata", {
-        cloudId,
+      const meta = await executeRead(ctx, signal, cloudId, "listJiraProjectIssueTypesMetadata", {
         projectIdOrKey: params.project,
       });
       const names: string[] = (meta?.issueTypes ?? []).map((t: { name: string }) => t.name);
@@ -450,24 +370,23 @@ export function registerJiraTools(pi: ExtensionAPI): void {
     name: "jira_transition",
     label: "Jira: transition",
     description:
-      "Move Jira issues (project SAND only) to the Jira status that mirrors a local STARTED or DONE. Returns [{key, ok, transition}] or {key, choices} when no transition name matches (nothing is done for that key).",
+      "Move Jira issues to the Jira status that mirrors a local STARTED or DONE. Returns [{key, ok, transition}] or {key, choices} when no transition name matches (nothing is done for that key).",
     exposure: "deferred",
     namespace: NAMESPACE,
     parameters: Type.Object({
-      keys: WriteKeys,
+      keys: Keys,
       status: Type.Union([Type.Literal("STARTED"), Type.Literal("DONE")]),
     }),
     outputSchema: TransitionOutcome,
     async execute(_id, params, signal, _onUpdate, ctx) {
-      assertKeys(params.keys, true);
+      assertKeys(params.keys);
       const status = params.status as TransitionStatus;
       const cfg = await loadJiraConfig(ctx.cwd);
       const cloudId = await resolveCloudId(ctx, signal, cfg);
       const out = await perKey<{ key: string; ok?: boolean; transition?: string; choices?: Array<{ id: string; name: string }>; error?: string }>(
         params.keys,
         async (key) => {
-          const t = await callAtlassian(ctx, signal, "getTransitionsForJiraIssue", {
-            cloudId,
+          const t = await executeRead(ctx, signal, cloudId, "listJiraIssueTransitions", {
             issueIdOrKey: key,
           });
           const transitions: Array<{ id: string; name: string }> = (t?.transitions ?? []).map(

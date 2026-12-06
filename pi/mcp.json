@@ -1,8 +1,8 @@
 {
   "mcpServers": {
     "atlassian": {
-      "url": "https://mcp.atlassian.com/v1/mcp/authv2",
-      "description": "Jira and Confluence. Use jira_* for compact issue summaries and deterministic task/write actions. For read-only requirements exploration, use MCP source reads, Rovo search and Teamwork Graph per org-jira."
+      "url": "https://mcp.atlassian.com/v2/mcp",
+      "description": "Jira and Confluence (Atlassian MCP v2). Call Primary tools directly; reach other operations through discover and executeRead/executeWrite. Use jira_clone/jira_create/jira_transition for task-linked flows. The user confirms each write. See the org-jira skill."
     },
     "ms365": {
       "url": "http://127.0.0.1:3365/mcp",

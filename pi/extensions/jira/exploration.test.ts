@@ -6,7 +6,7 @@ const doc = readFileSync(new URL("../../../skills/org-jira/references/atlassian-
 const blocks = new Map([...doc.matchAll(/<!-- recipe: (\w+) -->\n```js\n([\s\S]*?)\n```/g)].map(m => [m[1], m[2]]));
 const fixture = JSON.parse(readFileSync(new URL("./exploration.fixtures.json", import.meta.url), "utf8"));
 const prefix = "mcp__atlassian__";
-const names = ["getJiraIssue", "getConfluencePage", "search", "getTeamworkGraphContext", "getTeamworkGraphObject"];
+const names = ["getJiraIssue", "getConfluenceContent", "search", "getTeamworkGraphContext", "getTeamworkGraphObject"];
 const cloudId = fixture.cloudId;
 const issue = { objectType: "JiraWorkItem", objectIdentifier: "SAND-1" };
 const page = { objectType: "ConfluencePage", objectIdentifier: "20001" };
@@ -48,7 +48,7 @@ function run(name: string, input: any, handlers: Record<string, Handler>, catalo
 }
 const good = {
   getJiraIssue: () => mcp(fixture.issue),
-  getConfluencePage: () => mcp(fixture.page, true),
+  getConfluenceContent: () => mcp(fixture.page, true),
   getTeamworkGraphContext: (args: any) => {
     const graph = clone(fixture.graph);
     if (args.objectType === "JiraWorkItem") {
@@ -61,8 +61,8 @@ const good = {
   search: () => mcp(fixture.search),
 };
 
-test("the shared prelude and four documented recipes are exercised", () => {
-  assert.deepEqual([...blocks.keys()], ["shared", "sources", "context", "search", "hydrate"]);
+test("the shared prelude and five documented recipes are exercised", () => {
+  assert.deepEqual([...blocks.keys()], ["shared", "sources", "context", "search", "hydrate", "summary"]);
 });
 
 test("source reads project full descriptions and page bodies, not search previews", async () => {
@@ -74,7 +74,9 @@ test("source reads project full descriptions and page bodies, not search preview
   assert.equal(r.peak, 2);
   assert.equal(r.calls[0].args.updateHistory, false);
   assert.equal(r.calls[0].args.responseContentFormat, "markdown");
-  assert.equal(r.calls[1].args.contentFormat, "markdown");
+  assert.equal(r.calls[1].args.content_format, "markdown");
+  assert.equal(r.calls[1].args.detail, "full");
+  assert.equal(r.calls[1].args.contentId, page.objectIdentifier);
   assert.ok(!r.calls[0].args.fields.includes("*all"));
 });
 
@@ -96,9 +98,22 @@ test("ADF and null descriptions are not misreported as missing source reads", as
   }
 });
 
+test("a v2 body object gives its markdown value and keeps the lost features", async () => {
+  const body = { format: "markdown", value: fixture.page.body, lossyConversion: true, lostFeatures: ["ac:image"] };
+  const r = await run("sources", { sources: [page] }, { getConfluenceContent: () => mcp({ ...fixture.page, body }) });
+  assert.equal(r.result[0].ok, true);
+  assert.equal(r.result[0].value.body.text, fixture.page.body);
+  assert.deepEqual(r.result[0].value.lostFeatures, ["ac:image"]);
+  const plain = await run("sources", { sources: [page] }, { getConfluenceContent: () => mcp(fixture.page) });
+  assert.deepEqual(plain.result[0].value.lostFeatures, []);
+  const empty = await run("sources", { sources: [page] }, { getConfluenceContent: () => mcp({ ...fixture.page, body: { format: "markdown" } }) });
+  assert.equal(empty.result[0].ok, false);
+  assert.equal(empty.result[0].error.kind, "unsupported");
+});
+
 test("body slices carry explicit truncation, continuation and source version", async () => {
   const body = "x".repeat(12001);
-  const handlers = { getConfluencePage: () => mcp({ ...fixture.page, body }) };
+  const handlers = { getConfluenceContent: () => mcp({ ...fixture.page, body }) };
   const first = await run("sources", { sources: [page] }, handlers);
   assert.equal(first.result[0].value.body.text.length, 12000);
   assert.equal(first.result[0].value.body.nextOffset, 12000);
@@ -108,7 +123,7 @@ test("body slices carry explicit truncation, continuation and source version", a
   assert.equal(last.result[0].value.body.text, "x");
   assert.equal(last.result[0].value.body.nextOffset, null);
   for (const size of [11999, 12000]) {
-    const r = await run("sources", { sources: [page] }, { getConfluencePage: () => mcp({ ...fixture.page, body: "x".repeat(size) }) });
+    const r = await run("sources", { sources: [page] }, { getConfluenceContent: () => mcp({ ...fixture.page, body: "x".repeat(size) }) });
     assert.equal(r.result[0].value.body.truncated, false);
   }
 });
@@ -142,7 +157,7 @@ test("status failures without isError and rejected calls are not empty success",
 });
 
 test("missing graph capability leaves targeted source reads usable", async () => {
-  const catalog = ["getJiraIssue", "getConfluencePage"];
+  const catalog = ["getJiraIssue", "getConfluenceContent"];
   const graph = await run("context", { seeds: [issue] }, good, catalog);
   assert.equal(graph.result[0].error.kind, "missing-tool");
   assert.equal(graph.calls.length, 0);
@@ -179,10 +194,10 @@ test("wrong source identities and missing page bodies fail rather than attaching
   const wrongIssue = { ...fixture.issue, key: "SAND-2", id: "10002" };
   const wrongPage = { ...fixture.page, id: "20002" };
   const r = await run("sources", { sources: [issue, page] }, {
-    getJiraIssue: () => mcp(wrongIssue), getConfluencePage: () => mcp(wrongPage),
+    getJiraIssue: () => mcp(wrongIssue), getConfluenceContent: () => mcp(wrongPage),
   });
   assert.deepEqual(r.result.map((x: any) => x.ok), [false, false]);
-  const missing = await run("sources", { sources: [page] }, { getConfluencePage: () => mcp({ id: "20001" }) });
+  const missing = await run("sources", { sources: [page] }, { getConfluenceContent: () => mcp({ id: "20001" }) });
   assert.equal(missing.result[0].ok, false);
   const mismatched = await run("context", { seeds: [issue] }, { getTeamworkGraphContext: () => mcp(fixture.graph) });
   assert.equal(mismatched.result[0].ok, false);
@@ -305,4 +320,40 @@ test("the complete recipe sequence uses four discovery calls and keeps source re
   assert.ok(contexts.result.every((r: any) => r.ok));
   assert.equal(search.calls.length + contexts.calls.length + hydrate.calls.length, 4);
   assert.equal(source.calls.length, 2);
+});
+
+test("the issue summary keeps display fields only, caps lists and the preview, and reads two keys at a time", async () => {
+  const fields = {
+    ...fixture.issue.fields,
+    description: "y".repeat(400) + "\n\nSecond paragraph.",
+    priority: { name: "High" }, issuetype: { name: "Task" }, labels: ["a"],
+    assignee: { displayName: "Ann", accountId: "secret-account" },
+    subtasks: Array.from({ length: 7 }, (_, i) => ({ key: "SAND-1" + i, fields: { summary: "s" + i } })),
+    issuelinks: [{ type: { outward: "blocks", inward: "is blocked by" }, inwardIssue: { key: "SAND-9" } }],
+    comment: { total: 3, comments: [{ body: "secret comment body" }] },
+  };
+  const keys = ["SAND-1", "SAND-2", "SAND-3"];
+  const r = await run("summary", { keys }, {
+    getJiraIssue: (a: any) => a.issueIdOrKey === "SAND-3"
+      ? { isError: true, statusCode: 404, content: [{ type: "text", text: "Issue does not exist" }] }
+      : mcp({ ...fixture.issue, key: a.issueIdOrKey, fields }),
+  });
+  assert.deepEqual(r.result.map((x: any) => x.ok), [true, true, false]);
+  assert.equal(r.peak, 2);
+  const v = r.result[0].value;
+  assert.equal(v.description, "y".repeat(300) + "...");
+  assert.deepEqual([v.subtasks.count, v.subtasks.items.length], [7, 5]);
+  assert.deepEqual(v.links.items, ["is blocked by SAND-9"]);
+  assert.equal(v.comments, 3);
+  assert.equal(v.assignee, "Ann");
+  assert.ok(!JSON.stringify(r.result).includes("secret"));
+  assert.ok(!r.calls[0].args.fields.includes("*all"));
+  assert.equal(r.result[2].error.message, "Issue does not exist");
+  for (const [description, expected] of [[null, null], [{ type: "doc", version: 1, content: [] }, null],
+    [{ type: "doc", version: 1, content: [{ type: "paragraph" }] }, "(ADF, not shown)"]] as const) {
+    const one = await run("summary", { keys: ["SAND-1"] }, { getJiraIssue: () => mcp({ ...fixture.issue, fields: { ...fixture.issue.fields, description } }) });
+    assert.equal(one.result[0].value.description, expected);
+  }
+  await assert.rejects(run("summary", { keys: ["bogus"] }, good), /PROJ-NNN/);
+  await assert.rejects(run("summary", { keys: Array.from({ length: 11 }, (_, i) => "SAND-" + i) }, good), /Expected 1\.\.10/);
 });

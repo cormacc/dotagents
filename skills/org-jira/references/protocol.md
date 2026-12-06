@@ -54,7 +54,7 @@ Jira keys are stored as typed org links in the generic `:LINKED_ISSUES:` drawer 
 1. **Typed Jira link** `[[jira:KEY]]`, where `KEY` matches `/^[A-Z][A-Z0-9_]+-\d+$/` → Jira key.
 2. **Raw org-link token** `[[url][label]]` whose target host matches the base URL derived from `#+LINK: jira .../browse/%s` → Jira key.
 
-Jira workflows silently ignore tokens that match neither -- a task that carries `[[jira:MBFW-123]] [[https://github.com/foo/bar/issues/42][gh#42]]` exposes only `MBFW-123` to `/jira claim`.
+Jira workflows silently ignore tokens that match neither -- a task that carries `[[jira:MBFW-123]] [[https://github.com/foo/bar/issues/42][gh#42]]` exposes only `MBFW-123` to a Jira workflow such as auto-transition.
 
 ## cloudId resolution
 
@@ -73,7 +73,7 @@ Requirements exploration uses the same site resolution above. The [exploration r
 
 When mirroring a local status change on Jira (manually after `ot status`, or from the pi `tasks:status-changed` event):
 
-1. Call `getTransitionsForJiraIssue` (pi: `mcp__atlassian__getTransitionsForJiraIssue`).
+1. List the transitions with `listJiraIssueTransitions`. It is not a Primary tool in Atlassian MCP v2, so call it through `executeRead` with `{name: "listJiraIssueTransitions", cloudId, inputs: {issueIdOrKey}}` (pi: `mcp__atlassian__executeRead`). See [../SKILL.md#Deferred operations](../SKILL.md#deferred-operations).
 2. Match by name, case-insensitive, trying the names in order:
    - `STARTED` to "Start Progress", then "In Progress".
    - `DONE` to "Done", then "Closed", then "Resolved".

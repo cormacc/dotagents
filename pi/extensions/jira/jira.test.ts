@@ -16,20 +16,17 @@ import { spawnSync } from "node:child_process";
 import registerJira from "./index.ts";
 import {
   assertKeys,
-  assertSandboxProject,
-  buildClaimTrigger,
+  atlassianWriteName,
   buildCloneTrigger,
-  buildCommentTrigger,
   buildCreateTrigger,
-  buildGetTrigger,
   buildTransitionTrigger,
+  describeAtlassianWrite,
   deriveJiraBaseUrl,
   getFileKeyword,
   jiraKeysFromTokens,
   normalizeIssue,
   parseCreateArgs,
   pickTransition,
-  renderIssueBlock,
   resolveJiraConfig,
   resolveKey,
 } from "./utils.ts";
@@ -314,6 +311,7 @@ interface Loaded {
   tools: Map<string, any>;
   command: any;
   events: Map<string, (payload: any) => Promise<void>>;
+  hooks: Map<string, (event: any, ctx: any) => Promise<any>>;
   sent: Array<{ m: any; o: any }>;
   userSent: unknown[];
   notes: Array<{ msg: string; level: string }>;
@@ -323,6 +321,7 @@ interface Loaded {
 function load(connected = true): Loaded {
   const tools = new Map<string, any>();
   const events = new Map<string, (payload: any) => Promise<void>>();
+  const hooks = new Map<string, (event: any, ctx: any) => Promise<any>>();
   const sent: Loaded["sent"] = [];
   const userSent: unknown[] = [];
   const notes: Loaded["notes"] = [];
@@ -330,7 +329,7 @@ function load(connected = true): Loaded {
   registerJira({
     registerTool(t: any) { tools.set(t.name, t); },
     registerCommand(_n: string, c: any) { holder.command = c; },
-    on() {},
+    on(name: string, fn: (event: any, ctx: any) => Promise<any>) { hooks.set(name, fn); },
     getAllTools() { return connected ? [{ name: `${P}getJiraIssue` }] : []; },
     sendMessage(m: any, o: any) { sent.push({ m, o }); },
     sendUserMessage(c: unknown) { userSent.push(c); },
@@ -345,6 +344,7 @@ function load(connected = true): Loaded {
     tools,
     command: holder.command,
     events,
+    hooks,
     sent,
     userSent,
     notes,
@@ -374,7 +374,7 @@ async function runTool(
   }
 }
 
-// ── assertKeys / assertSandboxProject ─────────────────────────────────
+// ── assertKeys ─────────────────────────────────────────────────────
 
 function throws(fn: () => void): string | null {
   try {
@@ -385,13 +385,23 @@ function throws(fn: () => void): string | null {
   }
 }
 
-check(throws(() => assertKeys(["SAND-1", "MBFW-2"], false)) === null, "assertKeys: non-sandbox accepts any well-formed project");
-check((throws(() => assertKeys(["SAND-1", "MBFW-2"], true)) ?? "").includes("MBFW-2"), "assertKeys: sandbox refuses a key outside SAND and names it");
-check((throws(() => assertKeys(["SAND-1", "nope"], false)) ?? "").includes("nope"), "assertKeys: refuses a malformed key");
-check((throws(() => assertKeys([], false)) ?? "").length > 0, "assertKeys: refuses an empty list");
-check(throws(() => assertKeys(["SANDBOX-1"], true)) !== null, "assertKeys: sandbox matches the project exactly, not by prefix");
-check(throws(() => assertSandboxProject("SAND")) === null, "assertSandboxProject: accepts SAND");
-check(throws(() => assertSandboxProject("MBFW")) !== null, "assertSandboxProject: refuses another project");
+check(throws(() => assertKeys(["SAND-1", "MBFW-2"])) === null, "assertKeys: accepts any well-formed project");
+check((throws(() => assertKeys(["SAND-1", "nope"])) ?? "").includes("nope"), "assertKeys: refuses a malformed key and names it");
+check((throws(() => assertKeys([])) ?? "").length > 0, "assertKeys: refuses an empty list");
+
+// ── Atlassian write classification ─────────────────────────────────────
+
+{
+  const writes = ["createJiraIssue", "editJiraIssue", "transitionJiraIssue", "addOrEditJiraIssueComment", "createConfluenceContent", "updateConfluenceContent", "addTeamworkGraphContext", "executeWrite", "executeDestructive"];
+  assertEqual(writes.map((w) => atlassianWriteName(`${P}${w}`)), writes, "atlassianWriteName: every v2 Primary write tool and the write/destructive runners are writes");
+  const reads = ["getJiraIssue", "searchJiraIssuesUsingJql", "getConfluenceContent", "executeRead", "discover", "atlassianUserInfo", "getAccessibleAtlassianResources", "getTeamworkGraphContext", "search"];
+  assertEqual(reads.map((r) => atlassianWriteName(`${P}${r}`)), reads.map(() => null), "atlassianWriteName: reads, discover and executeRead are not writes");
+  assertEqual([atlassianWriteName("editJiraIssue"), atlassianWriteName("mcp__other__editJiraIssue"), atlassianWriteName("jira_create")], [null, null, null], "atlassianWriteName: only the atlassian server prefix counts");
+  const text = describeAtlassianWrite("executeWrite", { cloudId: "secret-cloud", name: "createJiraIssueLink", inputs: { a: 1 } });
+  check(text.startsWith("executeWrite createJiraIssueLink\n") && text.includes("\"a\": 1") && !text.includes("secret-cloud"), "describeAtlassianWrite: names the deferred operation, shows the inputs and drops cloudId");
+  const long = describeAtlassianWrite("addOrEditJiraIssueComment", { issueIdOrKey: "SAND-1", commentBody: "x".repeat(5000) });
+  check(long.startsWith("addOrEditJiraIssueComment\n") && long.includes("SAND-1") && long.length < 700 && long.includes("chars)"), "describeAtlassianWrite: caps a long body and says how long it was");
+}
 
 // ── jiraKeysFromTokens ─────────────────────────────────────────────────
 
@@ -429,90 +439,29 @@ assertEqual(
   assertEqual(pickTransition("STARTED", [{ id: "4", name: "Done" }]), null, "pickTransition: STARTED does not match the DONE names");
 }
 
-// ── normalizeIssue + renderIssueBlock ──────────────────────────────────
+// ── normalizeIssue ───────────────────────────────────────────────────
 
 {
-  const n = normalizeIssue("SAND-1", issueJson("SAND-1", {
-    parent: { key: "SAND-0", fields: { summary: "Parent summary" } },
-    subtasks: [1, 2, 3, 4, 5, 6, 7].map((i) => ({ key: `SAND-1${i}`, fields: { summary: `Sub ${i}` } })),
-  }));
-  assertEqual(Object.keys(n).sort(), ["affectsVersions", "assignee", "commentCount", "components", "description", "fixVersions", "issueLinks", "issuetype", "key", "labels", "parent", "priority", "reporter", "status", "subtasks", "summary", "updated"], "normalizeIssue: keeps only the flow fields");
-  const block = renderIssueBlock(n, BASE);
-  const lines = block.split("\n");
-  assertEqual(lines[0], "SAND-1 - Summary of SAND-1 [In Progress]", "renderIssueBlock: heading carries key, summary and status");
-  assertEqual(lines[1], "Priority: High; type: Task; labels: alpha, beta", "renderIssueBlock: metadata line");
-  check(lines.includes("Parent: SAND-0 - Parent summary"), "renderIssueBlock: parent line");
-  check(lines.includes("Subtasks (7):") && lines.filter((l) => l.startsWith("- SAND-1")).length === 5 && lines.includes("- +2 more"), "renderIssueBlock: subtasks capped at 5 with a +N more footnote");
-  check(lines.includes("Description: Description of SAND-1.") && !block.includes("Second paragraph"), "renderIssueBlock: description preview is the first paragraph only");
-  assertEqual(lines[lines.length - 1], `${BASE}/browse/SAND-1`, "renderIssueBlock: footer link from the base URL");
-  check(lines.includes("Components: Firmware"), "renderIssueBlock: components line");
-  check(lines.includes("Affects versions: 1.0"), "renderIssueBlock: affects versions line");
-  check(lines.includes("Fix versions: 1.1, 2.0"), "renderIssueBlock: fix versions line");
-  check(lines.includes("Assignee: Alex Assignee"), "renderIssueBlock: assignee line");
-  check(lines.includes("Reporter: Rita Reporter"), "renderIssueBlock: reporter line");
-  check(lines.includes("Updated: 2026-02-17"), "renderIssueBlock: updated line carries the date only");
-  check(lines.includes("Issue links (2):") && lines.includes("- relates to SAND-9 - Linked out") && lines.includes("- is blocked by SAND-8 - Linked in"), "renderIssueBlock: issue links with the outward or inward relation");
-  check(lines.includes("Comments: 3"), "renderIssueBlock: comment count from comment.total");
-  check(!block.includes("leaky custom") && !block.includes("secret-self-link") && !block.includes("secret-account-id") && !block.includes("secret comment body"), "renderIssueBlock: no unfiltered field reaches the block");
-}
-{
-  const long = "x".repeat(450);
-  const block = renderIssueBlock(normalizeIssue("SAND-2", issueJson("SAND-2", { description: long, labels: [] })), null);
-  check(block.includes(`Description: ${"x".repeat(300)}...`) && !block.includes("x".repeat(301)), "renderIssueBlock: preview is capped at 300 characters with an ellipsis");
-  check(block.includes("labels: none") && !block.includes("/browse/"), "renderIssueBlock: none labels, no footer without a base URL");
-}
-{
-  const empty = normalizeIssue("SAND-6", issueJson("SAND-6", {
-    assignee: null, reporter: null, updated: null, versions: [], fixVersions: [], components: [],
-    issuelinks: [], comment: { comments: [], total: 0 }, description: null, labels: [],
-  }));
-  const lines = renderIssueBlock(empty, null).split("\n");
-  // Every field always has a line, so an agent reads the block as complete (a
-  // missing line was read as "not fetched" and triggered raw re-fetches).
-  assertEqual(lines, [
-    "SAND-6 - Summary of SAND-6 [In Progress]",
-    "Priority: High; type: Task; labels: none",
-    "Components: none",
-    "Affects versions: none",
-    "Fix versions: none",
-    "Assignee: none",
-    "Reporter: none",
-    "Updated: none",
-    "Parent: none",
-    "Subtasks: none",
-    "Issue links: none",
-    "Comments: 0",
-    "Description: none",
-  ], "renderIssueBlock: an issue with empty optional fields shows every field, empty ones as none");
-  const noComment = normalizeIssue("SAND-7", issueJson("SAND-7", { comment: undefined }));
-  check(renderIssueBlock(noComment, null).split("\n").includes("Comments: none"), "renderIssueBlock: a missing comment field is shown as none");
-}
-{
+  const n = normalizeIssue("SAND-1", issueJson("SAND-1"));
+  assertEqual(n, { key: "SAND-1", summary: "Summary of SAND-1", priority: "High", labels: ["alpha", "beta"], description: "Description of SAND-1.\n\nSecond paragraph." }, "normalizeIssue: keeps only the clone fields");
   // getJiraIssue can return an ADF document instead of markdown even with
   // responseContentFormat "markdown": observed live for an empty SAND-75 description.
   const emptyAdf = { type: "doc", version: 1, content: [] };
-  const n = normalizeIssue("SAND-3", issueJson("SAND-3", { description: emptyAdf }));
-  assertEqual(n.description, null, "normalizeIssue: an empty ADF description becomes null");
-  let block = "";
-  try { block = renderIssueBlock(n, BASE); } catch (e) { block = `THREW ${(e as Error).message}`; }
-  check(!block.startsWith("THREW") && !block.includes("[object"), "renderIssueBlock: an empty ADF description renders without throwing");
+  assertEqual(normalizeIssue("SAND-3", issueJson("SAND-3", { description: emptyAdf })).description, null, "normalizeIssue: an empty ADF description becomes null");
   const adf = { type: "doc", version: 1, content: [
     { type: "paragraph", content: [{ type: "text", text: "First " }, { type: "text", text: "para." }] },
     { type: "paragraph", content: [{ type: "text", text: "Second." }] },
   ] };
   assertEqual(normalizeIssue("SAND-4", issueJson("SAND-4", { description: adf })).description, "First para.\n\nSecond.", "normalizeIssue: an ADF description becomes its text, paragraphs separated by a blank line");
   assertEqual(normalizeIssue("SAND-5", issueJson("SAND-5", { description: 42 })).description, null, "normalizeIssue: a description of another type becomes null");
+  assertEqual(normalizeIssue("SAND-6", {}).priority, null, "normalizeIssue: a missing priority becomes null");
 }
 
 // ── Triggers ───────────────────────────────────────────────────────────
 
 {
-  const body = 'Line "one"\nline two with `ticks`';
   const cases: Array<[string, string, string]> = [
-    ["get", buildGetTrigger(["SAND-1", "SAND-2"]), 'tools.jira_get({"keys":["SAND-1","SAND-2"]})'],
     ["clone", buildCloneTrigger(["SAND-1"]), 'tools.jira_clone({"keys":["SAND-1"]})'],
-    ["claim", buildClaimTrigger(["SAND-1"]), 'tools.jira_claim({"keys":["SAND-1"]})'],
-    ["comment", buildCommentTrigger(["SAND-1"], body), `tools.jira_comment(${JSON.stringify({ keys: ["SAND-1"], body })})`],
     ["create", buildCreateTrigger("abc-123", "SAND", "Story"), 'tools.jira_create({"taskId":"abc-123","project":"SAND","type":"Story"})'],
     ["transition", buildTransitionTrigger(["SAND-1"], "DONE"), 'tools.jira_transition({"keys":["SAND-1"],"status":"DONE"})'],
   ];
@@ -521,7 +470,7 @@ assertEqual(
     check(trig.startsWith("Call `codemode` once with exactly this code") && trig.includes(`return await ${call};`), `trigger ${name}: names one codemode call with literal args`);
     check(!trig.includes("mcp__atlassian__") && !trig.includes("```") && !trig.includes("const ") && !trig.includes("org-jira"), `trigger ${name}: no MCP names, script body or protocol steps`);
   }
-  check(cases[3]![1].length < 400 && cases[0]![1].length < 250, "trigger sizes stay small");
+  check(cases.every(([, trig]) => trig.length < 300), "trigger sizes stay small");
   check(buildTransitionTrigger(["SAND-1"], "DONE").includes("`choices`"), "trigger transition: tells the agent what to do with choices");
 }
 
@@ -534,88 +483,36 @@ async function main(): Promise<void> {
   {
     const loaded = load();
     const names = [...loaded.tools.keys()].sort();
-    assertEqual(names, ["jira_claim", "jira_clone", "jira_comment", "jira_create", "jira_get", "jira_transition"], "registration: the six jira tools and no jira_clone_apply");
+    assertEqual(names, ["jira_clone", "jira_create", "jira_transition"], "registration: the three jira tools; get, claim and comment are direct MCP calls");
     check([...loaded.tools.values()].every((t) => t.exposure === "deferred"), "registration: every jira tool is deferred (callable from codemode, not listed or declared)");
     check([...loaded.tools.values()].every((t) => t.namespace?.name === "jira"), "registration: every jira tool is in the jira namespace");
     check([...loaded.tools.values()].every((t) => !t.promptSnippet && !t.promptGuidelines), "registration: no jira tool adds a prompt snippet or guideline");
-    check(loaded.tools.get("jira_get").outputSchema === undefined && ["jira_clone", "jira_claim", "jira_comment", "jira_create", "jira_transition"].every((n) => loaded.tools.get(n).outputSchema), "registration: data tools declare an outputSchema; jira_get returns text");
+    check([...loaded.tools.values()].every((t) => t.outputSchema), "registration: every jira tool declares an outputSchema");
+    check(typeof loaded.hooks.get("tool_call") === "function", "registration: a tool_call hook is registered");
   }
 
-  // ── jira_get ────────────────────────────────────────────────────────
+  // ── Write confirmation hook ─────────────────────────────────────────
   {
-    const dir = makeProject({ cloudId: "cloud-1" });
-    cleanup.push(dir);
     const loaded = load();
-    const tasksBefore = readFileSync(join(dir, "TASKS.org"), "utf-8");
-    const r = await runTool(loaded, "jira_get", { keys: ["SAND-1", "SAND-2"] }, dir, {
-      [`${P}getJiraIssue`]: (a) => issueJson(a.issueIdOrKey),
+    const hook = loaded.hooks.get("tool_call")!;
+    const asked: Array<{ title: string; message: string }> = [];
+    const uiCtx = (answer: boolean) => ({
+      hasUI: true,
+      ui: { confirm: async (title: string, message: string) => { asked.push({ title, message }); return answer; } },
     });
-    check(r.error === null, "jira_get: succeeds");
-    assertEqual(r.calls.map((c) => c.name), [`${P}getJiraIssue`, `${P}getJiraIssue`], "jira_get: one getJiraIssue per key and no site lookup when #+JIRA_CLOUDID is set");
-    assertEqual(r.calls[0]!.args, { cloudId: "cloud-1", issueIdOrKey: "SAND-1", fields: ["summary", "priority", "labels", "description", "issuetype", "parent", "subtasks", "status", "assignee", "reporter", "issuelinks", "updated", "versions", "fixVersions", "components", "comment"], responseContentFormat: "markdown" }, "jira_get: sends cloudId, key, the field filter and markdown format");
-    const out: string = r.result.content[0].text;
-    check(out.startsWith("SAND-1 - Summary of SAND-1 [In Progress]") && out.includes("\n\nSAND-2 - Summary of SAND-2"), "jira_get: rendered blocks separated by a blank line");
-    check(!out.includes('"fields"') && !out.includes("secret-account-id") && !out.includes("secret-self-link") && !out.includes("leaky custom") && !out.includes("secret comment body"), "jira_get: no raw issue JSON or unfiltered field in the result");
-    check(out.includes(`${BASE}/browse/SAND-1`), "jira_get: footer link from #+LINK: jira");
-    check(readFileSync(join(dir, "TASKS.org"), "utf-8") === tasksBefore, "jira_get: writes no task file");
-  }
-  {
-    const dir = makeProject({ cloudId: "cloud-1" });
-    cleanup.push(dir);
-    const loaded = load();
-    const text = JSON.stringify(issueJson("SAND-3"));
-    const r = await runTool(loaded, "jira_get", { keys: ["SAND-3"] }, dir, {
-      [`${P}getJiraIssue`]: () => ({ toolCall: { id: "t" }, isError: false, result: { content: [{ type: "text", text }] } }),
-    });
-    check(r.error === null && r.result.content[0].text.startsWith("SAND-3 - "), "jira_get: parses the content text when structuredContent is absent");
-  }
-  {
-    const dir = makeProject({ cloudId: "cloud-1" });
-    cleanup.push(dir);
-    const loaded = load();
-    const r = await runTool(loaded, "jira_get", { keys: ["SAND-404"] }, dir, {
-      [`${P}getJiraIssue`]: () => errOutcome("Issue does not exist or you do not have permission to see it."),
-    });
-    check(r.error !== null && r.error.includes("Issue does not exist") && r.error.includes("/mcp login atlassian"), "jira_get: an isError outcome throws with the Jira message and the login hint");
-    const failSecond = await runTool(loaded, "jira_get", { keys: ["SAND-1", "SAND-404"] }, dir, {
-      [`${P}getJiraIssue`]: (a) => (a.issueIdOrKey === "SAND-1" ? issueJson("SAND-1") : errOutcome("nope")),
-    });
-    check(failSecond.error !== null && failSecond.result === null, "jira_get: a failing key throws instead of returning a partial block");
-    const bad = await runTool(loaded, "jira_get", { keys: ["bogus"] }, dir, {});
-    check(bad.error !== null && bad.error.includes("bogus") && bad.calls.length === 0, "jira_get: an invalid key throws before any MCP call");
-  }
-  {
-    // cloudId fallback
-    const dir = makeProject();
-    cleanup.push(dir);
-    const loaded = load();
-    const sites = [
-      { id: "wrong", url: "https://other.atlassian.net" },
-      { id: "right", url: BASE },
-      { id: "right", url: BASE },
-    ];
-    const r = await runTool(loaded, "jira_get", { keys: ["SAND-1", "SAND-2"] }, dir, {
-      [`${P}getAccessibleAtlassianResources`]: () => sites,
-      [`${P}getJiraIssue`]: (a) => issueJson(a.issueIdOrKey),
-    });
-    check(r.error === null && r.calls.filter((c) => c.name === `${P}getAccessibleAtlassianResources`).length === 1, "jira_get: resolves the cloudId once per call through getAccessibleAtlassianResources");
-    assertEqual(r.calls[1]!.args.cloudId, "right", "jira_get: cloudId fallback matches the site url to the #+LINK: jira base URL");
-    const none = await runTool(loaded, "jira_get", { keys: ["SAND-1"] }, dir, {
-      [`${P}getAccessibleAtlassianResources`]: () => [{ id: "wrong", url: "https://other.atlassian.net" }],
-    });
-    check(none.error !== null && none.error.includes(BASE), "jira_get: no site with the base URL throws");
-
-    const noLink = makeProject({ link: false });
-    cleanup.push(noLink);
-    const dedupe = await runTool(loaded, "jira_get", { keys: ["SAND-1"] }, noLink, {
-      [`${P}getAccessibleAtlassianResources`]: () => [{ id: "only", url: "a" }, { id: "only", url: "a" }],
-      [`${P}getJiraIssue`]: (a) => issueJson(a.issueIdOrKey),
-    });
-    check(dedupe.error === null && dedupe.calls[1]!.args.cloudId === "only", "jira_get: without a base URL a site listed twice resolves to its single id");
-    const ambiguous = await runTool(loaded, "jira_get", { keys: ["SAND-1"] }, noLink, {
-      [`${P}getAccessibleAtlassianResources`]: () => [{ id: "a", url: "a" }, { id: "b", url: "b" }],
-    });
-    check(ambiguous.error !== null && ambiguous.error.includes("#+JIRA_CLOUDID"), "jira_get: without a base URL several sites throw and ask for #+JIRA_CLOUDID");
+    const write = { toolName: `${P}editJiraIssue`, input: { cloudId: "c", issueIdOrKey: "MBFW-1", fields: { summary: "x" } } };
+    assertEqual(await hook(write, uiCtx(true)), undefined, "hook: a confirmed write runs");
+    check(asked.length === 1 && asked[0]!.message.includes("editJiraIssue") && asked[0]!.message.includes("MBFW-1"), "hook: the dialog names the tool and the target");
+    const declined = await hook(write, uiCtx(false));
+    check(declined?.block === true && String(declined.reason).includes("declined"), "hook: a declined write is blocked");
+    const nested = await hook({ ...write, toolCallId: "p/1", parentToolCallId: "p" }, uiCtx(false));
+    check(nested?.block === true, "hook: a nested write from codemode or a jira_* tool is confirmed the same way");
+    asked.length = 0;
+    const headless = await hook(write, { hasUI: false, ui: { confirm: async () => { asked.push({ title: "", message: "" }); return true; } } });
+    check(headless?.block === true && String(headless.reason).includes("no UI") && asked.length === 0, "hook: without a UI a write is blocked and nobody is asked");
+    const read = await hook({ toolName: `${P}executeRead`, input: { name: "listJiraIssueTransitions" } }, uiCtx(false));
+    const other = await hook({ toolName: "bash", input: { command: "ls" } }, uiCtx(false));
+    check(read === undefined && other === undefined && asked.length === 0, "hook: reads and other tools pass without a dialog");
   }
 
   // ── jira_clone ──────────────────────────────────────────────────────
@@ -673,68 +570,60 @@ async function main(): Promise<void> {
     check(rawLines.includes(" * three") && rawLines.includes(" ** four") && !rawLines.includes("* three") && !rawLines.includes("** four"), "jira_clone: body bullets are indented so they are not org headings");
   }
 
-  // ── Write tools: SAND guard ─────────────────────────────────────────
+  // ── cloudId resolution and MCP envelopes (through jira_clone) ───────
   {
-    const dir = makeProject({ cloudId: "cloud-1" });
+    const dir = makeProject();
     cleanup.push(dir);
     const loaded = load();
-    const task = addTask(dir, "Guard task", "[[jira:SAND-1]]");
-    const cases: Array<[string, unknown]> = [
-      ["jira_claim", { keys: ["MBFW-1"] }],
-      ["jira_claim", { keys: ["SAND-1", "MBFW-1"] }],
-      ["jira_comment", { keys: ["MBFW-1"], body: "hi" }],
-      ["jira_transition", { keys: ["MBFW-1"], status: "DONE" }],
-      ["jira_create", { taskId: task, project: "MBFW", type: "Task" }],
+    const sites = [
+      { id: "wrong", url: "https://other.atlassian.net" },
+      { id: "right", url: BASE },
+      { id: "right", url: BASE },
     ];
-    for (const [name, params] of cases) {
-      const r = await runTool(loaded, name, params, dir, {});
-      check(r.error !== null && r.error.includes("SAND") && r.calls.length === 0, `${name}: ${JSON.stringify(params).includes("MBFW-1") && JSON.stringify(params).includes("SAND-1") ? "a mixed key list" : "a key or project outside SAND"} throws before any MCP call`);
-    }
+    const r = await runTool(loaded, "jira_clone", { keys: ["SAND-1", "SAND-2"] }, dir, {
+      [`${P}getAccessibleAtlassianResources`]: () => sites,
+      [`${P}getJiraIssue`]: (a) => issueJson(a.issueIdOrKey),
+    });
+    check(r.error === null && r.calls.filter((c) => c.name === `${P}getAccessibleAtlassianResources`).length === 1, "cloudId: resolved once per call through getAccessibleAtlassianResources");
+    assertEqual(r.calls[1]!.args.cloudId, "right", "cloudId: the fallback matches the site url to the #+LINK: jira base URL");
+    const none = await runTool(loaded, "jira_clone", { keys: ["SAND-1"] }, dir, {
+      [`${P}getAccessibleAtlassianResources`]: () => [{ id: "wrong", url: "https://other.atlassian.net" }],
+    });
+    check(none.error !== null && none.error.includes(BASE), "cloudId: no site with the base URL throws");
+
+    const noLink = makeProject({ link: false });
+    cleanup.push(noLink);
+    const dedupe = await runTool(loaded, "jira_clone", { keys: ["SAND-1"] }, noLink, {
+      [`${P}getAccessibleAtlassianResources`]: () => [{ id: "only", url: "a" }, { id: "only", url: "a" }],
+      [`${P}getJiraIssue`]: (a) => issueJson(a.issueIdOrKey),
+    });
+    check(dedupe.error === null && dedupe.calls[1]!.args.cloudId === "only", "cloudId: without a base URL a site listed twice resolves to its single id");
+    const ambiguous = await runTool(loaded, "jira_clone", { keys: ["SAND-1"] }, noLink, {
+      [`${P}getAccessibleAtlassianResources`]: () => [{ id: "a", url: "a" }, { id: "b", url: "b" }],
+    });
+    check(ambiguous.error !== null && ambiguous.error.includes("#+JIRA_CLOUDID"), "cloudId: without a base URL several sites throw and ask for #+JIRA_CLOUDID");
+
+    const withId = makeProject({ cloudId: "cloud-1" });
+    cleanup.push(withId);
+    const text = JSON.stringify(issueJson("SAND-3"));
+    const plain = await runTool(loaded, "jira_clone", { keys: ["SAND-3"] }, withId, {
+      [`${P}getJiraIssue`]: () => ({ toolCall: { id: "t" }, isError: false, result: { content: [{ type: "text", text }] } }),
+    });
+    check(plain.error === null && plain.result.structuredContent[0].status === "inserted" && plain.calls.length === 1, "envelope: parses the content text when structuredContent is absent, with no site lookup when #+JIRA_CLOUDID is set");
   }
 
-  // ── jira_claim ──────────────────────────────────────────────────────
+  // ── Write tools: no project restriction of their own ────────────────
   {
     const dir = makeProject({ cloudId: "cloud-1" });
     cleanup.push(dir);
     const loaded = load();
-    const r = await runTool(loaded, "jira_claim", { keys: ["SAND-1", "SAND-2"] }, dir, {
-      [`${P}atlassianUserInfo`]: () => ({ account_id: "acc-9", email: "leak@example.com" }),
-      [`${P}editJiraIssue`]: () => ({ ok: true }),
+    const r = await runTool(loaded, "jira_transition", { keys: ["MBFW-1"], status: "DONE" }, dir, {
+      [`${P}executeRead`]: () => ({ transitions: [{ id: "5", name: "Done" }] }),
+      [`${P}transitionJiraIssue`]: () => ({}),
     });
-    assertEqual(r.calls.map((c) => c.name), [`${P}atlassianUserInfo`, `${P}editJiraIssue`, `${P}editJiraIssue`], "jira_claim: user info once, then one editJiraIssue per key");
-    assertEqual(r.calls[1]!.args, { cloudId: "cloud-1", issueIdOrKey: "SAND-1", fields: { assignee: { accountId: "acc-9" } } }, "jira_claim: sets assignee.accountId from account_id");
-    assertEqual(r.result.structuredContent, [{ key: "SAND-1", ok: true }, { key: "SAND-2", ok: true }], "jira_claim: returns [{key, ok}] only");
-    const partial = await runTool(loaded, "jira_claim", { keys: ["SAND-1", "SAND-2"] }, dir, {
-      [`${P}atlassianUserInfo`]: () => ({ account_id: "acc-9" }),
-      [`${P}editJiraIssue`]: (a) => (a.issueIdOrKey === "SAND-2" ? errOutcome("No permission to edit") : { ok: true }),
-    });
-    check(partial.result.structuredContent[0].ok === true && partial.result.structuredContent[1].ok === false && partial.result.structuredContent[1].error.includes("No permission") && partial.result.structuredContent[1].error.includes("/mcp login atlassian"), "jira_claim: one failing key is reported on that key only, with the Jira message");
-    const noId = await runTool(loaded, "jira_claim", { keys: ["SAND-1"] }, dir, { [`${P}atlassianUserInfo`]: () => ({}) });
-    check(noId.error !== null && noId.calls.length === 1, "jira_claim: a user without account_id throws before any edit");
-    const authFail = await runTool(loaded, "jira_claim", { keys: ["SAND-1"] }, dir, { [`${P}atlassianUserInfo`]: () => errOutcome("Unauthorized", 401) });
-    check(authFail.error !== null && authFail.error.includes("Unauthorized") && authFail.error.includes("/mcp login atlassian"), "jira_claim: an isError user lookup throws with the login hint");
-  }
-
-  // ── jira_comment ────────────────────────────────────────────────────
-  {
-    const dir = makeProject({ cloudId: "cloud-1" });
-    cleanup.push(dir);
-    const loaded = load();
-    const body = "Looks **good**\n\n- ready";
-    const r = await runTool(loaded, "jira_comment", { keys: ["SAND-1", "SAND-2"], body }, dir, {
-      [`${P}addCommentToJiraIssue`]: () => ({ id: "c1" }),
-    });
-    assertEqual(r.calls.map((c) => c.args), [
-      { cloudId: "cloud-1", issueIdOrKey: "SAND-1", commentBody: body, contentFormat: "markdown" },
-      { cloudId: "cloud-1", issueIdOrKey: "SAND-2", commentBody: body, contentFormat: "markdown" },
-    ], "jira_comment: one addCommentToJiraIssue per key with the markdown body");
-    assertEqual(r.result.structuredContent, [{ key: "SAND-1", ok: true }, { key: "SAND-2", ok: true }], "jira_comment: returns [{key, ok}] only");
-    const partial = await runTool(loaded, "jira_comment", { keys: ["SAND-1"], body }, dir, {
-      [`${P}addCommentToJiraIssue`]: () => errOutcome("Comment too long", 400),
-    });
-    check(partial.result.structuredContent[0].ok === false && partial.result.structuredContent[0].error.includes("Comment too long"), "jira_comment: a failing key is reported with the Jira message");
-    const empty = await runTool(loaded, "jira_comment", { keys: ["SAND-1"], body: "  " }, dir, {});
-    check(empty.error !== null && empty.calls.length === 0, "jira_comment: an empty body throws before any MCP call");
+    assertEqual(r.result.structuredContent, [{ key: "MBFW-1", ok: true, transition: "Done" }], "jira_transition: a key outside SAND reaches the server; the confirmation hook guards the write");
+    const bad = await runTool(loaded, "jira_transition", { keys: ["bogus"], status: "DONE" }, dir, {});
+    check(bad.error !== null && bad.calls.length === 0, "jira_transition: an invalid key throws before any MCP call");
   }
 
   // ── jira_transition ─────────────────────────────────────────────────
@@ -747,22 +636,23 @@ async function main(): Promise<void> {
       "SAND-2": [{ id: "31", name: "Backlog" }],
     };
     const r = await runTool(loaded, "jira_transition", { keys: ["SAND-1", "SAND-2"], status: "STARTED" }, dir, {
-      [`${P}getTransitionsForJiraIssue`]: (a) => ({ transitions: transitionsByKey[a.issueIdOrKey] }),
+      [`${P}executeRead`]: (a) => ({ transitions: transitionsByKey[a.inputs.issueIdOrKey] }),
       [`${P}transitionJiraIssue`]: () => ({}),
     });
     assertEqual(r.result.structuredContent, [
       { key: "SAND-1", ok: true, transition: "In Progress" },
       { key: "SAND-2", choices: [{ id: "31", name: "Backlog" }] },
     ], "jira_transition: matches in TypeScript; a key with no match returns its choices only");
+    assertEqual(r.calls[0], { name: `${P}executeRead`, args: { name: "listJiraIssueTransitions", cloudId: "cloud-1", inputs: { issueIdOrKey: "SAND-1" } } }, "jira_transition: lists transitions through executeRead with cloudId outside inputs");
     const performed = r.calls.filter((c) => c.name === `${P}transitionJiraIssue`);
     assertEqual(performed.map((c) => c.args), [{ cloudId: "cloud-1", issueIdOrKey: "SAND-1", transition: { id: "21" } }], "jira_transition: performs the matched transition and nothing for the unmatched key");
     const done = await runTool(loaded, "jira_transition", { keys: ["SAND-1"], status: "DONE" }, dir, {
-      [`${P}getTransitionsForJiraIssue`]: () => ({ transitions: [{ id: "41", name: "Closed" }, { id: "42", name: "Done" }] }),
+      [`${P}executeRead`]: () => ({ transitions: [{ id: "41", name: "Closed" }, { id: "42", name: "Done" }] }),
       [`${P}transitionJiraIssue`]: () => ({}),
     });
     assertEqual(done.result.structuredContent, [{ key: "SAND-1", ok: true, transition: "Done" }], "jira_transition: DONE tries Done before Closed");
     const failing = await runTool(loaded, "jira_transition", { keys: ["SAND-1"], status: "DONE" }, dir, {
-      [`${P}getTransitionsForJiraIssue`]: () => errOutcome("Issue does not exist"),
+      [`${P}executeRead`]: () => errOutcome("Issue does not exist"),
     });
     check(failing.result.structuredContent[0].ok === false && failing.result.structuredContent[0].error.includes("Issue does not exist"), "jira_transition: a failing lookup is reported on its key");
   }
@@ -774,13 +664,13 @@ async function main(): Promise<void> {
     const loaded = load();
     const task = addTask(dir, "Promote me");
     const metaHandlers: Handlers = {
-      [`${P}getJiraProjectIssueTypesMetadata`]: () => ({ issueTypes: [{ name: "Task" }, { name: "Story" }] }),
+      [`${P}executeRead`]: () => ({ issueTypes: [{ name: "Task" }, { name: "Story" }] }),
       [`${P}createJiraIssue`]: () => ({ key: "SAND-99", id: "1", self: "https://leak" }),
     };
     const r = await runTool(loaded, "jira_create", { taskId: task, project: "SAND", type: "Story" }, dir, metaHandlers);
     check(r.error === null, "jira_create: succeeds");
-    assertEqual(r.calls.map((c) => c.name), [`${P}getJiraProjectIssueTypesMetadata`, `${P}createJiraIssue`], "jira_create: checks the issue type, then creates");
-    assertEqual(r.calls[0]!.args, { cloudId: "cloud-1", projectIdOrKey: "SAND" }, "jira_create: type check args");
+    assertEqual(r.calls.map((c) => c.name), [`${P}executeRead`, `${P}createJiraIssue`], "jira_create: checks the issue type, then creates");
+    assertEqual(r.calls[0]!.args, { name: "listJiraProjectIssueTypesMetadata", cloudId: "cloud-1", inputs: { projectIdOrKey: "SAND" } }, "jira_create: type check through executeRead with cloudId outside inputs");
     assertEqual(r.calls[1]!.args, { cloudId: "cloud-1", projectKey: "SAND", issueTypeName: "Story", summary: "Promote me", description: "Body of Promote me", contentFormat: "markdown" }, "jira_create: summary and description come from the task heading and body read through ot");
     assertEqual(r.result.structuredContent, { key: "SAND-99", url: `${BASE}/browse/SAND-99` }, "jira_create: returns {key, url} only");
     check(readFileSync(join(dir, "TASKS.org"), "utf-8").includes(":LINKED_ISSUES: [[jira:SAND-99]]"), "jira_create: writes [[jira:KEY]] to :LINKED_ISSUES: with ot issue add");
@@ -825,34 +715,33 @@ async function main(): Promise<void> {
         `/jira ${label}: one hidden trigger message with triggerTurn`,
       );
     };
-    await expect("get 77", buildGetTrigger(["SAND-77"]), "get resolves a bare number against #+JIRA_PROJECT");
+    await expect("clone 77", buildCloneTrigger(["SAND-77"]), "clone resolves a bare number against #+JIRA_PROJECT");
     await expect("clone SAND-1 SAND-2", buildCloneTrigger(["SAND-1", "SAND-2"]), "clone");
-    await expect("claim", buildClaimTrigger(["SAND-5", "SAND-6"]), "claim resolves the selected task's Jira keys in TypeScript");
-    await expect("comment Looks good", buildCommentTrigger(["SAND-5", "SAND-6"], "Looks good"), "comment");
     await expect("create --type Story", buildCreateTrigger(id, "SAND", "Story"), "create uses #+JIRA_PROJECT and the selected task id");
     check(loaded.userSent.length === 0, "/jira commands never send a user message");
     check(loaded.sent.every((s) => !s.m.content.includes("TASKS.org")), "/jira triggers name no task file");
 
     loaded.sent.length = 0;
-    await loaded.run("get bogus", dir);
-    check(loaded.sent.length === 0 && loaded.notes.some((n) => n.level === "error"), "/jira get: an invalid key notifies and sends nothing");
-    await loaded.run("comment", dir);
-    check(loaded.sent.length === 0, "/jira comment: an empty body sends nothing");
+    await loaded.run("clone bogus", dir);
+    check(loaded.sent.length === 0 && loaded.notes.some((n) => n.level === "error"), "/jira clone: an invalid key notifies and sends nothing");
+    for (const removed of ["get SAND-1", "claim", "comment hi"]) {
+      loaded.notes.length = 0;
+      await loaded.run(removed, dir);
+      check(loaded.sent.length === 0 && loaded.notes.some((n) => n.msg.startsWith("Unknown subcommand") && n.msg.includes("org-jira")), `/jira ${removed.split(" ")[0]}: removed; notifies and points at the org-jira skill`);
+    }
 
     const disconnected = load(false);
-    await disconnected.run("get SAND-1", dir);
-    await disconnected.run("claim", dir);
+    await disconnected.run("clone SAND-1", dir);
+    await disconnected.run("create", dir);
     check(disconnected.sent.length === 0 && disconnected.notes.every((n) => n.msg.includes("/mcp login atlassian")), "/jira: a disconnected MCP sends nothing and says /mcp login atlassian");
 
     const bare = makeProject({ cloudId: "cloud-1" });
     cleanup.push(bare);
     const none = load();
-    await none.run("claim", bare);
-    check(none.sent.length === 0 && none.notes.some((n) => n.msg.includes("No selected task")), "/jira claim: no selection sends nothing");
+    await none.run("create", bare);
+    check(none.sent.length === 0 && none.notes.some((n) => n.msg.includes("No selected task")), "/jira create: no selection sends nothing");
     const noKeys = addTask(bare, "No jira links", "[[https://github.com/a/b/issues/4][gh]]");
     ot(bare, "select", noKeys);
-    await none.run("claim", bare);
-    check(none.sent.length === 0 && none.notes.some((n) => n.msg.includes("no Jira-shaped")), "/jira claim: a task without Jira keys sends nothing");
     const noProject = makeProject({ project: false });
     cleanup.push(noProject);
     const selectedNoProject = addTask(noProject, "No project");
@@ -861,7 +750,7 @@ async function main(): Promise<void> {
     await refusing.run("create", noProject);
     check(refusing.sent.length === 0 && refusing.notes.some((n) => n.msg.includes("#+JIRA_PROJECT")), "/jira create: no project argument and no #+JIRA_PROJECT sends nothing and says how to set one");
     await refusing.run("create MBFW", noProject);
-    check(refusing.sent.length === 1 && refusing.sent[0]!.m.content === buildCreateTrigger(selectedNoProject, "MBFW", "Task"), "/jira create: a PROJECT argument is passed through; the tool enforces the SAND restriction");
+    check(refusing.sent.length === 1 && refusing.sent[0]!.m.content === buildCreateTrigger(selectedNoProject, "MBFW", "Task"), "/jira create: a PROJECT argument is passed through");
     await none.run("create", bare);
     check(none.sent.length === 1 && none.sent[0]!.m.content === buildCreateTrigger(noKeys, "SAND", "Task"), "/jira create: needs no Jira link on the selected task");
 

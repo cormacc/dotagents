@@ -5,7 +5,7 @@ description: "Jira semantics over org-tasks. Use for Jira keys (PROJ-123), /jira
 
 # Jira integration for org-tasks
 
-Extends [`org-tasks`](../org-tasks/SKILL.md) with Jira-specific authoring conventions and workflows. Use when a task references a Jira issue, or the user asks to get / clone / claim / comment / transition / create a Jira issue, or wants to know the Atlassian MCP connection state.
+Extends [`org-tasks`](../org-tasks/SKILL.md) with Jira-specific authoring conventions and workflows. Use when a task references a Jira issue, or the user asks to summarise / clone / claim / comment on / transition / create a Jira issue, or wants to know the Atlassian MCP connection state.
 
 This skill owns Jira *semantics*. It works in any harness that has the Atlassian MCP server and the `ot` CLI; pi, `codemode`, and the pi `jira` extension are optional (see [Pi: the `jira` extension](#pi-the-jira-extension-optional-accelerator)). The underlying file format (`:LINKED_ISSUES:` drawer, `#+LINK:` declarations, badge rendering, browser open) is owned by `org-tasks` and, in pi, the [`tasks` extension](../../pi/extensions/tasks/README.md#linked-external-issues); it is tracker-agnostic. Issue-key format, cloudId resolution rules, and the exact Jira-token filter live in [`references/protocol.md`](references/protocol.md).
 
@@ -16,6 +16,12 @@ All Jira read/write goes through the `atlassian` MCP server. This skill names it
 The server must be authenticated before any workflow. If a call fails with an authentication error, tell the user to reconnect rather than retrying. In pi the reconnect command is `/mcp login atlassian` (or `pi mcp login atlassian` from a shell); in other harnesses use that harness's MCP login.
 
 Dispatch a tool call however your harness does it. Request only the fields a flow needs and keep the raw tool result out of your answer. Registered tools do not prove authorised access; distinguish authentication failures from permission or credit failures. In pi, MCP tools are not declared to the model; they are called from a `codemode` script (`tools.mcp__atlassian__getJiraIssue({...})`), so only what the script returns enters the context.
+
+The server is Atlassian MCP v2 (`https://mcp.atlassian.com/v2/mcp`). Atlassian lists the tools on its supported-tools page (support.atlassian.com/atlassian-ai-gateway/docs/supported-tools/). Read argument schemas from the live tool declarations (in pi, `describeTool("mcp__atlassian__<tool>")`), not from memory: several v2 argument names differ from v1.
+
+### Deferred operations
+
+The server declares only its Primary tools, for example `getJiraIssue`, `searchJiraIssuesUsingJql`, `createJiraIssue`, `editJiraIssue`, `transitionJiraIssue`, `addOrEditJiraIssueComment`, `getConfluenceContent` and `searchConfluence`. Every other operation is deferred: find it with `discover` (a natural-language query returns the operation name, its runner and its inputs), then call that runner -- `executeRead`, `executeWrite` or `executeDestructive` -- with `{name, cloudId, inputs}`. Put `cloudId` at the top level, never inside `inputs`. Never guess an operation name. The workflows below use two deferred reads: `listJiraIssueTransitions` and `listJiraProjectIssueTypesMetadata`. The `{name, cloudId, inputs}` shape comes from Atlassian's skill tool reference and a third-party report; it is not yet checked against this site.
 
 ## Workflows
 
@@ -36,7 +42,7 @@ For each Jira-shaped token:
 
 1. Ensure the server is connected; if not, ask the user to reconnect and proceed without blocking the plan.
 2. Resolve the cloudId.
-3. Fetch the parent with `getJiraIssue` (summary, status, issue type, priority, assignee, full description, parent key, relevant issue links and update time). `jira_get` is a compact display, not a substitute for this planning read. Request markdown; preserve ADF when the server returns it.
+3. Fetch the parent with `getJiraIssue` (summary, status, issue type, priority, assignee, full description, parent key, relevant issue links and update time). A compact summary is not a substitute for this planning read. Request markdown; preserve ADF when the server returns it.
 4. Walk children only while they materially shape scope. Epics use `"parent" = KEY` (or legacy `"Epic Link" = KEY`). Tasks/Stories/Bugs use `parent = KEY`. Stop at done/out-of-scope branches or beyond two levels below the linked issue.
 5. If connected context could resolve a scope question, use the [read-only exploration procedure](references/atlassian-exploration.md#portable-procedure) to discover related Jira requirements or Confluence specifications/decisions. Use natural-language Rovo `search` when the starting source is unknown; use JQL/CQL for precise filters. Graph discovery is optional, one hop and subject to the reference's call budget, not automatic on each resume. Read selected source bodies before relying on search previews or graph metadata. The same procedure applies when starting from a Jira-related Confluence page without a linked local task.
 6. Distil the walk with source IDs/URLs. Name each linked parent and why it frames the work. Include in-scope children only when they affect the plan. Record blockers, partial failures, omitted candidates, unconsumed cursors, truncation and server warnings. Surface gaps in `* Open questions`. Do **not** mint Jira issues or graph relationships during this read-only walk. Jira keys are never org `:CUSTOM_ID:` values -- link Jira-derived local tasks via `:LINKED_ISSUES:`.
@@ -48,32 +54,23 @@ Re-fetch on later sessions rather than caching raw Jira JSON or ADF. Keep raw bo
 1. Call `atlassianUserInfo`. A result means connected.
 2. An authentication error or a missing `atlassian` tool means disconnected: say so and give the reconnect instruction above.
 
-### Get (`/jira get <KEY>`)
+### Summarise an issue
 
-Read-only: print a compact per-key block. No file writes.
+Read-only: a compact per-key display. No file writes. There is no `/jira` command for it; the user asks in prose.
 
 1. Validate each `KEY` against `^[A-Z][A-Z0-9_]+-\d+$`. A bare number gets `#+JIRA_PROJECT-` prepended; refuse it when the keyword is unset.
 2. Resolve the cloudId.
-3. Call `getJiraIssue` with `cloudId`, `issueIdOrKey`, `fields` set to `["summary","priority","labels","description","issuetype","parent","subtasks","status","assignee","reporter","issuelinks","updated","versions","fixVersions","components","comment"]` and `responseContentFormat: "markdown"`. Do not request `*all` or expand custom fields. `versions` is the Affects versions field. The description can still come back as an ADF document (for example an empty one, `{"type":"doc","version":1,"content":[]}`): use its text, and treat an empty one as no description.
-4. Render one block per key, never raw JSON. Every field gets a line in this order, and an empty field reads `none`, so the reader can see the block is complete:
-   - heading `KEY - summary [status]`;
-   - `Priority: <priority>; type: <type>; labels: <labels>`;
-   - `Components:`, `Affects versions:` and `Fix versions:` as comma-separated names;
-   - `Assignee:` and `Reporter:` display names;
-   - `Updated:` as `YYYY-MM-DD`;
-   - `Parent: KEY - summary`;
-   - `Subtasks (n):` and `Issue links (n):` with up to 5 `- ...` lines and a `+N more` line; an issue link reads `- <relation> KEY - summary`, where the relation is the link type's outward phrase for an `outwardIssue` and its inward phrase for an `inwardIssue`;
-   - `Comments: <comment.total>`, never the comment bodies;
-   - `Description:` the first paragraph capped at 300 characters, with `...` for truncation;
-   - a footer link `<base>/browse/KEY` when the `#+LINK: jira` template is standard.
-5. Separate keys with a blank line.
+3. Call `getJiraIssue` with `cloudId`, `issueIdOrKey`, `fields` set to `["summary","status","priority","issuetype","labels","description","parent","subtasks","assignee","reporter","updated","versions","fixVersions","components","issuelinks","comment"]` and `responseContentFormat: "markdown"`. Do not request `*all` or expand custom fields. `versions` is the Affects versions field. The description can still come back as an ADF document (for example an empty one, `{"type":"doc","version":1,"content":[]}`); treat an empty one as no description.
+4. Show one short block per key, never raw JSON: key, summary and status; priority, type and labels; components and versions; assignee, reporter and update date; parent; up to 5 subtasks and issue links with their totals; the comment count, never the comment bodies; the first description paragraph capped at 300 characters; and `<base>/browse/KEY` when the `#+LINK: jira` template is standard. Write `none` for an empty field so the reader can see the block is complete.
+
+In pi, run the [Summarise issues recipe](references/atlassian-exploration.md#summarise-issues) in one `codemode` call: it does step 3 and the filtering in step 4, and returns one small object per key.
 
 ### Clone (`/jira clone <KEY>`)
 
 Create a local task from a Jira issue. Never assemble the org heading or drawer by hand.
 
-1. Validate each `KEY` as for Get.
-2. Fetch the issue as in Get step 3, but with `fields` set to `["summary","priority","labels","description"]`; the clone needs no other field. Stop on any error.
+1. Validate each `KEY` as for Summarise.
+2. Fetch the issue as in Summarise step 3, but with `fields` set to `["summary","priority","labels","description"]`; the clone needs no other field. Stop on any error.
 3. Create the task with `ot`:
    ```
    ot create --section Improvements --linked-issue "[[jira:KEY]]" \
@@ -83,39 +80,39 @@ Create a local task from a Jira issue. Never assemble the org heading or drawer 
 4. React to the `ot` result: success returns the new `id`, `file` and `line`; a `duplicate-linked-issue` error means the issue is already cloned (cite the existing task); `section-not-found` means ask whether to retry with `--allow-create-section` or correct the section; any other error, surface its message.
 5. Summarise one bullet per key with the new heading and Jira URL.
 
-Smoke test against `SAND` only.
+Smoke test against `SAND`.
 
-### Claim (`/jira claim`)
+### Claim
 
 1. Find the Jira keys of the selected task (shared steps above). Refuse when none.
 2. Resolve the cloudId and call `atlassianUserInfo` once for `account_id`.
 3. For each key call `editJiraIssue` with `fields: {"assignee": {"accountId": "<account_id>"}}`.
 4. Report one line per key: success or the returned error. A failing key must not stop the others.
 
-### Comment (`/jira comment <markdown>`)
+### Comment
 
 1. Find the Jira keys of the selected task. Refuse when none.
 2. Resolve the cloudId.
-3. For each key call `addCommentToJiraIssue` with `commentBody` set to the markdown and `contentFormat: "markdown"` (the server converts to ADF).
+3. For each key call `addOrEditJiraIssueComment` with the markdown body. Read its argument names from the live declaration first: the v1 comment tool took `commentBody` and `contentFormat: "markdown"`, and the v2 names are not yet checked.
 4. Report one line per key.
 
 ### Create (`/jira create [PROJECT] [--type Task|Story|Bug|Epic]`)
 
 1. Project defaults to `#+JIRA_PROJECT`; refuse when neither the argument nor the keyword provides one. Type defaults to `Task`.
 2. Read the selected task with `ot show <id> --format json`: `summary` becomes the issue summary and `description` the issue description.
-3. Resolve the cloudId. Call `getJiraProjectIssueTypesMetadata` and stop, listing the available types, if the type is not among the returned `issueTypes[].name`.
+3. Resolve the cloudId. Call `executeRead` with `{name: "listJiraProjectIssueTypesMetadata", cloudId, inputs: {projectIdOrKey}}` and stop, listing the available types, if the type is not among the returned `issueTypes[].name`.
 4. Call `createJiraIssue` with `cloudId`, `projectKey`, `issueTypeName`, `summary`, `description` and `contentFormat: "markdown"`. Stop if the result has no `key`.
 5. Link the new issue back: `ot issue add <id> "[[jira:<key>]]"`. If this fails, report the new key and the manual fix; do not create the issue again.
 6. Confirm with the new key and URL.
 
-Smoke test against `SAND` only.
+Smoke test new write workflows against `SAND`.
 
 ### Transition (auto, optional)
 
 Reflect a local status change (`ot status <id> STARTED` or `DONE`) on every Jira-shaped token of that task:
 
 1. Find the task's Jira keys. Do nothing when there are none.
-2. Resolve the cloudId. For each key call `getTransitionsForJiraIssue`.
+2. Resolve the cloudId. For each key call `executeRead` with `{name: "listJiraIssueTransitions", cloudId, inputs: {issueIdOrKey}}`.
 3. Match a transition by name, case-insensitive, in order (see `references/protocol.md` for the mapping): `STARTED` to `Start Progress`, `In Progress`; `DONE` to `Done`, `Closed`, `Resolved`.
 4. Call `transitionJiraIssue` with `transition: {"id": "<id>"}` for the match. If no name matches, show the available transitions as a chooser instead of guessing; do nothing for that key.
 5. Report one line per key.
@@ -126,21 +123,22 @@ Run this only when the user asks for it or has enabled auto-transition. Never re
 
 In pi with the [`jira` extension](../../pi/extensions/jira/README.md) loaded, the `/jira` commands do not run the manual protocol above. They call deferred `jira_*` tools (callable from `codemode`) that perform the same flows deterministically in TypeScript and return only the fields each flow needs. The manual protocol above is the fallback: use it in any other harness, or in pi when the extension is not loaded.
 
-- The command handler resolves the keys in TypeScript (arguments and `#+JIRA_PROJECT`, or the selected task through `ot`) and sends the model one hidden line that names one `codemode` call, for example `return await tools.jira_get({"keys":["SAND-77"]});`. Run that call exactly once and show the result; do nothing else and do not re-derive the steps.
-- Tools: `jira_get`, `jira_clone`, `jira_claim`, `jira_comment`, `jira_create`, `jira_transition`. They have `deferred` exposure: they are not in your tool list and not listed in the `codemode` description, but a `codemode` script calls them as `tools.<name>(args)`.
-- Requirements planning/exploration uses the direct MCP read path above and the [optional pi recipes](references/atlassian-exploration.md#pi-recipes), not `jira_get`'s description preview. Keep deterministic task/write actions in `jira_*`; code mode does not roll back earlier calls when a later call fails.
-- Without a `/jira` trigger, for one of the six display/action workflows (for example the user asks in prose for a compact summary or to clone `SAND-75`): in pi, first check for the tools in a `codemode` script with `ALL_TOOLS.some((t) => t.name === "jira_get")`. If they exist, call the matching tool with the keys from the request (for example `return await tools.jira_get({"keys":["SAND-75"]});`) instead of the manual protocol, then show the result. Use `describeTool("jira_<name>")` if you need the argument schema. If they do not exist, use the manual protocol.
+- The command handler resolves the keys in TypeScript (arguments and `#+JIRA_PROJECT`, or the selected task through `ot`) and sends the model one hidden line that names one `codemode` call, for example `return await tools.jira_clone({"keys":["SAND-77"]});`. Run that call exactly once and show the result; do nothing else and do not re-derive the steps.
+- Tools: `jira_clone`, `jira_create`, `jira_transition`, for the flows that also read or write local tasks. They have `deferred` exposure: they are not in your tool list and not listed in the `codemode` description, but a `codemode` script calls them as `tools.<name>(args)`.
+- For everything else -- summarise, claim, comment, search, Confluence -- call the Atlassian MCP tools directly from `codemode`, following the workflows above. For a compact summary, use the [Summarise issues recipe](references/atlassian-exploration.md#summarise-issues). Requirements planning uses the direct read path above and the [optional pi recipes](references/atlassian-exploration.md#pi-recipes). Code mode does not roll back earlier calls when a later call fails.
+- Without a `/jira` trigger, when the user asks in prose to clone, create or transition: in pi, check for the tool in a `codemode` script with `ALL_TOOLS.some((t) => t.name === "jira_clone")`. If it exists, call it with the keys from the request instead of the manual protocol, then show the result. Use `describeTool("jira_<name>")` if you need the argument schema. If it does not exist, use the manual protocol.
 - `jira_clone` returns `[{key, status, ...}]` with `status` `inserted`, `duplicate` (cite `existingId`), `section_not_found` (ask whether to retry with `allowCreateSection: true`) or `error` (surface `message`).
-- The write tools refuse any key or project outside `SAND` before calling the server. `jira_transition` returns `{key, choices}` for a key whose transition names do not match, and performs nothing for it; list the choices to the user.
+- `jira_transition` returns `{key, choices}` for a key whose transition names do not match, and performs nothing for it; list the choices to the user.
+- The extension's `tool_call` hook asks the user to confirm each Atlassian write (see [Write confirmation](#write-confirmation)), including the writes that `jira_create` and `jira_transition` make. A declined or blocked write comes back as an error result: report it and do not retry.
 - With `{"autoTransition": true}` in `<agent dir>/jira-ext.json`, a `tasks:status-changed` event to STARTED or DONE sends the `jira_transition` trigger for the task's Jira keys.
 
 ## Question-handling
 
 Follow [../org-plan/SKILL.md#Executing from a change-record](../org-plan/SKILL.md#executing-from-a-change-record). Batch minor ambiguities into `* Open questions`. Raise design-affecting questions (extension API, data shape, cross-extension contract) immediately.
 
-## Sandbox
+## Write confirmation
 
-All write-path development and smoke testing runs against project `SAND`. Never call `editJiraIssue`, `addCommentToJiraIssue`, `createJiraIssue`, or `transitionJiraIssue` against any other project until the relevant plan stage is signed off.
+Every Atlassian write needs the user's consent: `createJiraIssue`, `editJiraIssue`, `transitionJiraIssue`, `addOrEditJiraIssueComment`, `createConfluenceContent`, `updateConfluenceContent`, `addTeamworkGraphContext`, and any operation run through `executeWrite` or `executeDestructive`. In pi the `jira` extension enforces this with a `tool_call` hook, which also covers writes from `codemode` scripts. Without a UI (print or JSON mode) the hook blocks the write. In another harness, ask the user before each write. Smoke-test a new write workflow against project `SAND` first.
 
 ## Offline / disconnected behaviour
 

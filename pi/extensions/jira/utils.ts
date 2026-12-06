@@ -105,28 +105,49 @@ export function resolveKey(
 /** Prefix of every tool name the native MCP client registers for the `atlassian` server. */
 export const ATLASSIAN_TOOL_PREFIX = "mcp__atlassian__";
 
-/** Write flows run against this project only until the workflows are signed off. */
-export const SANDBOX_PROJECT = "SAND";
+/** Fields `jira_clone` requests from `getJiraIssue`. */
+export const ISSUE_FIELDS = ["summary", "priority", "labels", "description"] as const;
 
-/** Fields the read flows (clone, get) request from `getJiraIssue`. */
-export const ISSUE_FIELDS = [
-  "summary",
-  "priority",
-  "labels",
-  "description",
-  "issuetype",
-  "parent",
-  "subtasks",
-  "status",
-  "assignee",
-  "reporter",
-  "issuelinks",
-  "updated",
-  "versions",
-  "fixVersions",
-  "components",
-  "comment",
+/**
+ * Atlassian MCP v2 tools that change Atlassian data: the Primary write tools
+ * and the runners for deferred write and destructive operations. Source:
+ * support.atlassian.com/atlassian-ai-gateway/docs/supported-tools/ (read
+ * 2026-12-06). `executeRead` and the read tools are absent on purpose.
+ */
+export const ATLASSIAN_WRITE_TOOLS = [
+  "createJiraIssue",
+  "editJiraIssue",
+  "transitionJiraIssue",
+  "addOrEditJiraIssueComment",
+  "createConfluenceContent",
+  "updateConfluenceContent",
+  "addTeamworkGraphContext",
+  "executeWrite",
+  "executeDestructive",
 ] as const;
+
+/** The bare Atlassian tool name when `toolName` is an Atlassian write tool, else null. */
+export function atlassianWriteName(toolName: string): string | null {
+  if (!toolName.startsWith(ATLASSIAN_TOOL_PREFIX)) return null;
+  const name = toolName.slice(ATLASSIAN_TOOL_PREFIX.length);
+  return (ATLASSIAN_WRITE_TOOLS as readonly string[]).includes(name) ? name : null;
+}
+
+const CONFIRM_CHARS = 600;
+
+/**
+ * Confirmation text for one Atlassian write: the deferred operation name for
+ * the `execute*` runners, then the arguments without `cloudId`, capped so a
+ * long body cannot fill the dialog.
+ */
+export function describeAtlassianWrite(name: string, input: unknown): string {
+  const args = input && typeof input === "object" ? { ...(input as Record<string, unknown>) } : {};
+  delete args.cloudId;
+  const op = name.startsWith("execute") && typeof args.name === "string" ? ` ${args.name}` : "";
+  const json = JSON.stringify(args, null, 1) ?? "{}";
+  const body = json.length > CONFIRM_CHARS ? `${json.slice(0, CONFIRM_CHARS)}... (${json.length} chars)` : json;
+  return `${name}${op}\n${body}`;
+}
 
 /** Local status -> Jira transition names, tried in order (case-insensitive). */
 export const TRANSITION_TARGETS = {
@@ -136,30 +157,13 @@ export const TRANSITION_TARGETS = {
 
 export type TransitionStatus = keyof typeof TRANSITION_TARGETS;
 
-/**
- * Throw unless every key is `PROJ-NNN`; with `sandbox`, also unless every key
- * belongs to {@link SANDBOX_PROJECT}. Runs before any MCP call.
- */
-export function assertKeys(keys: string[], sandbox: boolean): void {
+/** Throw unless every key is `PROJ-NNN`. Runs before any MCP call. */
+export function assertKeys(keys: string[]): void {
   if (keys.length === 0) throw new Error("No Jira keys given.");
   for (const key of keys) {
     if (!JIRA_KEY_RE.test(key)) {
       throw new Error(`Invalid Jira key \`${key}\`; expected PROJ-NNN (e.g. SAND-42).`);
     }
-    if (sandbox && !key.startsWith(`${SANDBOX_PROJECT}-`)) {
-      throw new Error(
-        `Refusing ${key}: write flows run against project ${SANDBOX_PROJECT} only until they are signed off.`,
-      );
-    }
-  }
-}
-
-/** Throw unless `project` is {@link SANDBOX_PROJECT}. */
-export function assertSandboxProject(project: string): void {
-  if (project !== SANDBOX_PROJECT) {
-    throw new Error(
-      `Refusing project ${project}: write flows run against project ${SANDBOX_PROJECT} only until they are signed off.`,
-    );
   }
 }
 
@@ -219,45 +223,13 @@ export function pickTransition<T extends { name: string }>(
   return null;
 }
 
-/** The fields of an issue that the read flows keep. */
+/** The fields of an issue that `jira_clone` keeps. */
 export interface IssueSummary {
   key: string;
   summary: string;
-  status: string | null;
   priority: string | null;
-  issuetype: string | null;
   labels: string[];
-  parent: { key: string; summary: string } | null;
-  subtasks: Array<{ key: string; summary: string }>;
   description: string | null;
-  assignee: string | null;
-  reporter: string | null;
-  /** `YYYY-MM-DD` of the last update. */
-  updated: string | null;
-  affectsVersions: string[];
-  fixVersions: string[];
-  components: string[];
-  /** Each link from this issue's side: `relation` is the outward or inward phrase. */
-  issueLinks: Array<{ relation: string; key: string; summary: string }>;
-  commentCount: number | null;
-}
-
-/** The `name` of each entry in a Jira list field (versions, components). */
-function names(list: unknown): string[] {
-  return Array.isArray(list)
-    ? list.map((v: any) => v?.name).filter((n: unknown): n is string => typeof n === "string")
-    : [];
-}
-
-function issueLinks(list: unknown): IssueSummary["issueLinks"] {
-  if (!Array.isArray(list)) return [];
-  return list.flatMap((l: any) => {
-    const out = l?.outwardIssue;
-    const other = out ?? l?.inwardIssue;
-    if (!other?.key) return [];
-    const relation = (out ? l?.type?.outward : l?.type?.inward) ?? l?.type?.name ?? "links to";
-    return [{ relation, key: other.key, summary: other.fields?.summary ?? "" }];
-  });
 }
 
 /** Text of an ADF node: text leaves joined, block children separated by a blank line. */
@@ -288,81 +260,10 @@ export function normalizeIssue(key: string, issue: any): IssueSummary {
   return {
     key,
     summary: f.summary ?? "",
-    status: f.status?.name ?? null,
     priority: f.priority?.name ?? null,
-    issuetype: f.issuetype?.name ?? null,
     labels: f.labels ?? [],
-    parent: f.parent
-      ? { key: f.parent.key, summary: f.parent.fields?.summary ?? "" }
-      : null,
-    subtasks: (f.subtasks ?? []).map((s: any) => ({
-      key: s.key,
-      summary: s.fields?.summary ?? "",
-    })),
     description: descriptionText(f.description),
-    assignee: f.assignee?.displayName ?? null,
-    reporter: f.reporter?.displayName ?? null,
-    updated: typeof f.updated === "string" ? f.updated.slice(0, 10) : null,
-    affectsVersions: names(f.versions),
-    fixVersions: names(f.fixVersions),
-    components: names(f.components),
-    issueLinks: issueLinks(f.issuelinks),
-    commentCount:
-      typeof f.comment?.total === "number"
-        ? f.comment.total
-        : Array.isArray(f.comment?.comments)
-          ? f.comment.comments.length
-          : null,
   };
-}
-
-const SUBTASK_CAP = 5;
-const PREVIEW_CHARS = 300;
-
-/** `Label: value`, or `Label: none` when the value is empty. */
-const field = (label: string, value: string | null | undefined): string =>
-  `${label}: ${value || "none"}`;
-
-/** `Label: none`, or `Label (n):` then up to {@link SUBTASK_CAP} `- item` lines and a `+N more` line. */
-function cappedList(label: string, items: string[]): string[] {
-  if (items.length === 0) return [`${label}: none`];
-  const out = [`${label} (${items.length}):`, ...items.slice(0, SUBTASK_CAP).map((i) => `- ${i}`)];
-  if (items.length > SUBTASK_CAP) out.push(`- +${items.length - SUBTASK_CAP} more`);
-  return out;
-}
-
-/**
- * Compact human-readable block for `jira_get`: every field has a line, and an
- * empty one reads `none`, so the block reads as complete. When empty fields were
- * omitted, an agent took the block as incomplete and re-fetched the raw issue.
- * No caller parses the block; the model shows it verbatim.
- */
-export function renderIssueBlock(issue: IssueSummary, baseUrl: string | null): string {
-  const lines = [
-    `${issue.key} - ${issue.summary}${issue.status ? ` [${issue.status}]` : ""}`,
-    `Priority: ${issue.priority ?? "none"}; type: ${issue.issuetype ?? "unknown"}; labels: ${
-      issue.labels.length > 0 ? issue.labels.join(", ") : "none"
-    }`,
-    field("Components", issue.components.join(", ")),
-    field("Affects versions", issue.affectsVersions.join(", ")),
-    field("Fix versions", issue.fixVersions.join(", ")),
-    field("Assignee", issue.assignee),
-    field("Reporter", issue.reporter),
-    field("Updated", issue.updated),
-    field("Parent", issue.parent && `${issue.parent.key} - ${issue.parent.summary}`),
-    ...cappedList("Subtasks", issue.subtasks.map((s) => `${s.key} - ${s.summary}`)),
-    ...cappedList("Issue links", issue.issueLinks.map((l) => `${l.relation} ${l.key} - ${l.summary}`)),
-    field("Comments", issue.commentCount === null ? null : String(issue.commentCount)),
-  ];
-  const paragraph = (issue.description ?? "").trim().split(/\n\s*\n/)[0] ?? "";
-  lines.push(
-    field(
-      "Description",
-      paragraph.length > PREVIEW_CHARS ? `${paragraph.slice(0, PREVIEW_CHARS)}...` : paragraph,
-    ),
-  );
-  if (baseUrl) lines.push(`${baseUrl}/browse/${issue.key}`);
-  return lines.join("\n");
 }
 
 // ── Hidden one-line triggers ────────────────────────────────────────────
@@ -376,20 +277,8 @@ function trigger(tool: string, args: unknown, then: string): string {
   return `Call \`codemode\` once with exactly this code, then ${then}: return await tools.${tool}(${JSON.stringify(args)});`;
 }
 
-export function buildGetTrigger(keys: string[]): string {
-  return trigger("jira_get", { keys }, "show the returned text verbatim and add nothing");
-}
-
 export function buildCloneTrigger(keys: string[]): string {
   return trigger("jira_clone", { keys }, "state each key's status in one line");
-}
-
-export function buildClaimTrigger(keys: string[]): string {
-  return trigger("jira_claim", { keys }, "state each key's outcome in one line");
-}
-
-export function buildCommentTrigger(keys: string[], body: string): string {
-  return trigger("jira_comment", { keys, body }, "state each key's outcome in one line");
 }
 
 export function buildCreateTrigger(taskId: string, project: string, type: string): string {
