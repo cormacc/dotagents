@@ -1,6 +1,6 @@
-;; Parallel deftest execution (org-tasks.test-runner) is opt-in per namespace;
-;; this is the one namespace it's enabled for (task 2fe1ce2a). Contract: any
-;; test mutating in-process state must be ^:serial.
+;; Parallel deftest execution (org-tasks.test-runner) is opt-in per namespace
+;; (task 2fe1ce2a). Contract: any test mutating in-process state must be
+;; ^:serial.
 (ns ^{:parallel-tests true} herdr-orch.cli-test
   (:require [babashka.fs :as fs]
             [herdr-orch.test-support :as support]

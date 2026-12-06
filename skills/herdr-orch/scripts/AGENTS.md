@@ -22,6 +22,8 @@ bb test-clojure herdr-orch.cli-test
 
 To iterate on one failing test, select its var: `bb test-clojure herdr-orch.cli-test/<test-name>`. You can give more than one selector. A namespace selector runs the whole namespace, even when a var selector names the same namespace.
 
+To see where suite time goes, set `OT_TEST_TIMING=N`: after the summary, the runner prints the wall time of each namespace and of the N slowest test vars. `herdr-orch.cli-test`, `herdr-orch.hc-test` and `herdr-orch.traits-test` run their vars in parallel (`^{:parallel-tests true}`), so a test there that redefines vars or changes other in-process state must be `^:serial`; the runner refuses an untagged `with-redefs`, `with-redefs-fn` or `alter-var-root`.
+
 Measurement-launch tests are tagged `^:linux-only`, because the contract refuses measurement on every platform other than Linux. On macOS the runner skips them and names them in one `skipped N Linux-only tests` line; a macOS pass is therefore not evidence for measurement behaviour.
 
 The Herdr tests use fake processes and per-test `ORCH_ASSIGNMENT_ROOT` directories. They must not write to the live `<git-root>/.tmp/herdr-orch/` tree.

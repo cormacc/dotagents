@@ -24,7 +24,11 @@
   A var marked `^:linux-only` tests behaviour that the code under test
   supports only on Linux. On any other `os.name` the runner does not run it,
   and prints one `skipped N Linux-only tests` line that names each var, so a
-  partial run cannot pass for a complete one."
+  partial run cannot pass for a complete one.
+
+  With `OT_TEST_TIMING` set to a positive integer N, the runner prints the
+  wall time of each namespace and of the N slowest test vars after the
+  summary, so a slow suite shows where its time goes."
   (:require [babashka.classpath :as cp]
             [babashka.fs :as fs]
             [clojure.java.io :as io]
@@ -219,6 +223,49 @@
                          :column col
                          :mutator mutator}))))))
 
+(def ^:private timings
+  "Collected `{:ns :var :ms}` rows when timing is on, else nil."
+  (atom nil))
+
+(defn- timing-limit
+  "Number of slowest vars to report, from OT_TEST_TIMING; nil when timing is off."
+  []
+  (let [n (some-> (System/getenv "OT_TEST_TIMING") str/trim not-empty parse-long)]
+    (when (and n (pos? n)) n)))
+
+(defn- record-time! [row]
+  (when @timings (swap! timings conj row)))
+
+(defn- timed
+  "Call `f`, and record its wall time under `row` when timing is on."
+  [row f]
+  (let [start (System/nanoTime)]
+    (try (f)
+         (finally (record-time! (assoc row :ms (quot (- (System/nanoTime) start) 1000000)))))))
+
+(defn- timing-report
+  "Var start times from clojure.test's begin/end-test-var events. Used for
+  namespaces that run through `clojure.test/test-ns`."
+  [report]
+  (let [starts (atom {})]
+    (fn [m]
+      (case (:type m)
+        :begin-test-var (swap! starts assoc (:var m) (System/nanoTime))
+        :end-test-var (when-let [start (get @starts (:var m))]
+                        (record-time! {:ns (:ns (meta (:var m))) :var (:var m)
+                                       :ms (quot (- (System/nanoTime) start) 1000000)}))
+        nil)
+      (report m))))
+
+(defn- print-timings! [limit]
+  (let [rows @timings
+        by-ns (->> rows (filter #(nil? (:var %))) (sort-by :ms >))
+        by-var (->> rows (filter :var) (sort-by :ms >) (take limit))]
+    (println "test-runner: namespace wall time (ms)")
+    (doseq [{:keys [ns ms]} by-ns] (println (format "%8d  %s" ms ns)))
+    (println (str "test-runner: " (count by-var) " slowest test vars (ms; parallel vars overlap)"))
+    (doseq [{:keys [var ms]} by-var] (println (format "%8d  %s" ms (symbol var))))))
+
 (defn- run-var-isolated
   "Runs one deftest var with its own bound *report-counters* ref and a
   private *test-out* buffer, returning {:output :counts}. Used for the
@@ -228,7 +275,7 @@
   (let [buf (StringWriter.)
         counters (ref t/*initial-report-counters*)]
     (binding [t/*test-out* buf t/*report-counters* counters]
-      (t/test-var v))
+      (timed {:ns (:ns (meta v)) :var v} #(t/test-var v)))
     {:output (str buf) :counts @counters}))
 
 (defn- assert-supported!
@@ -262,7 +309,7 @@
         parallel-vars (remove serial-var? vars)]
     (binding [t/*report-counters* (ref t/*initial-report-counters*)]
       (t/do-report {:type :begin-test-ns :ns ns-obj})
-      (doseq [v serial-vars] (t/test-var v))
+      (doseq [v serial-vars] (timed {:ns ns-obj :var v} #(t/test-var v)))
       (when (seq parallel-vars)
         (let [tasks (mapv (fn [v] (reify Callable (call [_] (run-var-isolated v)))) parallel-vars)
               futures (.invokeAll pool tasks)]
@@ -308,14 +355,23 @@
           (let [os-name (System/getProperty "os.name")]
             (skip-vars! (platform-skipped-vars nses os-name) os-name))
           (let [parallel? (fn [n] (boolean (:parallel-tests (meta (find-ns n)))))
-                pool (when (some parallel? nses) (Executors/newFixedThreadPool (pool-size)))]
+                pool (when (some parallel? nses) (Executors/newFixedThreadPool (pool-size)))
+                limit (timing-limit)]
+            (when limit (reset! timings []))
             (try
               ;; Dispatched in the same order `nses` was discovered/given (unchanged from
               ;; before), rather than grouping opted-in namespaces first.
-              (let [summaries (mapv (fn [n] (if (parallel? n) (run-parallel-ns n pool) (t/test-ns n))) nses)
+              (let [summaries (mapv (fn [n]
+                                      (timed {:ns n}
+                                             #(if (parallel? n)
+                                                (run-parallel-ns n pool)
+                                                (binding [t/report (if limit (timing-report t/report) t/report)]
+                                                  (t/test-ns n)))))
+                                    nses)
                     combined (apply merge-with + summaries)
                     summary (assoc combined :type :summary)]
                 (t/do-report summary)
+                (when limit (print-timings! limit))
                 (let [exit (+ (:fail combined 0) (:error combined 0))]
                   (System/exit (if (pos? exit) 1 0))))
               (finally (when pool (.shutdown pool)))))))))

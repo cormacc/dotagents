@@ -66,6 +66,33 @@
       (is (str/includes? (:err proc) "namespace/test-var"))
       (is (not (str/includes? (:out proc) "Ran "))))))
 
+(deftest timing-report-names-namespaces-and-slowest-vars
+  (let [env (assoc (into {} (System/getenv)) "OT_TEST_TIMING" "1")
+        timed @(process/process ["bb" "test-clojure" "org-tasks.doctor-test"]
+                                {:out :string :err :string :env env})
+        plain @(process/process ["bb" "test-clojure" "org-tasks.doctor-test"]
+                                {:out :string :err :string :env (dissoc env "OT_TEST_TIMING")})]
+    (is (zero? (:exit timed)) (:err timed))
+    (is (re-find #"namespace wall time \(ms\)\n\s+\d+  org-tasks\.doctor-test\n" (:out timed)) (:out timed))
+    (is (re-find #"1 slowest test vars .*\n\s+\d+  org-tasks\.doctor-test/[a-z-]+" (:out timed)) (:out timed))
+    (is (str/includes? (:out plain) "Ran ") "positive control: the plain run reports")
+    (is (not (str/includes? (:out plain) "wall time")))))
+
+(deftest parallel-namespaces-record-var-timings
+  ;; An outer timed run collects into the same atom; keep its rows.
+  (let [timings @#'runner/timings
+        outer @timings
+        pool (Executors/newFixedThreadPool 2)]
+    (try
+      (reset! timings [])
+      (binding [clojure.test/*test-out* (java.io.StringWriter.)]
+        (#'runner/run-parallel-ns 'org-tasks.test-runner-serial-fixture pool))
+      (let [vars (set (keep :var @timings))]
+        (is (seq vars) "the fixture's vars are timed")
+        (is (every? #(= 'org-tasks.test-runner-serial-fixture (ns-name (:ns (meta %)))) vars))
+        (is (every? (comp nat-int? :ms) @timings)))
+      (finally (reset! timings outer) (.shutdown pool)))))
+
 (deftest linux-only-vars-are-skipped-and-reported-off-linux
   (let [nses ['org-tasks.test-runner-platform-fixture]
         tagged #'org-tasks.test-runner-platform-fixture/linux-only-fixture

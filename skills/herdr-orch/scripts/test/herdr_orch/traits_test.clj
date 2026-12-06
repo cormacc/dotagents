@@ -1,4 +1,6 @@
-(ns herdr-orch.traits-test
+;; Parallel deftest execution: each test uses its own fixture directory and
+;; subprocess environment; a test that redefines vars must be ^:serial.
+(ns ^{:parallel-tests true} herdr-orch.traits-test
   (:require [babashka.fs :as fs]
             [herdr-orch.test-support :as support]
             [babashka.process :as process]

@@ -1,4 +1,6 @@
-(ns herdr-orch.hc-test
+;; Parallel deftest execution: every test uses its own fake-env directory and
+;; subprocess environment; a test that redefines vars must be ^:serial.
+(ns ^{:parallel-tests true} herdr-orch.hc-test
   (:require [babashka.fs :as fs]
             [babashka.process :as process]
             [cheshire.core :as json]
@@ -264,7 +266,7 @@
       (is (= "gone" (get-in (cli/result closed) [:result :status]))))
     (is (not-any? #(= "kill" (first %)) (cli/calls hc-log)))))
 
-(deftest hc-missing-executable-and-start-readiness-fail-clearly
+(deftest ^:serial hc-missing-executable-and-start-readiness-fail-clearly
   (with-redefs [fs/which (constantly nil)]
     (let [error (try (hc/invoke! ["get" "t1"]) nil (catch Exception e e))]
       (is (= "missing_executable" (get-in (ex-data error) [:response :error :code])))
