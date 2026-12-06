@@ -18,6 +18,7 @@ Baseline 2026-12-06, after the parallel test commands (commit 4325b02): `bb test
 *** In scope
 - `herdr-orch.cli-test`: triage every test; move each refusal, parsing or result-shape contract to a unit test on the function that decides it; keep CLI subprocess tests only for what needs a process.
 - Extracting those decision functions from `skills/herdr-orch/scripts/src/herdr_orch/cli.clj`, without behaviour change.
+- Reading the environment and working directory once at the CLI edge, and a guard test against direct reads elsewhere in the herdr-orch source.
 - The supervisor tests in `scripts/test-herdr-org-tasks.bb` and the timing tests in `scripts/test-herdr-orch-tree.bb`: a pure state machine driven by timed events, instead of real-time waits.
 - An in-process CLI seam, only if the steps above leave `bb test` above the target.
 *** Out of scope
@@ -45,6 +46,7 @@ Baseline 2026-12-06, after the parallel test commands (commit 4325b02): `bb test
   Rejected:
   - Opt-in `bb test-integration`: still slow, and the moved tests would run less often.
   - In-process CLI seam first: removes about 135 ms of start-up per call but keeps the volume of tests and their work; kept as a conditional last step.
+- Read the environment once, at the CLI edge (settled: user-approved -- over passing an environment argument through every function, and over 53 scattered `System/getenv` reads). A pure `env->settings` turns the snapshot into domain values; decision functions take values as arguments; only the I/O adapters read the per-call context, which extends the existing `backend/*context*`. This makes the extracted decision functions pure and gives the in-process seam its environment half.
 - Run the `bb test` commands in parallel (done, 4325b02): coverage unchanged, 202 s to about 92 s.
 - Order the cli-test work by summed time: managed-modules (28 tests, 117 s), worktree-remove (25, 37 s), collect-any (17, 24 s), close-abandon (7, 23 s), then the rest.
 
@@ -68,11 +70,27 @@ Acceptance criteria:
 - The list of commands with their kept wiring test is complete.
 No code change.
 
+** TODO Read the environment once at the CLI edge
+:PROPERTIES:
+:CUSTOM_ID: 11a054d2-756c-433b-a2cc-cfb874353963
+:CREATED: [2026-12-06 Sun 17:16]
+:BLOCKED-BY: task:968f8128-469a-4cde-94d7-f2505f9317e9
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 17:16]
+:END:
+Acceptance criteria:
+- -main takes one snapshot of the environment and working directory; a pure env->settings function turns it into :host, :parent, :settings and :paths values, with defaults and invalid-value handling covered by unit tests.
+- Decision functions take the values they need as arguments; only the I/O adapters read the per-call context (backend/*context*, extended with the settings).
+- A guard test fails when System/getenv, user.dir or fs/cwd appears in skills/herdr-orch/scripts/src outside the edge function.
+- No behaviour change: the existing cli-test, hc-test and herdr-test pass before the conversions start.
+
 ** TODO Convert the managed-modules tests
 :PROPERTIES:
 :CUSTOM_ID: a4ecb128-8549-4e6f-98a1-a1bc41a1f689
 :CREATED: [2026-12-06 Sun 16:51]
 :BLOCKED-BY: task:968f8128-469a-4cde-94d7-f2505f9317e9
+:BLOCKED-BY+: task:11a054d2-756c-433b-a2cc-cfb874353963
 :END:
 :LOGBOOK:
 - Created [2026-12-06 Sun 16:51]
@@ -87,6 +105,7 @@ Acceptance criteria:
 :CUSTOM_ID: f6775515-6723-44e6-b4e5-6b044925f002
 :CREATED: [2026-12-06 Sun 16:51]
 :BLOCKED-BY: task:968f8128-469a-4cde-94d7-f2505f9317e9
+:BLOCKED-BY+: task:11a054d2-756c-433b-a2cc-cfb874353963
 :END:
 :LOGBOOK:
 - Created [2026-12-06 Sun 16:51]
@@ -101,6 +120,7 @@ Acceptance criteria:
 :CUSTOM_ID: 678d273d-7521-417d-a340-809b3e776c05
 :CREATED: [2026-12-06 Sun 16:51]
 :BLOCKED-BY: task:968f8128-469a-4cde-94d7-f2505f9317e9
+:BLOCKED-BY+: task:11a054d2-756c-433b-a2cc-cfb874353963
 :END:
 :LOGBOOK:
 - Created [2026-12-06 Sun 16:51]
