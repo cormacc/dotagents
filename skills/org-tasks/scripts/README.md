@@ -46,7 +46,7 @@ bb test
 bb test-clojure org-tasks.doctor-test
 ```
 
-The local `bb.edn` delegates `bb test` to the repository-root task. The repository-root `bb test-clojure` command accepts only discovered `*_test.clj` namespaces. It rejects option-like and unknown arguments before namespace loading. Exit code is 0 on success, 1 on any test failure. Round-trip fixtures under `test/fixtures/round-trip/` must survive parse→serialize byte-identically.
+The local `bb.edn` delegates `bb test` to the repository-root task. The repository-root `bb test-clojure` command accepts discovered `*_test.clj` namespaces, and `namespace/test-var` selectors for single deftest vars. It rejects option-like arguments and unknown namespaces before namespace loading, and unknown test vars before any test runs. It clears the caller-session variables that `scripts/isolated-test-run.bb` lists, so a focused run inside a Herdr round or a Pi session sees the same environment as `bb test`. Exit code is 0 on success, 1 on any test failure. Round-trip fixtures under `test/fixtures/round-trip/` must survive parse→serialize byte-identically.
 
 ## Documentation map
 

@@ -271,13 +271,15 @@ Evidence:
 - design/log/2026-11-27-emacs-diff-review.org plan tasks carried [[task:...]] blockers (one line with two links); ot ready reported them [opaque] until rewritten with ot blocker add task:<UUID> (commit e12de09).
 - design/log/2026-08-07-herdr-orch-flexible-lifecycle-append-onl.org still holds 5 such :BLOCKED-BY: lines.
 
-** TODO Let the Clojure test runner select single test vars :skill:org_tasks:skill:herdr_orch:
+** DONE Let the Clojure test runner select single test vars :skill:org_tasks:skill:herdr_orch:
+CLOSED: [2026-12-06 Sun 02:03]
 :PROPERTIES:
 :CUSTOM_ID: 1123305c-03aa-4916-91ad-0106513e1de2
 :CREATED: [2026-11-27 Fri 17:48]
 :END:
 :LOGBOOK:
 - Created [2026-11-27 Fri 17:48]
+- State "DONE" from "TODO" [2026-12-06 Sun 02:03]
 :END:
 org-tasks.test-runner/run (used by bb test-clojure) accepts namespaces only. herdr-orch.cli-test takes about two minutes, so iteration on one failing test costs a full namespace run. Accept ns/var selectors (for example herdr-orch.cli-test/some-test) and document them in skills/herdr-orch/scripts/AGENTS.md section 'Tests'.
 
@@ -290,13 +292,17 @@ Origin:
 Evidence:
 Wide retro: full or whole-namespace runs of 2 to 6 minutes repeated across about 11 sessions in the window, with sleep waits and timeouts; agents built ad-hoc timing and reproduction scripts to isolate single tests.
 
-** TODO Clear HERDR_ORCH_* variables inside the test runners :skill:herdr_orch:
+** DONE Clear HERDR_ORCH_* variables inside the test runners :skill:herdr_orch:
+CLOSED: [2026-12-06 Sun 02:03]
 :PROPERTIES:
 :CUSTOM_ID: 72344444-0f23-44e8-b5af-63d813694ed7
 :CREATED: [2026-11-27 Fri 17:48]
+:STARTED: [2026-12-06 Sun 02:01]
 :END:
 :LOGBOOK:
 - Created [2026-11-27 Fri 17:48]
+- State "STARTED" from "TODO" [2026-12-06 Sun 02:01]
+- State "DONE" from "STARTED" [2026-12-06 Sun 02:03]
 :END:
 Delegated children inherit HERDR_ORCH_* variables, and skills/herdr-orch/scripts/AGENTS.md section 'Tests' asks for a manual env -u prefix before a cited suite run. Make scripts/isolated-test-run.bb and the test-clojure task clear these variables themselves (tests that need round metadata set it explicitly), then remove the manual rule after reading its RETROLOG history.
 

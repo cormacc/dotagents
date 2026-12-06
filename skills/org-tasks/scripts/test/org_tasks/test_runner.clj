@@ -55,29 +55,40 @@
                    sort)]
     nses))
 
+(defn- parse-selector
+  "Split an explicit argument into `{:ns sym :var sym-or-nil}`. A
+  `namespace/var` argument selects one deftest var."
+  [arg]
+  (let [sym (symbol arg)]
+    (if (namespace sym)
+      {:ns (symbol (namespace sym)) :var (symbol (name sym))}
+      {:ns sym :var nil})))
+
 (defn- invalid-explicit-namespace
-  "Return an error message when `arg` is not a discovered test namespace."
+  "Return an error message when `arg` does not name a discovered test
+  namespace, or a var in one."
   [discovered arg]
   (cond
     (str/starts-with? arg "-")
     (str "option-like test namespace argument: " arg)
 
-    (not (contains? discovered (symbol arg)))
+    (not (contains? discovered (:ns (parse-selector arg))))
     (str "unknown test namespace: " arg)))
 
 (defn- validate-explicit-namespaces!
-  "Return explicit test namespace symbols after validation against discovery."
+  "Return explicit selectors after validation of their namespaces against
+  discovery. Var names are checked after the namespaces load."
   [args]
   (let [discovered (set (discover-test-namespaces))]
     (doseq [arg args]
       (when-let [message (invalid-explicit-namespace discovered arg)]
         (throw (ex-info message {:argument arg}))))
-    (mapv symbol args)))
+    (mapv parse-selector args)))
 
 (defn- usage-error! [error]
   (binding [*out* *err*]
     (println "test-runner:" (.getMessage error))
-    (println "Usage: bb test [namespace ...]"))
+    (println "Usage: bb test [namespace | namespace/test-var ...]"))
   (System/exit 1))
 
 (defn- pool-size
@@ -100,6 +111,33 @@
          (mapcat #(vals (ns-interns (the-ns %))))
          (filter #(and (test-var? %) (:linux-only (meta %))))
          (sort-by #(str (symbol %))))))
+
+(defn- var-selection
+  "Map each namespace that has only var selectors to its selected var
+  objects. A bare namespace selector selects the whole namespace, so it
+  overrides var selectors for that namespace. Throws on a name that is not a
+  deftest var."
+  [selectors]
+  (let [whole (set (keep #(when-not (:var %) (:ns %)) selectors))]
+    (reduce (fn [acc {:keys [ns var]}]
+              (if (or (nil? var) (contains? whole ns))
+                acc
+                (let [v (ns-resolve (the-ns ns) var)]
+                  (when-not (and (var? v) (= (the-ns ns) (:ns (meta v))) (test-var? v))
+                    (throw (ex-info (str "unknown test var: " ns "/" var)
+                                    {:argument (str ns "/" var)})))
+                  (update acc ns (fnil conj #{}) v))))
+            {}
+            selectors)))
+
+(defn- deselect-vars!
+  "Remove `:test` from every test var in each namespace of `selection`
+  that is not selected, so that both run paths run only the selection."
+  [selection]
+  (doseq [[ns selected] selection
+          v (vals (ns-interns (the-ns ns)))
+          :when (and (test-var? v) (not (contains? selected v)))]
+    (alter-meta! v dissoc :test)))
 
 (defn- skip-vars!
   "Remove `:test` from each var, so that neither `clojure.test/test-ns` nor
@@ -245,19 +283,28 @@
   the aggregate :fail/:error counts feed the same exit-code logic.
 
   Args (parsed positionally):
-    [ns-symbol ...] - explicit namespace whitelist (optional)."
+    [selector ...] - explicit whitelist (optional). A selector is a test
+                     namespace, or `namespace/test-var` for one deftest var
+                     in it. A namespace selector overrides var selectors for
+                     the same namespace."
   [& args]
-  (let [nses (if (seq args)
-               (try
-                 (validate-explicit-namespaces! args)
-                 (catch clojure.lang.ExceptionInfo error
-                   (usage-error! error)))
+  (let [selectors (when (seq args)
+                    (try
+                      (validate-explicit-namespaces! args)
+                      (catch clojure.lang.ExceptionInfo error
+                        (usage-error! error))))
+        nses (if selectors
+               (vec (distinct (map :ns selectors)))
                (discover-test-namespaces))]
     (if (empty? nses)
       (do (binding [*out* *err*]
             (println "test-runner: no test namespaces found"))
           (System/exit 1))
       (do (doseq [n nses] (require n))
+          (deselect-vars! (try
+                            (var-selection selectors)
+                            (catch clojure.lang.ExceptionInfo error
+                              (usage-error! error))))
           (let [os-name (System/getProperty "os.name")]
             (skip-vars! (platform-skipped-vars nses os-name) os-name))
           (let [parallel? (fn [n] (boolean (:parallel-tests (meta (find-ns n)))))

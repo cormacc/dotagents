@@ -20,11 +20,13 @@ Run only the main Herdr orchestration namespace from the repository root:
 bb test-clojure herdr-orch.cli-test
 ```
 
+To iterate on one failing test, select its var: `bb test-clojure herdr-orch.cli-test/<test-name>`. You can give more than one selector. A namespace selector runs the whole namespace, even when a var selector names the same namespace.
+
 Measurement-launch tests are tagged `^:linux-only`, because the contract refuses measurement on every platform other than Linux. On macOS the runner skips them and names them in one `skipped N Linux-only tests` line; a macOS pass is therefore not evidence for measurement behaviour.
 
 The Herdr tests use fake processes and per-test `ORCH_ASSIGNMENT_ROOT` directories. They must not write to the live `<git-root>/.tmp/herdr-orch/` tree.
 
-Before you cite a suite result, run it with the `HERDR_ORCH_*` variables unset, for example `env -u HERDR_ORCH_TASK bb test-clojure herdr-orch.cli-test`. A delegated child inherits those variables, and they can hide a test's dependence on them.
+`bb test` and `bb test-clojure` clear the caller-session variables (`HERDR_*`, which includes `HERDR_ORCH_*`, `HC_*`, and the Pi session variables) before the tests run, and `bb test-clojure` names each variable that it cleared on stderr. A delegated child inherits those variables, and they can hide a test's dependence on them. A test that needs round metadata sets it explicitly. `org-tasks.test-runner-env-test` fails if a test process can see a `HERDR_ORCH_*` variable.
 
 - Resolve a wrapper's delegate to an absolute executable path before prepending wrapper directories to `PATH`.
 - Keep runtime and temporary-directory roots outside the checkout for every run, including focused runs and mutation copies: a fixture that must not be a Git repository otherwise finds the enclosing repository. Use short runtime paths for nested Unix sockets. Keep authored runners and evidence under repository `.tmp/`.

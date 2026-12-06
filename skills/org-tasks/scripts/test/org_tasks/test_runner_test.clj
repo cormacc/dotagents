@@ -24,8 +24,47 @@
   (doseq [arg ["--not-a-test-namespace" "org-tasks.unknown-test"]]
     (let [proc (run-test-runner arg)]
       (is (= 1 (:exit proc)) (:err proc))
-      (is (str/includes? (:err proc) "Usage: bb test [namespace ...]"))
+      (is (str/includes? (:err proc) "Usage: bb test [namespace | namespace/test-var ...]"))
       (is (not (str/includes? (:err proc) "Could not locate"))))))
+
+(deftest test-clojure-clears-herdr-orch-round-variables
+  (let [env (assoc (into {} (System/getenv)) "HERDR_ORCH_TASK" "probe-task")
+        in-process (str "(require 'babashka.classpath)"
+                        "(babashka.classpath/add-classpath \"skills/org-tasks/scripts/test\")"
+                        "((requiring-resolve 'org-tasks.test-runner/run) \"org-tasks.test-runner-env-test\")")
+        direct @(process/process ["bb" "-e" in-process] {:out :string :err :string :env env})
+        task @(process/process ["bb" "test-clojure" "org-tasks.test-runner-env-test"]
+                               {:out :string :err :string :env env})]
+    (is (= 1 (:exit direct)) "positive control: the env test sees a variable that the runner keeps")
+    (is (zero? (:exit task)) (str (:out task) (:err task)))
+    (is (str/includes? (:err task) "cleared caller-session variables:"))
+    (is (str/includes? (:err task) "HERDR_ORCH_TASK"))
+    (is (str/includes? (:out task) "Ran 1 tests"))))
+
+(deftest namespace-var-selectors-run-only-the-selected-vars
+  (testing "one var runs alone"
+    (let [proc (run-test-runner "org-tasks.doctor-test/invalid-task-blocker")]
+      (is (zero? (:exit proc)) (:err proc))
+      (is (str/includes? (:out proc) "Ran 1 tests") (:out proc))))
+  (testing "two vars in one namespace run together"
+    (let [proc (run-test-runner "org-tasks.doctor-test/invalid-task-blocker"
+                                "org-tasks.doctor-test/valid-task-blocker-no-finding")]
+      (is (zero? (:exit proc)) (:err proc))
+      (is (str/includes? (:out proc) "Ran 2 tests") (:out proc))))
+  (testing "a namespace selector overrides a var selector for that namespace"
+    (let [whole (run-test-runner "org-tasks.doctor-test")
+          mixed (run-test-runner "org-tasks.doctor-test/invalid-task-blocker" "org-tasks.doctor-test")
+          ran #(second (re-find #"Ran (\d+) tests" (:out %)))]
+      (is (zero? (:exit mixed)) (:err mixed))
+      (is (some? (ran whole)) "positive control: the whole namespace reports a count")
+      (is (= (ran whole) (ran mixed)))
+      (is (not= "1" (ran whole)))))
+  (testing "an unknown var fails with usage and runs nothing"
+    (let [proc (run-test-runner "org-tasks.doctor-test/no-such-test")]
+      (is (= 1 (:exit proc)))
+      (is (str/includes? (:err proc) "unknown test var: org-tasks.doctor-test/no-such-test"))
+      (is (str/includes? (:err proc) "namespace/test-var"))
+      (is (not (str/includes? (:out proc) "Ran "))))))
 
 (deftest linux-only-vars-are-skipped-and-reported-off-linux
   (let [nses ['org-tasks.test-runner-platform-fixture]

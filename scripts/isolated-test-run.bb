@@ -54,12 +54,37 @@
   {:prefixes ["HC_" "HERDR_"]
    :names #{"PI_SESSION_FILE" "PI_SESSION_ID" "PI_MODEL" "PI_PROVIDER" "PI_REASONING_LEVEL"}})
 
+(defn caller-session-var?
+  "True when the variable name `k` is in `caller-session-env`."
+  [k]
+  (let [{:keys [prefixes names]} caller-session-env]
+    (boolean (or (contains? names k) (some #(str/starts-with? k %) prefixes)))))
+
+(defn without-caller-session-env
+  "`env` without `caller-session-env`."
+  [env]
+  (into {} (remove (comp caller-session-var? key)) env))
+
 (defn suite-env
   "`env` without `caller-session-env`, with TMPDIR set to `root`."
   [env root]
-  (let [{:keys [prefixes names]} caller-session-env
-        caller? (fn [k] (or (contains? names k) (some #(str/starts-with? k %) prefixes)))]
-    (assoc (into {} (remove (comp caller? key)) env) "TMPDIR" root)))
+  (assoc (without-caller-session-env env) "TMPDIR" root))
+
+(defn rerun-without-caller-session-env!
+  "When this process has a `caller-session-env` variable, run `bb` with `argv` in a child
+  process without them, and exit with the child's exit code. Otherwise return nil.
+
+  The `test-clojure` task runs tests in its own process, which cannot unset a variable. A
+  delegated child inherits HERDR_ORCH_* round metadata, which can hide a test's dependence
+  on it, so a direct focused run must drop the variables just as `run-suites` does."
+  [argv]
+  (let [env (into {} (System/getenv))
+        cleared (sort (filter caller-session-var? (keys env)))]
+    (when (seq cleared)
+      (binding [*out* *err*]
+        (println (str "test-runner: cleared caller-session variables: " (str/join " " cleared))))
+      (System/exit (:exit @(process/process (into ["bb"] argv)
+                                            {:inherit true :env (without-caller-session-env env)}))))))
 
 (defn run-suites
   "Run each `bb` argument vector in `commands` with java.io.tmpdir and TMPDIR set to one fresh root outside the repository, and without `caller-session-env`.

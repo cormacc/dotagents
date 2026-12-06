@@ -21,6 +21,12 @@
            (:failures (ex-data error))))
     (is (str/includes? (str out) "2 of 3 test commands failed"))))
 
+(deftest caller-session-variables-are-removed
+  (is (= {"PATH" "/bin" "HOME" "/h" "PI_CODING_AGENT_DIR" "/p"}
+         (without-caller-session-env
+          {"PATH" "/bin" "HOME" "/h" "PI_CODING_AGENT_DIR" "/p"
+           "HERDR_ORCH_TASK" "t" "HERDR_ENV" "1" "HC_TERMINAL_ID" "x" "PI_SESSION_ID" "s"}))))
+
 (deftest all-commands-passing-returns-normally
   (is (nil? (binding [*out* (java.io.StringWriter.)]
               (run-suites [["-e" "nil"] ["-e" "nil"]])))))

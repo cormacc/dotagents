@@ -33,8 +33,11 @@
   prompt-cache-ttl {:doc "Compare logged five-minute Anthropic cache costs with one-hour bounds"
                     :task (load-file "scripts/analyse-anthropic-cache-ttl.bb")}
 
-  test-clojure {:doc  "Run the org-tasks and herdr-orch Clojure test suites"
-                :task (do (require 'babashka.classpath)
+  test-clojure {:doc  "Run the org-tasks and herdr-orch Clojure test suites (args: namespace or namespace/test-var)"
+                :task (do (load-file "scripts/isolated-test-run.bb")
+                          ((resolve 'rerun-without-caller-session-env!)
+                           (into ["test-clojure"] *command-line-args*))
+                          (require 'babashka.classpath)
                           (doseq [path ["skills/org-tasks/scripts/test"
                                         "skills/herdr-orch/scripts/test"]]
                             ((requiring-resolve 'babashka.classpath/add-classpath) path))
