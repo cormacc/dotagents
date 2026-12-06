@@ -52,6 +52,7 @@
     "pi/extensions/emacsclient",
     "pi/extensions/herdr-orch",
     "pi/extensions/lib",
+    "emacs/herdr-tabs",
     "skills/org-tasks",
     "skills/org-plan",
     "skills/org-jira",
