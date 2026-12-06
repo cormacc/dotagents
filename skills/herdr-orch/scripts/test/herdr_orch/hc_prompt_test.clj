@@ -108,7 +108,7 @@
     (is (= "agent_prompt_stalled" (:error result)) result)))
 
 (deftest a-slow-native-client-cannot-reset-or-outlive-the-caller-budget
-  (let [fixture (fixtures/hc-env {"FAKE_HC_SEND_DELAY_MS" "2000"})
+  (let [fixture (fixtures/hc-env {"FAKE_HC_SEND_DELAY_MS" "10000"})
         executable (str (fs/path (:dir fixture) "hc"))
         spawn process/process
         started (System/nanoTime)
@@ -116,12 +116,14 @@
                               process/process (fn [argv opts]
                                                 (spawn (assoc (vec argv) 0 executable)
                                                        (assoc opts :env (:env fixture))))]
-                  (try (hc/prompt! "t1" "task" {:wait true :until ["working"] :timeout 200})
+                  (try (hc/prompt! "t1" "task" {:wait true :until ["working"] :timeout 1000})
                        (catch Exception e (get-in (ex-data e) [:response :error :code]))))
         elapsed-ms (/ (- (System/nanoTime) started) 1000000)]
     (is (= "timeout" outcome))
     (is (re-find #"(?m)^send" (slurp (:hc-log fixture))))
-    (is (< elapsed-ms 1000) (str "caller budget escaped: " elapsed-ms " ms"))))
+    ;; The budget is wide enough for the fake client to log its send under a loaded test
+    ;; run; the send delay is ten times the budget, so an escaped budget still shows.
+    (is (< elapsed-ms 5000) (str "caller budget escaped: " elapsed-ms " ms"))))
 
 (deftest non-waiting-prompt-keeps-the-native-submission-path
   (let [native {:turn 1} result (prompt-scenario {:native native :opts {}})]

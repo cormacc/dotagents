@@ -1543,7 +1543,7 @@
   ;; Gating shapes the prompt only: a gated-out child that publishes PROCESS anyway is
   ;; still captured normally.
   (let [{:keys [env dir]} (fake-env {"FAKE_PUBLISH_PROCESS" "unsolicited → behavioral → still accepted"})
-        proc (call! env "task" "run" "scout" "--task" "gated out but publishes" "--timeout" "200")
+        proc (call! env "task" "run" "scout" "--task" "gated out but publishes" "--timeout" "20000")
         task (get-in (result proc) [:result :task])
         entry (json/parse-string (slurp (str (fs/path dir ".tmp" "herdr-orch" "ledger" (str task ".json")))) true)]
     (is (= "COMPLETE" (get-in (result proc) [:result :status])))
@@ -1586,7 +1586,7 @@
         (is (str/includes? (slurp from-file) "PROCESS:\n- missing env → guardrail → preflight the env\n--- END HERDR RESULT ---")))))
   ;; End to end: a published section survives capture onto the ledger entry.
   (let [{:keys [env dir]} (fake-env {"FAKE_PUBLISH_PROCESS" "stale doc → guardrail → read the contract first"})
-        proc (call! env "task" "run" "worker" "--task" "process capture" "--timeout" "200")
+        proc (call! env "task" "run" "worker" "--task" "process capture" "--timeout" "20000")
         task (get-in (result proc) [:result :task])
         entry (json/parse-string (slurp (str (fs/path dir ".tmp" "herdr-orch" "ledger" (str task ".json")))) true)]
     (is (zero? (:exit proc)) (:err proc))
@@ -1596,7 +1596,7 @@
   ;; A hand-assembled six-item section degrades to five at capture: the result stays
   ;; COMPLETE and capture is otherwise unaffected, because PROCESS never gates it.
   (let [{:keys [env log dir]} (fake-env {"FAKE_PUBLISH_PROCESS" (str/join "\n- " (map #(str "s" % " → c → r" %) (range 6)))})
-        proc (call! env "task" "run" "worker" "--task" "process overflow" "--timeout" "200")
+        proc (call! env "task" "run" "worker" "--task" "process overflow" "--timeout" "20000")
         task (get-in (result proc) [:result :task])
         entry (json/parse-string (slurp (str (fs/path dir ".tmp" "herdr-orch" "ledger" (str task ".json")))) true)]
     (is (zero? (:exit proc)) (:err proc))
@@ -1607,7 +1607,7 @@
     (is (not-any? #(= ["pane" "close"] (vec (take 2 %))) (calls log))))
   ;; Six findings are kept in full at capture and flagged on the entry and the result.
   (let [{:keys [env dir]} (fake-env {"FAKE_PUBLISH_FINDINGS" (str/join "\n- " (map #(str "f" %) (range 6)))})
-        proc (call! env "task" "run" "worker" "--task" "findings overflow" "--timeout" "200")
+        proc (call! env "task" "run" "worker" "--task" "findings overflow" "--timeout" "20000")
         task (get-in (result proc) [:result :task])
         entry (json/parse-string (slurp (str (fs/path dir ".tmp" "herdr-orch" "ledger" (str task ".json")))) true)]
     (is (zero? (:exit proc)) (:err proc))
@@ -1628,7 +1628,7 @@
 (deftest child-session-is-recorded-by-every-hook
   (testing "the herdr/start! return is used when it already carries the session"
     (let [{:keys [env dir log]} (fake-env {"FAKE_SESSION_FROM" "start"})
-          proc (call! env "task" "run" "worker" "--task" "session at start" "--timeout" "200")
+          proc (call! env "task" "run" "worker" "--task" "session at start" "--timeout" "20000")
           entry (ledger-entry dir (get-in (result proc) [:result :task]))]
       (is (= "COMPLETE" (get-in (result proc) [:result :status])))
       ;; The whole map, not `value` alone: `value` is meaningless without `kind`.
@@ -1638,7 +1638,7 @@
       (is (not-any? #(= ["pane" "close"] (vec (take 2 %))) (calls log)))))
   (testing "a session absent at start is backfilled by the capture-time agent get"
     (let [{:keys [env dir]} (fake-env {"FAKE_SESSION_FROM" "get"})
-          proc (call! env "task" "run" "worker" "--task" "session after prompt" "--timeout" "200")
+          proc (call! env "task" "run" "worker" "--task" "session after prompt" "--timeout" "20000")
           entry (ledger-entry dir (get-in (result proc) [:result :task]))]
       (is (= "COMPLETE" (get-in (result proc) [:result :status])))
       (is (= "path" (get-in entry [:child-session :kind])))
@@ -1680,7 +1680,7 @@
       (is (= "/tmp/fake-child-session.jsonl" (get-in entry [:child-session :value])))))
   (testing "a session-less AgentInfo raises nothing and the spawn still succeeds"
     (let [{:keys [env dir]} (fake-env {"FAKE_SESSION_FROM" "none"})
-          proc (call! env "task" "run" "worker" "--task" "no session anywhere" "--timeout" "200")
+          proc (call! env "task" "run" "worker" "--task" "no session anywhere" "--timeout" "20000")
           entry (ledger-entry dir (get-in (result proc) [:result :task]))]
       (is (zero? (:exit proc)) (:err proc))
       (is (= "COMPLETE" (get-in (result proc) [:result :status])))
@@ -1928,7 +1928,7 @@
 
 (deftest missing-artifact-is-non-final-and-consumed
   (let [{:keys [env log]} (fake-env {"FAKE_PUBLISH_ARTIFACT" "nonexistent/subagent-artifact :: missing"})
-        proc (call! env "task" "run" "worker" "--task" "bad artifact" "--timeout" "200")
+        proc (call! env "task" "run" "worker" "--task" "bad artifact" "--timeout" "20000")
         task (get-in (result proc) [:result :task])]
     (is (zero? (:exit proc)) (:err proc))
     (is (= "invalid" (get-in (result proc) [:result :status])))
@@ -1945,7 +1945,7 @@
 ;; task rather than relying on a continued child's stale injected task identity.
 (deftest waiting-publication-instruction-is-non-blocking-and-names-its-round
   (let [{:keys [env prompt-file dir]} (fake-env {})
-        blocking (call! env "task" "run" "worker" "--task" "blocking prompt" "--timeout" "200")
+        blocking (call! env "task" "run" "worker" "--task" "blocking prompt" "--timeout" "20000")
         blocking-prompt (slurp prompt-file)
         non-blocking (call! env "task" "start" "worker" "--task" "non-blocking prompt")
         task (get-in (result non-blocking) [:result :task])
@@ -5016,10 +5016,10 @@
       (is (empty? (closed-panes log)))))
   (testing "blocking waits return on a WAITING item"
     (let [{:keys [env]} (fake-env {"FAKE_PUBLISH_STATUS" "WAITING"})
-          run (:result (result (call! env "task" "run" "worker" "--task" "run wait" "--timeout" "200")))
+          run (:result (result (call! env "task" "run" "worker" "--task" "run wait" "--timeout" "20000")))
           start (call! env "task" "start" "worker" "--task" "collect wait")
           task (get-in (result start) [:result :task])
-          collected (:result (result (call! env "task" "collect" task "--wait" "--timeout" "200")))]
+          collected (:result (result (call! env "task" "collect" task "--wait" "--timeout" "20000")))]
       (doseq [captured [run collected]]
         (is (= "WAITING" (:status captured)))
         (is (false? (:terminal? captured)))))))
@@ -5029,8 +5029,8 @@
 ;; test. The terminal's RESULT line remains the round's base path even though item 2 is `.2`.
 (deftest fake-herdr-wait-publishes-a-waiting-then-terminal-stream
   (let [{:keys [env dir]} (fake-env {"FAKE_PUBLISH_STATUSES" "WAITING COMPLETE"})
-        first (:result (result (call! env "task" "run" "worker" "--task" "streaming wait" "--timeout" "200")))
-        second (:result (result (call! env "task" "collect" (:task first) "--wait" "--timeout" "200")))
+        first (:result (result (call! env "task" "run" "worker" "--task" "streaming wait" "--timeout" "20000")))
+        second (:result (result (call! env "task" "collect" (:task first) "--wait" "--timeout" "20000")))
         entry (ledger-entry* dir (:task first))]
     (is (= "WAITING" (:status first)))
     (is (= 1 (:item first)))
@@ -5227,7 +5227,7 @@
 (deftest continue-round-policy-governs-the-prompt-and-the-publish-path (as-process (fn []
   (testing "a blocking spawn continued without --wait runs the new round non-blocking"
     (let [{:keys [env log dir prompt-file]} (fake-env non-pi-parent)
-          run-proc (call! env "task" "run" "worker" "--task" "round one" "--timeout" "200")
+          run-proc (call! env "task" "run" "worker" "--task" "round one" "--timeout" "20000")
           prior (ledger-entry* dir (get-in (result run-proc) [:result :task]))
           {:keys [proc entry]} (continue! env dir prior "--task" "round two")
           prompt (slurp prompt-file)]
@@ -8688,7 +8688,7 @@
 (deftest history-compaction-guidance-follows-the-resolved-kind-through-spawn-and-continue
   (testing "a pi child is told to checkpoint its round, and a continued round names its own task"
     (let [{:keys [env dir prompt-file]} (fake-env {})
-          proc (call! env "task" "run" "worker" "--task" "round one" "--timeout" "200")
+          proc (call! env "task" "run" "worker" "--task" "round one" "--timeout" "20000")
           prior (ledger-entry* dir (get-in (result proc) [:result :task]))
           first-prompt (slurp prompt-file)]
       (is (= "pi" (:kind prior)))

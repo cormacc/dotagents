@@ -120,9 +120,9 @@
     (if (and n (pos? n)) n (.availableProcessors (Runtime/getRuntime)))))
 
 (def default-workers
-  "Measured on a 20-core workstation with `herdr-orch.cli-test`: 6 worker processes beat
-  10 and 20 (design/log/2026-12-06-test-suite-runtime.org)."
-  6)
+  "Measured on a 20-core workstation, with shards balanced from the last run's var times:
+  10 worker processes beat 6 (design/log/2026-12-06-test-suite-runtime.org)."
+  10)
 
 (defn- worker-count
   "Worker processes from OT_TEST_WORKERS when it is a positive integer, else `default-workers`."
