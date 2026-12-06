@@ -133,6 +133,8 @@ export interface RunOtOptions {
   globalArgs?: string[];
   /** Per-call timeout in ms. Default 10s. */
   timeoutMs?: number;
+  /** Extra environment variables for the `ot` process, added to this process's environment. */
+  env?: Record<string, string>;
 }
 
 /**
@@ -152,7 +154,10 @@ export async function runOt<T = unknown>(
   argv.push(...cmd);
 
   return await new Promise<OtEnvelope<T>>((resolve, reject) => {
-    const child = spawn(binary, argv, { cwd: opts.cwd, stdio: ["ignore", "pipe", "pipe"] });
+    const env = opts.env
+      ? { ...(globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env, ...opts.env }
+      : undefined;
+    const child = spawn(binary, argv, { cwd: opts.cwd, env, stdio: ["ignore", "pipe", "pipe"] });
     const stdoutChunks: Buffer[] = [];
     const stderrChunks: Buffer[] = [];
     const timeout = setTimeout(() => {

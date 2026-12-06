@@ -19,12 +19,14 @@ const pi: any = {
   exec: async () => ({ code: 0, stdout: "t", stderr: "" }),
   events: { emit: (topic: string, payload: unknown) => opened.push({ topic, payload }) },
 };
-const ctx: any = { cwd: scratch, mode: "rpc", hasUI: true, ui: {
+const ctx: any = { cwd: scratch, mode: "rpc", hasUI: true, sessionManager: { getSessionId: () => "overlay-session" }, ui: {
   editor: async (_title: string, initial: string) => { assert.match(initial, /design\/log\//); return approved; },
   notify: (text: string) => notices.push(text),
   custom: () => { throw new Error("non-visual prompt helper must not open an overlay"); },
   setWidget: () => { throw new Error("non-visual prompt helper must not set a widget"); },
 } };
+// Run from an agent shell, this process inherits PI_SESSION_ID; the overlay's own process does not.
+delete process.env.PI_SESSION_ID;
 try {
   await runOtResult(["init"], { root: scratch });
   const created = await otCreateTask({ summary: "Non-visual record" }, { root: scratch });
@@ -34,6 +36,8 @@ try {
   assert.deepEqual(messages[0]!.options, { deliverAs: "followUp" });
   assert.match(messages[0]!.text, /Develop a plan/);
   assert.match(readFileSync(join(scratch, "notes/nonvisual.org"), "utf8"), /\* Summary/);
+  assert.match(readFileSync(join(scratch, "notes/nonvisual.org"), "utf8"), /^#\+SESSION: pi:overlay-session /m,
+    "a record created from the overlay names the Pi session");
   const shown: any = await runOtResult(["show", created.id], { root: scratch });
   assert.equal(shown.task.importError, null);
   approved = undefined;

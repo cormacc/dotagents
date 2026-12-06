@@ -88,7 +88,10 @@ export async function handlePlanEdit(
     ctx.ui.notify("Cannot create a record without a :CUSTOM_ID:.", "error");
     return;
   }
-  const options = { cwd: ctx.cwd };
+  // Pi sets PI_SESSION_ID only for its bash tool's children, so pass it here:
+  // `ot record create` links the record to the session that created it.
+  const sessionId = ctx.sessionManager?.getSessionId?.();
+  const options = { cwd: ctx.cwd, ...(sessionId ? { env: { PI_SESSION_ID: sessionId } } : {}) };
   try {
     const { suggested } = await otRecordPath(id, options);
     const approved = hooks

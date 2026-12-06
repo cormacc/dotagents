@@ -267,8 +267,11 @@ Acceptance criteria:
 - `npm pack --dry-run` lists `skills/retro/SKILL.md`, `skills/session-recall/SKILL.md` and `skills/session-recall/scripts/sessions.bb`. With `self-improvement` added, the only packaged link to an unpackaged skill is `self-improvement` to `skill-creator` (a pointer for splitting a long skill body).
 
 * Open questions
-** OPEN Should `ot record session` have a TUI key and a pi overlay entry?
-The `ot` agent guide asks that user-visible mutations be available in both UIs. The command is meant for agents, which run it once for each session. Not verified: whether the UIs pass `PI_SESSION_ID` to the `ot record create` that they run.
+** DECIDED Should `ot record session` have a TUI key and a pi overlay entry?
+:PROPERTIES:
+:DECIDED: [2026-12-06 Sun 14:49]
+:END:
+Decision: no; the command stays agent-only, recorded as a parity exception in `skills/org-tasks/scripts/AGENTS.md`. The standalone TUI has no Pi session, and agents add their session as they work. The check found that the pi overlay's `ot record create` wrote no `#+SESSION:` line: Pi 1.8.0 sets `PI_SESSION_ID` only in its `bash` tool's child environment (its own process environment lacks it), so `handlePlanEdit` now passes `ctx.sessionManager.getSessionId()` through a new `RunOtOptions.env`. `pi/extensions/tasks/prompts.test.ts` asserts the line, and fails with the option removed.
 ** DECIDED Confirm the tool list after /reload
 :PROPERTIES:
 :DECIDED: [2026-12-06 Sun 01:21]

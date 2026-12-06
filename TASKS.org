@@ -193,7 +193,7 @@ skills/design-source/scripts/figma-cdp.mjs is Node host code (CDP transport, inp
 :CUSTOM_ID: b47a4003-cba7-4a4d-a606-db460a54089e
 :CREATED: [2026-12-06 Sun 00:29]
 :STARTED: [2026-12-06 Sun 00:59]
-:HANDOFF: All 6 plan tasks DONE; review fixes applied; work committed (a6171de..). Open: TUI/overlay parity question for ot record session in the record. Next: closure refresh, then DONE and archive.
+:HANDOFF: All plan tasks DONE; open question decided 2026-12-06 (agent-only, overlay passes the session to ot record create). Next: closure refresh and prune per org-plan, then DONE and archive.
 :END:
 :LOGBOOK:
 - Created [2026-12-06 Sun 00:29]

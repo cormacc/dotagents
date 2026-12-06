@@ -224,7 +224,7 @@ Task creation, plan path approval, and archive confirmation prompts temporarily 
 
 ### Change-records (proactive and retrospective)
 
-The file linked from a task via `#+IMPORT:` is called a *change-record*. The [format reference](../../../skills/org-plan/references/change-record-format.md) owns its section contract. Both flows use `ot record path` and `ot record create`; the extension prompts for the path and sends task-specific context to an agent following the `org-plan` and `org-tasks` skills.
+The file linked from a task via `#+IMPORT:` is called a *change-record*. The [format reference](../../../skills/org-plan/references/change-record-format.md) owns its section contract. Both flows use `ot record path` and `ot record create`; the extension prompts for the path and sends task-specific context to an agent following the `org-plan` and `org-tasks` skills. Pi sets `PI_SESSION_ID` only for its `bash` tool's child processes, so the extension passes the session ID from `ctx.sessionManager` to `ot record create`, which then writes a `#+SESSION:` line for the session that created the record.
 
 **Proactive flow** — press `p` on a task that has no `#+IMPORT:`, accept the path prompt, and the agent helps draft `* Summary` and `* Plan` up front (promoting `* Context` only when needed). As work proceeds, plan tasks transition `TODO -> STARTED -> DONE`; `* Implementation` and `* Summary` are refreshed along the way.
 
