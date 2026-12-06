@@ -376,6 +376,11 @@ export function otMoveTask(
   return runOtResult(["move", id, `--${destination.kind}`, destination.value], opts);
 }
 
+/** Replace only the heading title; `ot retitle` validates the text. */
+export function otRetitleTask(id: string, summary: string, opts: RunOtOptions = {}): Promise<unknown> {
+  return runOtResult(["retitle", id, summary], opts);
+}
+
 export function otPublishTask(id: string, opts: RunOtOptions = {}): Promise<unknown> {
   return runOtResult(["publish", id], opts);
 }

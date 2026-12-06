@@ -118,6 +118,8 @@ export class TasksOverlay {
     private onRemove?: (task: Task, cursorId: string | null) => void,
     /** Close before opening Pi's move destination dialogs. */
     private onMove?: (task: Task) => void,
+    /** Close before opening Pi's title editor for `ot retitle`. */
+    private onRetitle?: (task: Task) => void,
   ) {
     this.theme = theme;
     this.done = done;
@@ -367,6 +369,15 @@ export class TasksOverlay {
         this.done(undefined);
       }
       return "move";
+    }
+
+    if (matchesKey(data, "r")) {
+      const row = this.rows[this.cursor];
+      if (row && this.onRetitle) {
+        this.onRetitle(row.task);
+        this.done(undefined);
+      }
+      return "retitle";
     }
 
     // Remove a non-top-level task subtree through the core `ot remove` flow.
@@ -1011,7 +1022,7 @@ export class TasksOverlay {
     lines.push(th.fg("borderMuted", hBar(width)));
     const helpText = th.fg(
       "dim",
-      " ↑↓/jk nav • ←→/hl status • ⇧←→ priority • Enter toggle • s select • e edit • p plan • n new • N subtask • m move • D remove • A archive • P publish • U unpublish • Ctrl-d/u scroll • Esc/Alt-t close",
+      " ↑↓/jk nav • ←→/hl status • ⇧←→ priority • Enter toggle • s select • e edit • p plan • n new • N subtask • r retitle • m move • D remove • A archive • P publish • U unpublish • Ctrl-d/u scroll • Esc/Alt-t close",
     );
     lines.push(truncateToWidth(pad(helpText, width), width));
     lines.push(th.fg("border", hBar(width)));

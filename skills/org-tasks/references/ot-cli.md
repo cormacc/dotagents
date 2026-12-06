@@ -161,6 +161,7 @@ Key map:
 | `m` | move: choose parent, existing section, before or after |
 | `D` | preview removal; press `D` again on the same task to remove and prune reported inbound blockers |
 | `n` / `N` | new sibling / child task |
+| `r` | retitle: edit the current title, then `ot retitle` |
 | `e` / `p` | edit task / edit linked plan |
 | `A` | archive (closed top-level tasks) |
 | `P` / `U` | publish / unpublish |
@@ -175,6 +176,8 @@ Native Emacs `org-archive-subtree` may leave `#+SELECTED:` pointing at the archi
 `ot show <id>` resolves only the active graph (`TASKS.org`, local tasks, and linked imports), so a successfully archived id returns `unknown-task`. Verify archive visibility with `ot scan --scope archived --format json`; use `ot unarchive` when the archived subtree itself must be restored for active-graph inspection or mutation.
 
 `ot unarchive <id>` resolves exact IDs and unique prefixes from `TASKS.archive.org` only. It restores the archived subtree into an existing shared `TASKS.org` level-1 section, preferring explicit `--section` over the `:ARCHIVE_OLPATH:` stamped by `ot archive`; legacy entries and roots archived from a file-level `#+IMPORT:` record carry no `:ARCHIVE_OLPATH:`, so they require `--section` rather than being guessed. It removes `:ARCHIVED:` / `:ARCHIVE_OLPATH:`, reverses a matching linked record parent from `archive:` to `task:`, and does not change status, `CLOSED:`, or LOGBOOK. `--dry-run` reports the source, destination, section, and proposed parent rewrite without writing.
+
+`r` opens a one-line prompt (standalone TUI) or Pi's editor (pi overlay), prefilled with the cursor task's title. A blank or unchanged title, or `Esc`, cancels without a write; otherwise both browsers send the trimmed title to `ot retitle` and show its validation error if it refuses.
 
 `m` opens a relation picker followed by a same-file task destination picker, or an input for an existing section name. The task list excludes the source subtree. `Enter` confirms a choice; `Esc` cancels without a move. Both browsers send the chosen destination to `ot move`, refresh the graph and retain the cursor task where possible. The core CLI validates the destination again before writing.
 

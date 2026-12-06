@@ -318,9 +318,23 @@
           :message nil
           :remove-confirmation nil]]))
 
+    :retitle-task/start
+    ;; Reuses the one-line prompt, prefilled with the current title.
+    (fn [state]
+      (when-let [{:keys [id summary]} (tasks/cursor-task state)]
+        (when id
+          [[:state/assoc :new-task {:kind :retitle :id id :label "Retitle task"
+                                    :original summary :input (or summary "")}
+            :message nil
+            :remove-confirmation nil]])))
+
     :new-task/cancel
-    (fn [_] [[:state/assoc :new-task nil :message "Create cancelled."
-              :remove-confirmation nil]])
+    (fn [state]
+      [[:state/assoc :new-task nil
+        :message (if (= :retitle (get-in state [:new-task :kind]))
+                   "Retitle cancelled."
+                   "Create cancelled.")
+        :remove-confirmation nil]])
 
     :new-task/backspace
     (fn [state]
@@ -332,7 +346,14 @@
 
     :new-task/submit
     (fn [state]
-      (if-let [opts (prompt-create-opts state)]
+      (if (= :retitle (get-in state [:new-task :kind]))
+        (let [{:keys [id original input]} (:new-task state)
+              summary (str/trim input)]
+          (if (or (str/blank? summary) (= summary original))
+            [[:state/assoc :new-task nil :message "Retitle cancelled."]]
+            (into [[:state/assoc :new-task nil]]
+                  (cmd-run :retitle {:id id :summary summary} "Task retitled."))))
+       (if-let [opts (prompt-create-opts state)]
         (into [[:state/assoc :new-task nil]]
               (cmd-run :create opts "Task created."))
-        [[:state/assoc :new-task nil]]))}})
+        [[:state/assoc :new-task nil]])))}})

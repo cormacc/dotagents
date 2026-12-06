@@ -193,7 +193,7 @@
   "Key hints for the expanded view's footer, most used first."
   ["↑↓/jk cursor" "←→/hl status" "⇧←→ priority" "Enter/Space/Tab collapse"
    "Ctrl-d/u details" "s select" "m move" "D remove" "e edit" "p plan"
-   "n/N new" "A archive" "P publish" "U unpublish" "J issues" "Esc/Alt-t quit"])
+   "n/N new" "r retitle" "A archive" "P publish" "U unpublish" "J issues" "Esc/Alt-t quit"])
 
 (defn content-width
   "Columns the expanded view writes to. Spare columns keep long lines off the

@@ -506,6 +506,7 @@
     (msg/key-match? m "U") [[:task/unpublish]]
     (msg/key-match? m "n") [[:new-task/start :sibling]]
     (msg/key-match? m "N") [[:new-task/start :child]]
+    (msg/key-match? m "r") [[:retitle-task/start]]
     (msg/key-match? m "e") [[:task/edit]]
     (msg/key-match? m "p") [[:task/plan]]
     (msg/key-match? m "J") [[:task/open-issues]]

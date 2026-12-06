@@ -248,6 +248,7 @@
     :tui-key :priority}
    {:cmds ["retitle"]            :fn status/retitle-cmd
     :spec include-content-spec :args->opts [:id :summary]
+    :tui-key :retitle
     :summary ["<id> <summary>" "Replace a task's heading text, keeping state, priority, tags and body"]}
    {:cmds ["select"]             :fn list-show/select-cmd
     :spec select-spec :args->opts [:id]

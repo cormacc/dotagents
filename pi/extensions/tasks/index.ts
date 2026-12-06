@@ -44,6 +44,7 @@ import { ensureEmacsServer } from "../emacsclient/emacsclient.ts";
 import { TasksOverlay } from "./overlay.ts";
 import { cursorAfterRemoval, runOverlayRemoval } from "./removal.ts";
 import { runOverlayMove } from "./move.ts";
+import { runOverlayRetitle } from "./retitle.ts";
 import {
   otArchiveTask,
   otBackfill,
@@ -51,6 +52,7 @@ import {
   otDoctor,
   otList,
   otMoveTask,
+  otRetitleTask,
   otPublishTask,
   otRemoveTask,
   otSelectTask,
@@ -791,6 +793,7 @@ export default function (pi: ExtensionAPI) {
         | { type: "plan"; task: Task }
         | { type: "remove"; task: Task; cursorId: string | null }
         | { type: "move"; task: Task }
+        | { type: "retitle"; task: Task }
         | { type: "publish"; task: Task }
         | { type: "summaryRefresh"; task: Task; reason: SummaryRefreshReason; absPlan: string }
         | { type: "unpublish"; task: Task };
@@ -831,6 +834,10 @@ export default function (pi: ExtensionAPI) {
 
         const onMove = (task: Task) => {
           workflow.request = { type: "move", task };
+        };
+
+        const onRetitle = (task: Task) => {
+          workflow.request = { type: "retitle", task };
         };
 
         const onPublish = (task: Task) => {
@@ -998,6 +1005,7 @@ export default function (pi: ExtensionAPI) {
               onCyclePriority,
               onRemove,
               onMove,
+              onRetitle,
             );
             overlay.focusTaskId(preferredCursorId);
             preferredCursorId = null;
@@ -1075,6 +1083,25 @@ export default function (pi: ExtensionAPI) {
               if (moved) ctx.ui.notify("Task moved.", "info");
             } catch (err) {
               ctx.ui.notify(`Move failed: ${(err as Error).message}`, "error");
+            }
+          }
+          loaded = await loadTasks(ctx.cwd);
+          tasks = loaded.tasks;
+          selectedId = await readSelectedId(loaded.files.local);
+          reopen = true;
+        } else if (request.type === "retitle") {
+          const fresh = await reloadAndResolve(request.task, "retitle");
+          if (fresh) {
+            preferredCursorId = getTaskId(fresh);
+            try {
+              const retitled = await runOverlayRetitle({
+                task: fresh,
+                edit: (title, prefill) => ctx.ui.editor(title, prefill),
+                retitle: (id, summary) => otRetitleTask(id, summary, { cwd: ctx.cwd }),
+              });
+              if (retitled) ctx.ui.notify("Task retitled.", "info");
+            } catch (err) {
+              ctx.ui.notify(`Retitle failed: ${(err as Error).message}`, "error");
             }
           }
           loaded = await loadTasks(ctx.cwd);

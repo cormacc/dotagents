@@ -643,6 +643,47 @@
           (is (= "11111111-1111-4111-8111-111111111111" (:parentId child))))
         (finally (fs/delete-tree dir))))))
 
+(deftest retitling-a-task-replaces-only-its-title
+  (let [dir (str (fs/create-temp-dir {:prefix "ot-tui-retitle"}))
+        id "11111111-1111-4111-8111-111111111111"]
+    (try
+      (spit (str dir "/TASKS.org")
+            (str "#+TITLE: Tasks\n#+SETUPFILE: ./TASKS.local.org\n\n* Improvements\n\n"
+                 "** TODO [#B] Old :tag:\n:PROPERTIES:\n:CUSTOM_ID: " id "\n:END:\nBody text\n"))
+      (spit (str dir "/TASKS.local.org") "#+SELECTED:\n")
+      (let [opts {:root dir}
+            state (tasks/initial-state (tasks/load-tasks opts))
+            prompting (first (tui/update-fn opts state (msg/key-press "r")))]
+        (testing "r opens the prompt prefilled with the current title"
+          (is (= {:kind :retitle :id id :input "Old"}
+                 (select-keys (:new-task prompting) [:kind :id :input]))))
+        (testing "Enter with an edited title runs ot retitle"
+          (let [after (feed-keys opts prompting
+                                 (concat (repeat 3 (msg/key-press :backspace))
+                                         (map msg/key-press ["N" "e" "w"])
+                                         [(msg/key-press :enter)]))
+                content (slurp (str dir "/TASKS.org"))]
+            (is (= "Task retitled." (:message after)))
+            (is (= ["New"] (mapv :summary (:tasks after))))
+            (is (str/includes? content "** TODO [#B] New :tag:\n"))
+            (is (str/includes? content "Body text"))))
+        (testing "Enter with the title unchanged, or Esc, writes nothing"
+          (let [before (slurp (str dir "/TASKS.org"))
+                state (tasks/initial-state (tasks/load-tasks opts))]
+            (is (= "Retitle cancelled."
+                   (:message (feed-keys opts state [(msg/key-press "r") (msg/key-press :enter)]))))
+            (is (= "Retitle cancelled."
+                   (:message (feed-keys opts state [(msg/key-press "r") (msg/key-press :escape)]))))
+            (is (= before (slurp (str dir "/TASKS.org"))))))
+        (testing "an invalid title reports the ot error"
+          (let [state (tasks/initial-state (tasks/load-tasks opts))
+                after (feed-keys opts state
+                                 (concat [(msg/key-press "r")]
+                                         (repeat 3 (msg/key-press :backspace))
+                                         [(msg/key-press "*") (msg/key-press :enter)]))]
+            (is (str/includes? (str (:message after)) "must not start with '*'")))))
+      (finally (fs/delete-tree dir)))))
+
 (deftest selecting-a-task-keeps-the-cursor-on-it
   (testing "toggling selection does not move the cursor across collapsed rows"
     ;; Regression: reload-state used to recompute the cursor as the selected

@@ -39,7 +39,7 @@ Native hosts draw the compact view from `ot compact --format json` ([contract.md
 | Overlay rendering (split pane, highlighting)    |      | ✅           | Pi-owned expanded overlay; behaviour mirrors the standalone TUI where practical.                               |
 | Compact selected-task widget (Pi legacy UI)      |      | ✅           | Layout, truncation rules, side-bar markers.                                                                    |
 | Compact selected-task view model (`ot compact`)  | ✅   |              | Rows, order, emphasis, progress, status counts and watched files for native hosts and the TUI compact view.   |
-| Pi overlay keybindings (`s`, `m`, `D`, `e`, `p`, `n`, `N`, `A`, `P`, `U`, `J`, scroll, status cycle) |      | ✅           | Standalone TUI has its own Clojure key loop; pi event wiring stays in TypeScript. Status-cycle and create-placement *policy* now live in `ot` (both UIs only send direction / anchor+relation). |
+| Pi overlay keybindings (`s`, `m`, `r`, `D`, `e`, `p`, `n`, `N`, `A`, `P`, `U`, `J`, scroll, status cycle) |      | ✅           | Standalone TUI has its own Clojure key loop; pi event wiring stays in TypeScript. Status-cycle and create-placement *policy* now live in `ot` (both UIs only send direction / anchor+relation). |
 | Pi file watchers (`TASKS.org`, `TASKS.local.org`, plan files) | | ✅ | Pi-specific watchers remain separate from the shared TUI's per-instance polling. |
 | Confirmation / input prompts | ✅ | ✅ | Each UI owns interaction state; `ot` commands own validation and writes. Embedded terminal interactions freeze the original root. |
 | Emacs open at task / plan | ✅ | ✅ | Terminal editor launches are context-guarded; Pi retains its own editor glue. |

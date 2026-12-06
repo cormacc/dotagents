@@ -131,6 +131,7 @@ The expanded UI is a centered split pane — task tree on the left, details for 
 | `p`                       | Edit the task's linked plan in Emacs, or start agent-assisted plan creation |
 | `n`                       | Create a new sibling task          |
 | `N`                       | Create a new child task            |
+| `r`                       | Retitle the current task through `ot retitle` |
 | `m`                       | Move the current subtree to a parent, existing section, before or after a task |
 | `D` (shift-d)             | Preview and remove the current non-top-level task subtree |
 | `A` (shift-a)             | Archive the top-level task (must be `DONE` or `CANCELLED`) |
@@ -138,6 +139,10 @@ The expanded UI is a centered split pane — task tree on the left, details for 
 | `U` (shift-u)             | Unpublish task → `TASKS.local.org` (top-level shared tasks only) |
 | `J` (shift-j)             | Open linked-issue URLs in the browser (see *Linked external issues* below) |
 | `Esc` / `Alt+T`           | Close (Alt+T toggles)              |
+
+### Retitling tasks
+
+Press `r` while the expanded overlay has focus. It closes temporarily and opens Pi's editor prefilled with the current title; `Enter` submits. The extension sends the trimmed title to `ot retitle`, which keeps the state, priority, tags and body and rejects a title that would change the heading structure. A cancelled, blank or unchanged title performs no write. The refreshed overlay reopens with the cursor task retained.
 
 ### Moving tasks
 
