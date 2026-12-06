@@ -17,7 +17,7 @@ Proactively offer one retro only when a substantive session is ending and the sc
 
 ## Scope
 
-The scope is this session unless the user names a window or accepts the closeout offer. A wide scope mines the repository's pi sessions: load [references/wide-scope.md](references/wide-scope.md), which owns the procedure, and then continue at step 2. Read sessions only through `scripts/sessions.bb`.
+The scope is this session unless the user names a window or accepts the closeout offer. A wide scope mines the repository's pi sessions: load [references/wide-scope.md](references/wide-scope.md), which owns the procedure, and then continue at step 2. Read sessions only through the [`session-recall`](../session-recall/SKILL.md) reader, `../session-recall/scripts/sessions.bb`.
 
 ## 1. Detect signals
 

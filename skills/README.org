@@ -28,6 +28,7 @@ Authored and owned here. Edit freely; repository conventions apply, and there is
 - [[file:org-plan/SKILL.md][org-plan]] :: TASKS-linked change-record planning, execution, and closure-time pruning.
 - [[file:org-tasks/SKILL.md][org-tasks]] :: =TASKS.org= protocol and guaranteed Babashka =ot= CLI/TUI workflow.
 - [[file:retro/SKILL.md][retro]] :: End-of-session learning synthesis; durable persistence delegates to =self-improvement=.
+- [[file:session-recall/SKILL.md][session-recall]] :: Find, search and read the local pi session logs below change-records: follows =#+SESSION:= references, searches by repository or across all sessions, reads verbatim windows, and uses the =herdr-orch= ledger read-only, when present, to list delegated child sessions. Its Babashka reader =scripts/sessions.bb= also serves the =retro= wide scope; =scripts/test-sessions.bb= tests it against fixture sessions and ledgers.
 - [[file:self-improvement/SKILL.md][self-improvement]] :: Canonical eligibility, deduplication, and TODO-first routing of durable agent friction to project-local, dotagents, or dotfiles task memory.
 
 ** Adopted or adapted

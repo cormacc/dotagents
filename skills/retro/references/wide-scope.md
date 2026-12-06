@@ -13,11 +13,11 @@ A wide retro mines the repository's pi sessions for friction that repeats across
 
 The default window starts at the date of the latest `:KIND: wide-run` entry in the mined repository's `RETROLOG.org` and ends today. A window that the user names overrides it. With no entry, use the last 7 days.
 
-`<skill-dir>` is the directory of the `retro` skill.
+`<recall-dir>` is the directory of the [`session-recall`](../../session-recall/SKILL.md) skill, which owns the session reader.
 
 ```sh
-bb <skill-dir>/scripts/sessions.bb list --root <repo> --since <date> [--until <date>]
-bb <skill-dir>/scripts/sessions.bb extract --root <repo> --since <date> --run <run>
+bb <recall-dir>/scripts/sessions.bb list --root <repo> --since <date> [--until <date>]
+bb <recall-dir>/scripts/sessions.bb extract --root <repo> --since <date> --run <run>
 ```
 
 `list` selects sessions by the `cwd` in each session header, for the main checkout and every registered worktree, including Herdr checkouts under `.tmp/herdr-orch/worktrees/`. `extract` writes one bounded skeleton per session: user turns, tool calls with short arguments, failed tool results and timestamps. Set `RETRO_SESSIONS_DIR` or pass `--sessions-dir` to change the sessions directory.
@@ -54,4 +54,4 @@ Each wide retro, and each declined closeout offer, appends one entry to the mine
 :END:
 ```
 
-If that file is absent, create it with a `#+TITLE: Retro evidence log` header. A declined offer uses the window that it would have covered. The entry holds no transcript text. [`sessions.bb due`](../scripts/sessions.bb) reads the date of the nearest preceding `* <date>` heading of each such entry, across the `RETROLOG.org` of every checkout of the repository. The closeout passes `--exclude-id` with the current session id so that the running session does not count.
+If that file is absent, create it with a `#+TITLE: Retro evidence log` header. A declined offer uses the window that it would have covered. The entry holds no transcript text. [`sessions.bb due`](../../session-recall/scripts/sessions.bb) reads the date of the nearest preceding `* <date>` heading of each such entry, across the `RETROLOG.org` of every checkout of the repository. The closeout passes `--exclude-id` with the current session id so that the running session does not count.
