@@ -238,8 +238,9 @@ function addTask(dir: string, summary: string, ...linked: string[]): string {
   return ot(dir, ...args).id;
 }
 
+// Atlassian MCP v2 wraps each payload in {data: ...}.
 function okOutcome(data: unknown) {
-  const t = typeof data === "string" ? data : JSON.stringify(data);
+  const t = typeof data === "string" ? data : JSON.stringify({ data });
   const blocks = [{ type: "text", text: t }];
   return {
     toolCall: { id: "t/1" },
@@ -392,9 +393,9 @@ check((throws(() => assertKeys([])) ?? "").length > 0, "assertKeys: refuses an e
 // ── Atlassian write classification ─────────────────────────────────────
 
 {
-  const writes = ["createJiraIssue", "editJiraIssue", "transitionJiraIssue", "addOrEditJiraIssueComment", "createConfluenceContent", "updateConfluenceContent", "addTeamworkGraphContext", "executeWrite", "executeDestructive"];
+  const writes = ["createJiraIssue", "editJiraIssue", "transitionJiraIssue", "addOrEditJiraIssueComment", "createConfluenceContent", "updateConfluenceContent", "addGraphContext", "executeWrite", "executeDestructive"];
   assertEqual(writes.map((w) => atlassianWriteName(`${P}${w}`)), writes, "atlassianWriteName: every v2 Primary write tool and the write/destructive runners are writes");
-  const reads = ["getJiraIssue", "searchJiraIssuesUsingJql", "getConfluenceContent", "executeRead", "discover", "atlassianUserInfo", "getAccessibleAtlassianResources", "getTeamworkGraphContext", "search"];
+  const reads = ["getJiraIssue", "searchJiraIssuesUsingJql", "getConfluenceContent", "executeRead", "discover", "atlassianUserInfo", "getAccessibleAtlassianResources", "getGraphContext", "search"];
   assertEqual(reads.map((r) => atlassianWriteName(`${P}${r}`)), reads.map(() => null), "atlassianWriteName: reads, discover and executeRead are not writes");
   assertEqual([atlassianWriteName("editJiraIssue"), atlassianWriteName("mcp__other__editJiraIssue"), atlassianWriteName("jira_create")], [null, null, null], "atlassianWriteName: only the atlassian server prefix counts");
   const text = describeAtlassianWrite("executeWrite", { cloudId: "secret-cloud", name: "createJiraIssueLink", inputs: { a: 1 } });
@@ -575,11 +576,10 @@ async function main(): Promise<void> {
     const dir = makeProject();
     cleanup.push(dir);
     const loaded = load();
-    const sites = [
-      { id: "wrong", url: "https://other.atlassian.net" },
-      { id: "right", url: BASE },
-      { id: "right", url: BASE },
-    ];
+    const sites = { resources: [
+      { cloudId: "wrong", url: "https://other.atlassian.net" },
+      { cloudId: "right", url: BASE },
+    ] };
     const r = await runTool(loaded, "jira_clone", { keys: ["SAND-1", "SAND-2"] }, dir, {
       [`${P}getAccessibleAtlassianResources`]: () => sites,
       [`${P}getJiraIssue`]: (a) => issueJson(a.issueIdOrKey),
@@ -587,29 +587,37 @@ async function main(): Promise<void> {
     check(r.error === null && r.calls.filter((c) => c.name === `${P}getAccessibleAtlassianResources`).length === 1, "cloudId: resolved once per call through getAccessibleAtlassianResources");
     assertEqual(r.calls[1]!.args.cloudId, "right", "cloudId: the fallback matches the site url to the #+LINK: jira base URL");
     const none = await runTool(loaded, "jira_clone", { keys: ["SAND-1"] }, dir, {
-      [`${P}getAccessibleAtlassianResources`]: () => [{ id: "wrong", url: "https://other.atlassian.net" }],
+      [`${P}getAccessibleAtlassianResources`]: () => ({ resources: [{ cloudId: "wrong", url: "https://other.atlassian.net" }] }),
     });
     check(none.error !== null && none.error.includes(BASE), "cloudId: no site with the base URL throws");
 
     const noLink = makeProject({ link: false });
     cleanup.push(noLink);
     const dedupe = await runTool(loaded, "jira_clone", { keys: ["SAND-1"] }, noLink, {
-      [`${P}getAccessibleAtlassianResources`]: () => [{ id: "only", url: "a" }, { id: "only", url: "a" }],
+      [`${P}getAccessibleAtlassianResources`]: () => ({ resources: [{ cloudId: "only", url: "a" }, { cloudId: "only", url: "a" }] }),
       [`${P}getJiraIssue`]: (a) => issueJson(a.issueIdOrKey),
     });
     check(dedupe.error === null && dedupe.calls[1]!.args.cloudId === "only", "cloudId: without a base URL a site listed twice resolves to its single id");
     const ambiguous = await runTool(loaded, "jira_clone", { keys: ["SAND-1"] }, noLink, {
-      [`${P}getAccessibleAtlassianResources`]: () => [{ id: "a", url: "a" }, { id: "b", url: "b" }],
+      [`${P}getAccessibleAtlassianResources`]: () => ({ resources: [{ cloudId: "a", url: "a" }, { cloudId: "b", url: "b" }] }),
     });
     check(ambiguous.error !== null && ambiguous.error.includes("#+JIRA_CLOUDID"), "cloudId: without a base URL several sites throw and ask for #+JIRA_CLOUDID");
+    const v1Shape = await runTool(loaded, "jira_clone", { keys: ["SAND-1"] }, noLink, {
+      [`${P}getAccessibleAtlassianResources`]: () => [{ id: "only", url: "a" }],
+    });
+    check(v1Shape.error !== null && v1Shape.error.includes("no resources"), "cloudId: a site list without resources throws instead of resolving an undefined id");
 
     const withId = makeProject({ cloudId: "cloud-1" });
     cleanup.push(withId);
-    const text = JSON.stringify(issueJson("SAND-3"));
+    const text = JSON.stringify({ data: issueJson("SAND-3") });
     const plain = await runTool(loaded, "jira_clone", { keys: ["SAND-3"] }, withId, {
       [`${P}getJiraIssue`]: () => ({ toolCall: { id: "t" }, isError: false, result: { content: [{ type: "text", text }] } }),
     });
     check(plain.error === null && plain.result.structuredContent[0].status === "inserted" && plain.calls.length === 1, "envelope: parses the content text when structuredContent is absent, with no site lookup when #+JIRA_CLOUDID is set");
+    const bare = await runTool(loaded, "jira_clone", { keys: ["SAND-4"] }, withId, {
+      [`${P}getJiraIssue`]: () => ({ toolCall: { id: "t" }, isError: false, result: { content: [{ type: "text", text: JSON.stringify(issueJson("SAND-4")) }] } }),
+    });
+    check(bare.error === null && bare.result.structuredContent[0].status === "inserted", "envelope: a payload without the v2 data wrapper is used as it is");
   }
 
   // ── Write tools: no project restriction of their own ────────────────
@@ -645,7 +653,7 @@ async function main(): Promise<void> {
     ], "jira_transition: matches in TypeScript; a key with no match returns its choices only");
     assertEqual(r.calls[0], { name: `${P}executeRead`, args: { name: "listJiraIssueTransitions", cloudId: "cloud-1", inputs: { issueIdOrKey: "SAND-1" } } }, "jira_transition: lists transitions through executeRead with cloudId outside inputs");
     const performed = r.calls.filter((c) => c.name === `${P}transitionJiraIssue`);
-    assertEqual(performed.map((c) => c.args), [{ cloudId: "cloud-1", issueIdOrKey: "SAND-1", transition: { id: "21" } }], "jira_transition: performs the matched transition and nothing for the unmatched key");
+    assertEqual(performed.map((c) => c.args), [{ cloudId: "cloud-1", issueIdOrKey: "SAND-1", transitionId: "21" }], "jira_transition: performs the matched transition and nothing for the unmatched key");
     const done = await runTool(loaded, "jira_transition", { keys: ["SAND-1"], status: "DONE" }, dir, {
       [`${P}executeRead`]: () => ({ transitions: [{ id: "41", name: "Closed" }, { id: "42", name: "Done" }] }),
       [`${P}transitionJiraIssue`]: () => ({}),
@@ -671,7 +679,7 @@ async function main(): Promise<void> {
     check(r.error === null, "jira_create: succeeds");
     assertEqual(r.calls.map((c) => c.name), [`${P}executeRead`, `${P}createJiraIssue`], "jira_create: checks the issue type, then creates");
     assertEqual(r.calls[0]!.args, { name: "listJiraProjectIssueTypesMetadata", cloudId: "cloud-1", inputs: { projectIdOrKey: "SAND" } }, "jira_create: type check through executeRead with cloudId outside inputs");
-    assertEqual(r.calls[1]!.args, { cloudId: "cloud-1", projectKey: "SAND", issueTypeName: "Story", summary: "Promote me", description: "Body of Promote me", contentFormat: "markdown" }, "jira_create: summary and description come from the task heading and body read through ot");
+    assertEqual(r.calls[1]!.args, { cloudId: "cloud-1", projectKey: "SAND", issueType: "Story", summary: "Promote me", description: "Body of Promote me", contentFormat: "markdown" }, "jira_create: summary and description come from the task heading and body read through ot");
     assertEqual(r.result.structuredContent, { key: "SAND-99", url: `${BASE}/browse/SAND-99` }, "jira_create: returns {key, url} only");
     check(readFileSync(join(dir, "TASKS.org"), "utf-8").includes(":LINKED_ISSUES: [[jira:SAND-99]]"), "jira_create: writes [[jira:KEY]] to :LINKED_ISSUES: with ot issue add");
 

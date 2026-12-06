@@ -6,7 +6,7 @@ const doc = readFileSync(new URL("../../../skills/org-jira/references/atlassian-
 const blocks = new Map([...doc.matchAll(/<!-- recipe: (\w+) -->\n```js\n([\s\S]*?)\n```/g)].map(m => [m[1], m[2]]));
 const fixture = JSON.parse(readFileSync(new URL("./exploration.fixtures.json", import.meta.url), "utf8"));
 const prefix = "mcp__atlassian__";
-const names = ["getJiraIssue", "getConfluenceContent", "search", "getTeamworkGraphContext", "getTeamworkGraphObject"];
+const names = ["getJiraIssue", "getConfluenceContent", "search", "getGraphContext", "getGraphObject"];
 const cloudId = fixture.cloudId;
 const issue = { objectType: "JiraWorkItem", objectIdentifier: "SAND-1" };
 const page = { objectType: "ConfluencePage", objectIdentifier: "20001" };
@@ -16,6 +16,19 @@ const clone = <T>(value: T): T => structuredClone(value);
 const mcp = (value: unknown, structured = false) => structured
   ? { isError: false, structuredContent: value, content: [] }
   : { isError: false, statusCode: 200, content: [{ type: "text", text: JSON.stringify(value) }] };
+
+// Atlassian MCP v2 wraps these tools' items in {data} (observed 2026-12-06);
+// graph and search payloads carry their own envelopes. Fixtures keep the inner
+// item, and the fake server adds the wrapper unless the envelope opts out.
+const wrapped = new Set(["getJiraIssue", "getConfluenceContent"]);
+function v2(name: string, result: any) {
+  if (!wrapped.has(name) || !result || result.isError || result.unwrapped) return result;
+  if (result.structuredContent !== undefined) return { ...result, structuredContent: { data: result.structuredContent } };
+  return { ...result, content: (result.content ?? []).map((b: any) => {
+    if (b.type !== "text") return b;
+    try { return { ...b, text: JSON.stringify({ data: JSON.parse(b.text) }) }; } catch { return b; }
+  }) };
+}
 
 type Handler = (args: any) => any;
 async function runCode(code: string, input: any, handlers: Record<string, Handler>, catalog = names) {
@@ -32,7 +45,7 @@ async function runCode(code: string, input: any, handlers: Record<string, Handle
         try {
           await Promise.resolve();
           if (!handlers[name]) throw new Error("Unexpected fake call: " + name);
-          return await handlers[name](args);
+          return v2(name, await handlers[name](args));
         } finally { active--; }
       };
     },
@@ -49,7 +62,7 @@ function run(name: string, input: any, handlers: Record<string, Handler>, catalo
 const good = {
   getJiraIssue: () => mcp(fixture.issue),
   getConfluenceContent: () => mcp(fixture.page, true),
-  getTeamworkGraphContext: (args: any) => {
+  getGraphContext: (args: any) => {
     const graph = clone(fixture.graph);
     if (args.objectType === "JiraWorkItem") {
       graph.data.data.object = { ari: `ari:cloud:jira:${cloudId}:issue/10001`, type: "JiraWorkItem", key: "SAND-1" };
@@ -57,7 +70,7 @@ const good = {
     }
     return mcp(graph);
   },
-  getTeamworkGraphObject: () => mcp(fixture.hydration),
+  getGraphObject: () => mcp(fixture.hydration),
   search: () => mcp(fixture.search),
 };
 
@@ -70,9 +83,10 @@ test("source reads project full descriptions and page bodies, not search preview
   const r = await run("sources", { sources: [issue, page] }, { ...good, getJiraIssue: () => mcp(long) });
   assert.deepEqual(r.result.map((x: any) => x.ok), [true, true]);
   assert.equal(r.result[0].value.body.text.length, 500);
-  assert.equal(r.result[1].value.body.text, fixture.page.body);
+  assert.equal(r.result[1].value.body.text, fixture.page.body.value);
   assert.equal(r.peak, 2);
-  assert.equal(r.calls[0].args.updateHistory, false);
+  assert.equal(r.calls[0].args.view, "full");
+  assert.ok(!("updateHistory" in r.calls[0].args));
   assert.equal(r.calls[0].args.responseContentFormat, "markdown");
   assert.equal(r.calls[1].args.content_format, "markdown");
   assert.equal(r.calls[1].args.detail, "full");
@@ -82,7 +96,7 @@ test("source reads project full descriptions and page bodies, not search preview
 
 test("each recipe uses the observed JSON-in-content envelope or structured content", async () => {
   for (const structured of [false, true]) {
-    const r = await run("context", { seeds: [page] }, { getTeamworkGraphContext: () => mcp(fixture.graph, structured) });
+    const r = await run("context", { seeds: [page] }, { getGraphContext: () => mcp(fixture.graph, structured) });
     assert.equal(r.result[0].value.candidates[0].ari, ari);
     assert.deepEqual(r.result[0].value.warnings, fixture.graph.data.warnings);
   }
@@ -96,13 +110,19 @@ test("ADF and null descriptions are not misreported as missing source reads", as
     assert.equal(r.result[0].ok, true);
     assert.equal(r.result[0].value.body.format, description === null ? "markdown" : "adf");
   }
+  const { description: _omitted, ...noDescription } = fixture.issue.fields;
+  const absent = await run("sources", { sources: [issue] }, {
+    getJiraIssue: () => mcp({ ...fixture.issue, fields: noDescription }),
+  });
+  assert.equal(absent.result[0].ok, true);
+  assert.equal(absent.result[0].value.body.text, "");
 });
 
 test("a v2 body object gives its markdown value and keeps the lost features", async () => {
-  const body = { format: "markdown", value: fixture.page.body, lossyConversion: true, lostFeatures: ["ac:image"] };
+  const body = { ...fixture.page.body, lossyConversion: true, lostFeatures: ["ac:image"] };
   const r = await run("sources", { sources: [page] }, { getConfluenceContent: () => mcp({ ...fixture.page, body }) });
   assert.equal(r.result[0].ok, true);
-  assert.equal(r.result[0].value.body.text, fixture.page.body);
+  assert.equal(r.result[0].value.body.text, fixture.page.body.value);
   assert.deepEqual(r.result[0].value.lostFeatures, ["ac:image"]);
   const plain = await run("sources", { sources: [page] }, { getConfluenceContent: () => mcp(fixture.page) });
   assert.deepEqual(plain.result[0].value.lostFeatures, []);
@@ -168,7 +188,7 @@ test("missing graph capability leaves targeted source reads usable", async () =>
 test("context requests are one hop, bounded, and retain cursors and warnings", async () => {
   const graph = clone(fixture.graph);
   graph.data.data.pagination = { hasNextPage: true, endCursor: "more" };
-  const r = await run("context", { seeds: [page, page] }, { getTeamworkGraphContext: () => mcp(graph) });
+  const r = await run("context", { seeds: [page, page] }, { getGraphContext: () => mcp(graph) });
   assert.equal(r.calls.length, 2);
   assert.equal(r.peak, 2);
   for (const c of r.calls) {
@@ -184,7 +204,7 @@ test("context requests are one hop, bounded, and retain cursors and warnings", a
 test("empty graph relationships keep warnings and pagination rather than implying exhaustive absence", async () => {
   const graph = clone(fixture.graph);
   graph.data.data.relationships = [];
-  const r = await run("context", { seeds: [page] }, { getTeamworkGraphContext: () => mcp(graph) });
+  const r = await run("context", { seeds: [page] }, { getGraphContext: () => mcp(graph) });
   assert.deepEqual(r.result[0].value.candidates, []);
   assert.equal(r.result[0].value.warnings.length, 1);
   assert.equal(r.calls.length, 1);
@@ -199,7 +219,12 @@ test("wrong source identities and missing page bodies fail rather than attaching
   assert.deepEqual(r.result.map((x: any) => x.ok), [false, false]);
   const missing = await run("sources", { sources: [page] }, { getConfluenceContent: () => mcp({ id: "20001" }) });
   assert.equal(missing.result[0].ok, false);
-  const mismatched = await run("context", { seeds: [issue] }, { getTeamworkGraphContext: () => mcp(fixture.graph) });
+  const bare = await run("sources", { sources: [issue, page] }, {
+    getJiraIssue: () => ({ ...mcp(fixture.issue), unwrapped: true }),
+    getConfluenceContent: () => ({ ...mcp(fixture.page), unwrapped: true }),
+  });
+  assert.deepEqual(bare.result.map((x: any) => x.error?.kind), ["unsupported", "unsupported"]);
+  const mismatched = await run("context", { seeds: [issue] }, { getGraphContext: () => mcp(fixture.graph) });
   assert.equal(mismatched.result[0].ok, false);
 });
 
@@ -215,7 +240,7 @@ test("malformed graph shapes and GraphQL errors are failures", async () => {
   const payloads = [{}, { data: { data: {} } }, { errors: [{ message: "Denied" }] },
     { data: { errors: [{ message: "Denied" }], data: fixture.graph.data.data } }];
   for (const payload of payloads) {
-    const r = await run("context", { seeds: [page] }, { getTeamworkGraphContext: () => mcp(payload) });
+    const r = await run("context", { seeds: [page] }, { getGraphContext: () => mcp(payload) });
     assert.equal(r.result[0].ok, false);
   }
 });
@@ -226,7 +251,7 @@ test("context preserves distinct relationship provenance, deduplicates repeats a
   relationship.targets.push(clone(relationship.targets[0]));
   relationship.targets.push({ ...relationship.targets[0], ari: ari.replace(cloudId, "other-site") });
   graph.data.data.relationships.push({ ...clone(relationship), relationshipName: "another-relationship", targets: [relationship.targets[0]] });
-  const r = await run("context", { seeds: [page] }, { getTeamworkGraphContext: () => mcp(graph) });
+  const r = await run("context", { seeds: [page] }, { getGraphContext: () => mcp(graph) });
   assert.equal(r.result[0].value.candidates.length, 2);
   assert.equal(r.result[0].value.omitted.length, 1);
   assert.equal(r.result[0].value.seed, graph.data.data.object.ari);
@@ -236,7 +261,7 @@ test("server overflow is visible at both sides of the context candidate boundary
   for (const count of [19, 20, 21]) {
     const graph = clone(fixture.graph);
     graph.data.data.relationships[0].targets = Array.from({ length: count }, (_, i) => ({ ari: ari + i }));
-    const r = await run("context", { seeds: [page] }, { getTeamworkGraphContext: () => mcp(graph) });
+    const r = await run("context", { seeds: [page] }, { getGraphContext: () => mcp(graph) });
     assert.equal(r.result[0].value.candidates.length, Math.min(count, 20));
     assert.equal(r.result[0].value.omitted.length, Math.max(0, count - 20));
   }
@@ -259,7 +284,7 @@ test("search sends natural language and strips previews, duplicates, foreign sit
   search.results.push(clone(search.results[0]));
   search.results.push({ ...search.results[0], id: search.results[0].id.replace(cloudId, "foreign") });
   const r = await run("search", { query: "configuration approval" }, { search: () => mcp(search) });
-  assert.deepEqual(r.calls[0].args, { query: "configuration approval" });
+  assert.deepEqual(r.calls[0].args, { cloudId, query: "configuration approval" });
   assert.equal(r.result.candidates.length, 1);
   assert.equal(r.result.omitted.length, 1);
   assert.ok(!JSON.stringify(r.result).includes("ranked search preview"));
@@ -274,7 +299,7 @@ test("search sends natural language and strips previews, duplicates, foreign sit
 
 test("search and hydration reject unsupported payloads instead of manufacturing empty results", async () => {
   await assert.rejects(run("search", { query: "example" }, { search: () => mcp({}) }), /Expected search results/);
-  await assert.rejects(run("hydrate", { objects: [ari] }, { getTeamworkGraphObject: () => mcp({ data: { data: {} } }) }), /Expected hydrated objects/);
+  await assert.rejects(run("hydrate", { objects: [ari] }, { getGraphObject: () => mcp({ data: { data: {} } }) }), /Expected hydrated objects/);
 });
 
 test("hydration deduplicates selected ARIs and returns representation metadata, not raw bodies", async () => {
@@ -298,7 +323,7 @@ test("hydration bounds apply after deduplication and before a remote call", asyn
   for (const count of [0, 11]) await assert.rejects(run("hydrate", { objects: Array.from({ length: count }, (_, i) => ari + i) }, good), /Expected 1\.\.10/);
   for (const count of [1, 9, 10]) {
     const r = await run("hydrate", { objects: Array.from({ length: count }, (_, i) => ari + i) }, {
-      getTeamworkGraphObject: () => mcp({ data: { data: { objects: [] } } }),
+      getGraphObject: () => mcp({ data: { data: { objects: [] } } }),
     });
     assert.equal(r.calls.length, 1);
     assert.equal(r.result.missing.length, count);
@@ -348,6 +373,7 @@ test("the issue summary keeps display fields only, caps lists and the preview, a
   assert.equal(v.assignee, "Ann");
   assert.ok(!JSON.stringify(r.result).includes("secret"));
   assert.ok(!r.calls[0].args.fields.includes("*all"));
+  assert.equal(r.calls[0].args.view, "full");
   assert.equal(r.result[2].error.message, "Issue does not exist");
   for (const [description, expected] of [[null, null], [{ type: "doc", version: 1, content: [] }, null],
     [{ type: "doc", version: 1, content: [{ type: "paragraph" }] }, "(ADF, not shown)"]] as const) {

@@ -112,7 +112,8 @@ export const ISSUE_FIELDS = ["summary", "priority", "labels", "description"] as 
  * Atlassian MCP v2 tools that change Atlassian data: the Primary write tools
  * and the runners for deferred write and destructive operations. Source:
  * support.atlassian.com/atlassian-ai-gateway/docs/supported-tools/ (read
- * 2026-12-06). `executeRead` and the read tools are absent on purpose.
+ * 2026-12-06), names checked against the live tool list on 2026-12-06.
+ * `executeRead` and the read tools are absent on purpose.
  */
 export const ATLASSIAN_WRITE_TOOLS = [
   "createJiraIssue",
@@ -121,7 +122,7 @@ export const ATLASSIAN_WRITE_TOOLS = [
   "addOrEditJiraIssueComment",
   "createConfluenceContent",
   "updateConfluenceContent",
-  "addTeamworkGraphContext",
+  "addGraphContext",
   "executeWrite",
   "executeDestructive",
 ] as const;

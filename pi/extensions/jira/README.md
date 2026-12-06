@@ -55,7 +55,7 @@ a `/mcp login atlassian` hint (`jira_transition` reports it on its key).
 | `jira_create`     | `taskId`, `project`, `type?`       | `{key, url}`; reads the task heading and body through `ot show`, checks the type with `listJiraProjectIssueTypesMetadata` through `executeRead`, creates, then runs `ot issue add`. |
 | `jira_transition` | `keys`, `status` (`STARTED`/`DONE`) | `[{key, ok, transition}]`, or `{key, choices: [{id, name}]}` when no transition name matches (nothing is done for that key). Lists transitions with `listJiraIssueTransitions` through `executeRead`. |
 
-`listJiraIssueTransitions` and `listJiraProjectIssueTypesMetadata` are deferred operations in Atlassian MCP v2, so the tools call `executeRead` with `{name, cloudId, inputs}`. That shape is from Atlassian's skill tool reference and a third-party report, and is not yet checked against our site.
+`listJiraIssueTransitions` and `listJiraProjectIssueTypesMetadata` are deferred operations in Atlassian MCP v2, so the tools call `executeRead` with `{name, cloudId, inputs}`. Checked against our site on 2026-12-06. Atlassian MCP v2 wraps each Jira tool result in `{data}`, which the tools unwrap.
 
 `jira_transition`
 `jira_transition` matches names case-insensitively in order: `Start Progress`, `In Progress` for
@@ -63,7 +63,7 @@ a `/mcp login atlassian` hint (`jira_transition` reports it on its key).
 
 ### Write confirmation
 
-A `tool_call` hook asks the user to confirm every Atlassian write before it runs: `createJiraIssue`, `editJiraIssue`, `transitionJiraIssue`, `addOrEditJiraIssueComment`, `createConfluenceContent`, `updateConfluenceContent`, `addTeamworkGraphContext`, `executeWrite` and `executeDestructive` (`ATLASSIAN_WRITE_TOOLS` in `utils.ts`). Pi sends nested calls through `tool_call` too, so the hook covers a direct model call, a `codemode` script and the writes inside `jira_create` and `jira_transition`. The dialog shows the tool, the deferred operation name for the `execute*` runners, and the arguments without `cloudId`, capped at 600 characters. A declined write is blocked with a reason. Without a UI (`ctx.hasUI` false: print or JSON mode) nobody can consent, so the hook blocks the write. A Herdr child agent runs pi with a UI in its own pane, so its write waits there until someone confirms it in that pane. The guard sits on the MCP tools, not in the `jira_*` tools, because most writes are direct MCP calls from `codemode`.
+A `tool_call` hook asks the user to confirm every Atlassian write before it runs: `createJiraIssue`, `editJiraIssue`, `transitionJiraIssue`, `addOrEditJiraIssueComment`, `createConfluenceContent`, `updateConfluenceContent`, `addGraphContext`, `executeWrite` and `executeDestructive` (`ATLASSIAN_WRITE_TOOLS` in `utils.ts`). Pi sends nested calls through `tool_call` too, so the hook covers a direct model call, a `codemode` script and the writes inside `jira_create` and `jira_transition`. The dialog shows the tool, the deferred operation name for the `execute*` runners, and the arguments without `cloudId`, capped at 600 characters. A declined write is blocked with a reason. Without a UI (`ctx.hasUI` false: print or JSON mode) nobody can consent, so the hook blocks the write. A Herdr child agent runs pi with a UI in its own pane, so its write waits there until someone confirms it in that pane. The guard sits on the MCP tools, not in the `jira_*` tools, because most writes are direct MCP calls from `codemode`.
 
 ### Hidden one-line triggers
 

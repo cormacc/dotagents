@@ -96,7 +96,9 @@ function blocksText(blocks: unknown): string {
 /**
  * Call one `atlassian` server tool. MCP results carry the untruncated
  * `CallToolResult` as `structuredContent`; its text block is parsed as JSON.
- * An error outcome throws with the Jira message and a login hint.
+ * Atlassian MCP v2 wraps each payload in `{data: ...}` (observed 2026-12-06),
+ * so the payload inside `data` is returned. An error outcome throws with the
+ * Jira message and a login hint.
  */
 async function callAtlassian(
   ctx: ToolCtx,
@@ -111,18 +113,19 @@ async function callAtlassian(
   if (outcome.isError || result.isError || structured?.isError) {
     throw new Error(`${name} failed: ${text.slice(0, 500)} (${LOGIN_HINT})`);
   }
+  let parsed: any;
   try {
-    return JSON.parse(text);
+    parsed = JSON.parse(text);
   } catch {
     return text;
   }
+  return parsed && typeof parsed === "object" && "data" in parsed ? parsed.data : parsed;
 }
 
 /**
  * Run a deferred (non-Primary) Atlassian MCP v2 read operation through the
- * `executeRead` runner. The argument shape `{name, cloudId, inputs}`, with
- * `cloudId` outside `inputs`, follows Atlassian's skill tool reference and a
- * third-party live report; it is not yet verified against our site.
+ * `executeRead` runner, with `cloudId` beside `name` and `inputs` as the
+ * runner's declaration prefers. Checked live against our site on 2026-12-06.
  */
 async function executeRead(
   ctx: ToolCtx,
@@ -141,19 +144,23 @@ async function resolveCloudId(
   cfg: JiraConfig,
 ): Promise<string> {
   if (cfg.cloudId) return cfg.cloudId;
-  const sites: Array<{ id: string; url?: string }> = await callAtlassian(
+  const res: { resources?: Array<{ cloudId: string; url?: string }> } = await callAtlassian(
     ctx,
     signal,
     "getAccessibleAtlassianResources",
     {},
   );
+  if (!Array.isArray(res?.resources)) {
+    throw new Error(`getAccessibleAtlassianResources returned no resources: ${JSON.stringify(res).slice(0, 300)}`);
+  }
+  const sites = res.resources;
   if (cfg.baseUrl) {
     const site = sites.find((s) => s.url === cfg.baseUrl);
     if (!site) throw new Error(`No accessible Atlassian site with url ${cfg.baseUrl}`);
-    return site.id;
+    return site.cloudId;
   }
-  // The same site is listed once per scope set, so de-duplicate the ids.
-  const ids = [...new Set(sites.map((s) => s.id))];
+  // De-duplicate in case a site is listed more than once.
+  const ids = [...new Set(sites.map((s) => s.cloudId))];
   if (ids.length !== 1) throw new Error("Cannot resolve the cloudId: set #+JIRA_CLOUDID");
   return ids[0]!;
 }
@@ -346,7 +353,7 @@ export function registerJiraTools(pi: ExtensionAPI): void {
       const created = await callAtlassian(ctx, signal, "createJiraIssue", {
         cloudId,
         projectKey: params.project,
-        issueTypeName: type,
+        issueType: type,
         summary: task.summary,
         description: task.description ?? "",
         contentFormat: "markdown",
@@ -397,7 +404,7 @@ export function registerJiraTools(pi: ExtensionAPI): void {
           await callAtlassian(ctx, signal, "transitionJiraIssue", {
             cloudId,
             issueIdOrKey: key,
-            transition: { id: hit.id },
+            transitionId: hit.id,
           });
           return { ok: true, transition: hit.name };
         },

@@ -16,8 +16,9 @@
     "type": "page",
     "title": "Example requirements",
     "spaceId": "30001",
-    "version": { "number": 1 },
-    "body": "# Example requirements\n\nShow the selected configuration before starting the example operation."
+    "detail": "full",
+    "body": { "format": "markdown", "value": "# Example requirements\n\nShow the selected configuration before starting the example operation." },
+    "metadata": { "version": { "number": 1 } }
   },
   "graph": {
     "data": {
@@ -45,7 +46,7 @@
         ],
         "pagination": { "hasNextPage": false, "endCursor": null }
       },
-      "hints": ["Call getTeamworkGraphObject with the returned ARIs."],
+      "hints": ["Call getGraphObject with the returned ARIs."],
       "warnings": ["Related-content relationships are limited to a retention window."]
     }
   },

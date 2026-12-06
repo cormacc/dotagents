@@ -21,7 +21,7 @@ The server is Atlassian MCP v2 (`https://mcp.atlassian.com/v2/mcp`). Atlassian l
 
 ### Deferred operations
 
-The server declares only its Primary tools, for example `getJiraIssue`, `searchJiraIssuesUsingJql`, `createJiraIssue`, `editJiraIssue`, `transitionJiraIssue`, `addOrEditJiraIssueComment`, `getConfluenceContent` and `searchConfluence`. Every other operation is deferred: find it with `discover` (a natural-language query returns the operation name, its runner and its inputs), then call that runner -- `executeRead`, `executeWrite` or `executeDestructive` -- with `{name, cloudId, inputs}`. Put `cloudId` at the top level, never inside `inputs`. Never guess an operation name. The workflows below use two deferred reads: `listJiraIssueTransitions` and `listJiraProjectIssueTypesMetadata`. The `{name, cloudId, inputs}` shape comes from Atlassian's skill tool reference and a third-party report; it is not yet checked against this site.
+The server declares only its Primary tools, for example `getJiraIssue`, `searchJiraIssuesUsingJql`, `createJiraIssue`, `editJiraIssue`, `transitionJiraIssue`, `addOrEditJiraIssueComment`, `getConfluenceContent` and `searchConfluence`. Every other operation is deferred: find it with `discover` (a natural-language query returns the operation name, its runner and its inputs), then call that runner -- `executeRead`, `executeWrite` or `executeDestructive` -- with `{name, cloudId, inputs}`. Put `cloudId` at the top level, never inside `inputs`. Never guess an operation name. The workflows below use two deferred reads: `listJiraIssueTransitions` and `listJiraProjectIssueTypesMetadata`. Results are JSON text. The Jira and Confluence tools, `executeRead` and `getAccessibleAtlassianResources` wrap the payload in `{data}` (site list: `data.resources[].cloudId`); `search` returns `{results}` with no wrapper; the graph tools return `data.data`. Checked against this site on 2026-12-06.
 
 ## Workflows
 
@@ -60,7 +60,7 @@ Read-only: a compact per-key display. No file writes. There is no `/jira` comman
 
 1. Validate each `KEY` against `^[A-Z][A-Z0-9_]+-\d+$`. A bare number gets `#+JIRA_PROJECT-` prepended; refuse it when the keyword is unset.
 2. Resolve the cloudId.
-3. Call `getJiraIssue` with `cloudId`, `issueIdOrKey`, `fields` set to `["summary","status","priority","issuetype","labels","description","parent","subtasks","assignee","reporter","updated","versions","fixVersions","components","issuelinks","comment"]` and `responseContentFormat: "markdown"`. Do not request `*all` or expand custom fields. `versions` is the Affects versions field. The description can still come back as an ADF document (for example an empty one, `{"type":"doc","version":1,"content":[]}`); treat an empty one as no description.
+3. Call `getJiraIssue` with `cloudId`, `issueIdOrKey`, `fields` set to `["summary","status","priority","issuetype","labels","description","parent","subtasks","assignee","reporter","updated","versions","fixVersions","components","issuelinks","comment"]`, `responseContentFormat: "markdown"` and `view: "full"`: the default `compact` view drops some requested fields. Do not request `*all` or expand custom fields. An empty description is omitted from `fields`. `versions` is the Affects versions field. The description can still come back as an ADF document (for example an empty one, `{"type":"doc","version":1,"content":[]}`); treat an empty one as no description.
 4. Show one short block per key, never raw JSON: key, summary and status; priority, type and labels; components and versions; assignee, reporter and update date; parent; up to 5 subtasks and issue links with their totals; the comment count, never the comment bodies; the first description paragraph capped at 300 characters; and `<base>/browse/KEY` when the `#+LINK: jira` template is standard. Write `none` for an empty field so the reader can see the block is complete.
 
 In pi, run the [Summarise issues recipe](references/atlassian-exploration.md#summarise-issues) in one `codemode` call: it does step 3 and the filtering in step 4, and returns one small object per key.
@@ -93,7 +93,7 @@ Smoke test against `SAND`.
 
 1. Find the Jira keys of the selected task. Refuse when none.
 2. Resolve the cloudId.
-3. For each key call `addOrEditJiraIssueComment` with the markdown body. Read its argument names from the live declaration first: the v1 comment tool took `commentBody` and `contentFormat: "markdown"`, and the v2 names are not yet checked.
+3. For each key call `addOrEditJiraIssueComment` with `cloudId`, `issueIdOrKey` and `commentBody` (markdown by default). Omit `commentId`: with it, the call replaces an existing comment.
 4. Report one line per key.
 
 ### Create (`/jira create [PROJECT] [--type Task|Story|Bug|Epic]`)
@@ -101,7 +101,7 @@ Smoke test against `SAND`.
 1. Project defaults to `#+JIRA_PROJECT`; refuse when neither the argument nor the keyword provides one. Type defaults to `Task`.
 2. Read the selected task with `ot show <id> --format json`: `summary` becomes the issue summary and `description` the issue description.
 3. Resolve the cloudId. Call `executeRead` with `{name: "listJiraProjectIssueTypesMetadata", cloudId, inputs: {projectIdOrKey}}` and stop, listing the available types, if the type is not among the returned `issueTypes[].name`.
-4. Call `createJiraIssue` with `cloudId`, `projectKey`, `issueTypeName`, `summary`, `description` and `contentFormat: "markdown"`. Stop if the result has no `key`.
+4. Call `createJiraIssue` with `cloudId`, `projectKey`, `issueType`, `summary`, `description` and `contentFormat: "markdown"`. Stop if the result has no `key`.
 5. Link the new issue back: `ot issue add <id> "[[jira:<key>]]"`. If this fails, report the new key and the manual fix; do not create the issue again.
 6. Confirm with the new key and URL.
 
@@ -114,7 +114,7 @@ Reflect a local status change (`ot status <id> STARTED` or `DONE`) on every Jira
 1. Find the task's Jira keys. Do nothing when there are none.
 2. Resolve the cloudId. For each key call `executeRead` with `{name: "listJiraIssueTransitions", cloudId, inputs: {issueIdOrKey}}`.
 3. Match a transition by name, case-insensitive, in order (see `references/protocol.md` for the mapping): `STARTED` to `Start Progress`, `In Progress`; `DONE` to `Done`, `Closed`, `Resolved`.
-4. Call `transitionJiraIssue` with `transition: {"id": "<id>"}` for the match. If no name matches, show the available transitions as a chooser instead of guessing; do nothing for that key.
+4. Call `transitionJiraIssue` with `cloudId`, `issueIdOrKey` and `transitionId` for the match. If no name matches, show the available transitions as a chooser instead of guessing; do nothing for that key.
 5. Report one line per key.
 
 Run this only when the user asks for it or has enabled auto-transition. Never replay historical `:LOGBOOK:` entries as queued transitions.
@@ -138,7 +138,7 @@ Follow [../org-plan/SKILL.md#Executing from a change-record](../org-plan/SKILL.m
 
 ## Write confirmation
 
-Every Atlassian write needs the user's consent: `createJiraIssue`, `editJiraIssue`, `transitionJiraIssue`, `addOrEditJiraIssueComment`, `createConfluenceContent`, `updateConfluenceContent`, `addTeamworkGraphContext`, and any operation run through `executeWrite` or `executeDestructive`. In pi the `jira` extension enforces this with a `tool_call` hook, which also covers writes from `codemode` scripts. Without a UI (print or JSON mode) the hook blocks the write. A delegated Herdr child has a UI in its own pane, so its write waits there until someone confirms it in that pane. In another harness, ask the user before each write. Smoke-test a new write workflow against project `SAND` first.
+Every Atlassian write needs the user's consent: `createJiraIssue`, `editJiraIssue`, `transitionJiraIssue`, `addOrEditJiraIssueComment`, `createConfluenceContent`, `updateConfluenceContent`, `addGraphContext`, and any operation run through `executeWrite` or `executeDestructive`. In pi the `jira` extension enforces this with a `tool_call` hook, which also covers writes from `codemode` scripts. Without a UI (print or JSON mode) the hook blocks the write. A delegated Herdr child has a UI in its own pane, so its write waits there until someone confirms it in that pane. In another harness, ask the user before each write. Smoke-test a new write workflow against project `SAND` first.
 
 ## Offline / disconnected behaviour
 
