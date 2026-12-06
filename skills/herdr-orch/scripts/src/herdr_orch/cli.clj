@@ -1113,7 +1113,7 @@
 ;; Listing must not let Git refresh the index as a side effect of status queries.
 (def ^:dynamic *read-only-git?* false)
 (defn- git! [dir & argv]
-  (let [{:keys [exit out err]} @(process/process (into ["git"] argv)
+  (let [{:keys [exit out err]} @(call-env/process (into ["git"] argv)
                                                (cond-> {:dir dir :out :string :err :string}
                                                  *read-only-git?* (assoc :extra-env {"GIT_OPTIONAL_LOCKS" "0"})))]
     (if (zero? exit) (str/trim out)
@@ -1225,7 +1225,7 @@
                                                         [base tip]))))))
 
 (defn- git-nul [dir & argv]
-  (let [{:keys [exit out err]} @(process/process (into ["git"] argv)
+  (let [{:keys [exit out err]} @(call-env/process (into ["git"] argv)
                                                (cond-> {:dir dir :out :string :err :string}
                                                  *read-only-git?* (assoc :extra-env {"GIT_OPTIONAL_LOCKS" "0"})))]
     (when-not (zero? exit)
@@ -1235,7 +1235,7 @@
 (declare resolve-worktree-path shell-quote assert-module-layout!)
 ;; Module identity is separate from the four-field top-level checkout witness.
 (defn- git-option [dir & args]
-  (let [{:keys [exit out err]} @(process/process (into ["git"] args) {:dir dir :out :string :err :string
+  (let [{:keys [exit out err]} @(call-env/process (into ["git"] args) {:dir dir :out :string :err :string
                                                                      :extra-env {"GIT_OPTIONAL_LOCKS" "0"}})]
     (case (int exit) 0 (str/trim out) 1 nil
           (fail "git query failed" {:dir dir :argv args :exit exit :stderr err}))))
@@ -1300,7 +1300,7 @@
   module)
 
 (defn- repository-has-commit? [repository sha]
-  (let [{:keys [exit]} @(process/process ["git" "cat-file" "-e" (str sha "^{commit}")]
+  (let [{:keys [exit]} @(call-env/process ["git" "cat-file" "-e" (str sha "^{commit}")]
                                         {:dir repository :out :string :err :string})]
     (zero? exit)))
 
@@ -1308,7 +1308,7 @@
   (let [ssh (or (call-env/getenv "GIT_SSH_COMMAND")
                 (some-> (call-env/getenv "GIT_SSH") shell-quote)
                 (git-option repository "config" "--get" "core.sshCommand") "ssh")
-        {:keys [exit err]} @(process/process ["git" "fetch" "--no-recurse-submodules" "--" url sha]
+        {:keys [exit err]} @(call-env/process ["git" "fetch" "--no-recurse-submodules" "--" url sha]
                                             {:dir repository :out :string :err :string
                                              :extra-env {"GIT_TERMINAL_PROMPT" "0" "GCM_INTERACTIVE" "never"
                                                          "GIT_PROTOCOL_FROM_USER" "0" "GIT_SSH_COMMAND" (str ssh " -o BatchMode=yes")
@@ -1446,7 +1446,7 @@
 (defn- branch-tip
   "Return the commit of local `branch` in `dir`, or nil when the branch does not exist."
   [dir branch]
-  (let [{:keys [exit out err]} @(process/process ["git" "rev-parse" "--verify" "--quiet" (str "refs/heads/" branch "^{commit}")]
+  (let [{:keys [exit out err]} @(call-env/process ["git" "rev-parse" "--verify" "--quiet" (str "refs/heads/" branch "^{commit}")]
                                                  (cond-> {:dir dir :out :string :err :string}
                                                    *read-only-git?* (assoc :extra-env {"GIT_OPTIONAL_LOCKS" "0"})))]
     (case (int exit)
@@ -1742,7 +1742,7 @@
 (defn- start-supervisor! [run-file evidence-dir]
   (let [env (-> (into {} (remove (fn [[k _]] (or (str/starts-with? k "HERDR_") (str/starts-with? k "ORCH_")))) (call-env/env-map))
                 (assoc "ORCH_ASSIGNMENT_ROOT" (ledger/assignment-root)))
-        proc (process/process (into ["setsid"] (supervisor-command "supervise" run-file))
+        proc (call-env/process (into ["setsid"] (supervisor-command "supervise" run-file))
                               {:env env :dir evidence-dir :in (io/file "/dev/null")
                                :out (io/file (str (fs/path evidence-dir "supervisor.out")))
                                :err (io/file (str (fs/path evidence-dir "supervisor.err")))})
@@ -1986,8 +1986,8 @@
                                                        :request (dissoc request :item-path) :item-path item-path}))
                     (try
                       (let [argv (cond-> [bin "task" "notify-detached" "--spec" spec]
-                                   (and (= "Linux" (System/getProperty "os.name")) (fs/which "setsid")) (->> (into ["setsid"])))]
-                        (process/process argv {:out :write :out-file (fs/file (str spec ".log")) :err :out :in nil})
+                                   (and (= "Linux" (System/getProperty "os.name")) (call-env/which "setsid")) (->> (into ["setsid"])))]
+                        (call-env/process argv {:out :write :out-file (fs/file (str spec ".log")) :err :out :in nil})
                         {:push "detached" :parent-pane pane :parent-status (:parent-status decision)})
                       (catch Exception e {:push "error" :parent-pane pane :reason "detach-failed" :message (.getMessage e)})))
                   decision)]
@@ -2081,7 +2081,7 @@
          :previous-item (:item previous) :retry-after-ms (- interval elapsed)}))))
 
 (defn- index-dirty? [dir]
-  (let [{:keys [exit err]} @(process/process ["git" "diff" "--cached" "--ignore-submodules=none" "--quiet" "--"]
+  (let [{:keys [exit err]} @(call-env/process ["git" "diff" "--cached" "--ignore-submodules=none" "--quiet" "--"]
                                              {:dir dir :out :string :err :string})]
     (case (int exit)
       0 false
@@ -3219,7 +3219,7 @@
 ;; object name, a corrupt repository -- is a real error, never silently read as "not an
 ;; ancestor".
 (defn- ancestor-of-parent-head? [dir tip]
-  (let [{:keys [exit err]} @(process/process ["git" "merge-base" "--is-ancestor" tip (head-sha dir)] {:dir dir :out :string :err :string})]
+  (let [{:keys [exit err]} @(call-env/process ["git" "merge-base" "--is-ancestor" tip (head-sha dir)] {:dir dir :out :string :err :string})]
     (case (int exit)
       0 true
       1 false
@@ -3278,7 +3278,7 @@
                          (some #(when (= relative (:relative %)) (:base %))
                                (recorded-gitlinks (:repository containing) (:revision containing))))
               integrated? (when (and tip recorded (repository-has-commit? repository recorded))
-                            (let [{:keys [exit err]} @(process/process ["git" "merge-base" "--is-ancestor" tip recorded]
+                            (let [{:keys [exit err]} @(call-env/process ["git" "merge-base" "--is-ancestor" tip recorded]
                                                                        {:dir repository :out :string :err :string})]
                               (case (int exit) 0 true 1 false
                                     (fail "module ancestry query failed" {:path path :stderr err :exit exit}))))]
@@ -3354,7 +3354,7 @@
 (defn- delete-branch! [dir branch tip]
   (when-let [checkouts (seq (branch-checkouts dir branch))]
     (fail "branch deletion refused: a worktree has the branch checked out" {:branch branch :checkouts (vec checkouts)}))
-  (let [{:keys [exit err]} @(process/process ["git" "update-ref" "-d" (str "refs/heads/" branch) tip]
+  (let [{:keys [exit err]} @(call-env/process ["git" "update-ref" "-d" (str "refs/heads/" branch) tip]
                                              {:dir dir :out :string :err :string})]
     (when-not (zero? exit)
       (fail "branch deletion refused: the branch moved after its integration was evaluated"

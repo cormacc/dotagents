@@ -36,6 +36,43 @@
       (is (empty? (direct-read-lines (slurp (str file))))
           (str (fs/file-name file) " reads the environment or working directory directly; use herdr-orch.call-env")))))
 
+;; A child started outside the adapter inherits the JVM environment and resolves its program
+;; on the JVM PATH, so an in-process caller's fake executables would not reach it.
+(def ^:private direct-start #"\((?:process|p|babashka\.process)/(?:process|shell|sh|exec)\b|\(fs/which\b|ProcessBuilder")
+
+(deftest only-the-edge-starts-processes
+  (let [files (fs/glob src-dir "*.clj")
+        edge-file (str (fs/path src-dir "call_env.clj"))
+        starts #(keep-indexed (fn [i line] (when (re-find direct-start line) (inc i))) (str/split-lines %))]
+    (is (< 10 (count files)) "positive control: the source directory resolves")
+    (is (= 3 (count (starts (slurp edge-file)))) "positive control: the scanner finds the edge's own starts")
+    (is (seq (starts (str "@(process" "/process [\"git\"] {})"))) "positive control: a planted start matches")
+    (doseq [file files :when (not= edge-file (str file))]
+      (is (empty? (starts (slurp (str file))))
+          (str (fs/file-name file) " starts a process directly; use herdr-orch.call-env/process")))))
+
+(deftest a-child-process-runs-in-the-bound-snapshot
+  (let [dir (str (fs/canonicalize (fs/create-temp-dir {:prefix "call-env-process-"})))
+        bin (fs/path dir "bin")
+        probe (fs/path bin "call-env-probe")
+        run #(deref (call-env/process %1 (merge {:out :string :err :string} %2)))]
+    (try
+      (fs/create-dirs bin)
+      (spit (str probe) "#!/bin/sh\nprintf '%s|%s|%s' \"$PROBE_A\" \"$PROBE_B\" \"$PWD\"\n")
+      (.setExecutable (fs/file probe) true)
+      (is (nil? (fs/which "call-env-probe")) "control: the JVM PATH cannot resolve the probe")
+      (call-env/with-snapshot {:env {"PATH" (str bin ":" (call-env/getenv "PATH")) "PROBE_A" "snapshot"}
+                               :cwd dir :user-home dir}
+        (fn []
+          (is (= (str probe) (str (call-env/which "call-env-probe"))))
+          (is (= (str "snapshot||" dir) (:out (run ["call-env-probe"] {})))
+              "the program resolves on the snapshot PATH and runs in the snapshot cwd with its env")
+          (is (= "snapshot|extra|/" (:out (run ["call-env-probe"] {:extra-env {"PROBE_B" "extra"} :dir "/"})))
+              ":extra-env merges over the snapshot and an explicit :dir wins")
+          (is (= "|only|/" (:out (run [(str probe)] {:env {"PROBE_B" "only"} :dir "/"})))
+              "an explicit :env replaces the snapshot environment")))
+      (finally (fs/delete-tree dir)))))
+
 (deftest env->settings-applies-defaults-and-rejects-invalid-knobs
   (let [settings (fn [env] (:settings (call-env/env->settings {:env env :cwd "/w" :user-home "/u"})))
         defaults {:poll-interval-ms 1000 :waiting-interval-min-ms 60000 :max-stream-items 1000 :settle-close-ms 45000}]

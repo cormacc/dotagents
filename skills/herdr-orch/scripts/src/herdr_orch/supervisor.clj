@@ -11,7 +11,6 @@
   reads evidence files only, so closing it or typing into it changes nothing in the run."
   (:require [herdr-orch.call-env :as call-env]
             [babashka.fs :as fs]
-            [babashka.process :as process]
             [cheshire.core :as json]
             [clojure.java.io :as io]
             [clojure.string :as str]
@@ -60,7 +59,7 @@
 (defn- run-subject! [{:keys [task argv work-root manifest-path adapter-evidence-dir hard-timeout-ms expected-outputs evidence-dir]} self]
   (let [file #(io/file (str (fs/path evidence-dir %)))
         env (assoc (measurement/subject-env (call-env/env-map) task) "HERDR_ORCH_MEASUREMENT_MANIFEST" manifest-path)
-        proc (process/process argv {:dir work-root :env env :in (io/file "/dev/null") :out (file "subject.stdout") :err (file "subject.stderr")})
+        proc (call-env/process argv {:dir work-root :env env :in (io/file "/dev/null") :out (file "subject.stdout") :err (file "subject.stderr")})
         subject (measurement/process-identity (.pid ^Process (:proc proc)))
         _ (write-json! (fs/path evidence-dir "subject.json") subject)
         _ (log! evidence-dir "subject started pid" (:pid subject))

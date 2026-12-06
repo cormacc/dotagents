@@ -1,7 +1,6 @@
 (ns herdr-orch.hc
   "Local herdr-core adapter for the delegation runtime."
   (:require [herdr-orch.call-env :as call-env]
-            [babashka.fs :as fs]
             [babashka.process :as process]
             [cheshire.core :as json]
             [clojure.string :as str]
@@ -18,11 +17,11 @@
   target)
 (def ^:dynamic ^:private *prompt-deadline* nil)
 (defn invoke! [argv]
-  (when-not (fs/which "hc")
+  (when-not (call-env/which "hc")
     (throw (failure "missing_executable" "hc is not on PATH; install herdr-core before using this runtime" {})))
   (let [_ (when (and *prompt-deadline* (>= (System/currentTimeMillis) *prompt-deadline*))
             (throw (failure "timeout" "hc prompt wait timed out" {:argv argv})))
-        proc (process/process (into ["hc"] argv) {:out :string :err :string})
+        proc (call-env/process (into ["hc"] argv) {:out :string :err :string})
         finished (if *prompt-deadline*
                    (deref proc (max 0 (- *prompt-deadline* (System/currentTimeMillis))) ::timeout)
                    @proc)
@@ -124,9 +123,9 @@
 ;; a delegation. Tab naming is display only, so callers record a failure and continue.
 (def ^:private app-timeout-ms 5000)
 (defn- app-invoke! [argv]
-  (let [bin (fs/which "herdr-app")
+  (let [bin (call-env/which "herdr-app")
         _ (when-not bin (throw (failure "missing_executable" "herdr-app is not on PATH" {})))
-        proc (process/process (into [(str bin)] argv) {:out :string :err :string})
+        proc (call-env/process (into [(str bin)] argv) {:out :string :err :string})
         finished (deref proc app-timeout-ms ::timeout)]
     (when (= ::timeout finished)
       (process/destroy-tree proc)

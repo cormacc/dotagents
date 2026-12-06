@@ -10,8 +10,12 @@
 
   `env->settings` is pure: it turns a snapshot into the domain values that the CLI reads.
   The I/O adapters read the bound snapshot through `getenv`, `env-map`, `cwd`, `home` and
-  `settings`."
-  (:require [clojure.string :as str]))
+  `settings`. Subprocesses start through `process`, which gives each one the bound
+  snapshot's environment and working directory, and resolves its program on the snapshot's
+  PATH, so an in-process caller's fixtures (a fake `herdr` or `git`) reach every child."
+  (:require [babashka.fs :as fs]
+            [babashka.process :as p]
+            [clojure.string :as str]))
 
 (defn snapshot!
   "The edge: read the process environment and working directory once."
@@ -94,3 +98,35 @@
              :cache-home (present "XDG_CACHE_HOME")}}))
 
 (defn settings [] (env->settings (current)))
+
+(defn- path-dirs [env] (some-> (get env "PATH") (str/split #":") seq vec))
+
+(defn which
+  "Resolve `program` on the PATH of `env` (default: the bound snapshot), as a child started
+  with that environment would. The JVM resolves an argv program on its own PATH instead."
+  ([program] (which program (env-map)))
+  ([program env]
+   (if-let [dirs (path-dirs env)]
+     (fs/which program {:paths dirs})
+     (fs/which program))))
+
+(defn process-opts
+  "`opts` for a child of this call: an explicit `:env` stays, otherwise the snapshot
+  environment merged with `:extra-env`; `:dir` defaults to the snapshot working directory."
+  [opts]
+  (-> opts
+      (dissoc :extra-env)
+      (assoc :env (or (:env opts) (merge (env-map) (:extra-env opts))))
+      (update :dir #(or % (cwd)))))
+
+(defn process
+  "`babashka.process/process` for a child of this call (see `process-opts`). A bare program
+  name resolves on the child's PATH; an unresolved name is passed on unchanged, so the
+  start failure is the same as before."
+  [argv opts]
+  (let [opts (process-opts opts)
+        [program & args] argv
+        program (if (and (string? program) (not (str/includes? program "/")))
+                  (or (some-> (which program (:env opts)) str) program)
+                  program)]
+    (p/process (into [program] args) opts)))

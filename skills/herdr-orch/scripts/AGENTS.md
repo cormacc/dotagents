@@ -8,6 +8,8 @@ For agent-facing CLI design or review, read [CLI design guidance](../../skill-cr
 
 Read the process environment and the working directory only through `herdr-orch.call-env`. Its `snapshot!` is the only reader of `System/getenv`, `user.dir` and `user.home`; each entry point binds one snapshot with `call-env/with-snapshot` (the CLI does it in `backend/call-context`), and `call-env/env->settings` turns a snapshot into host, parent, settings and path values. A decision function takes those values as arguments, so a unit test calls it without an environment. `herdr-orch.call-env-test/only-the-edge-reads-the-process-environment` fails on a direct read anywhere else in `src/`.
 
+Start every subprocess with `call-env/process`, and resolve an executable with `call-env/which`. The child then receives the bound snapshot's environment and working directory, and its program resolves on the snapshot's `PATH`. The JVM resolves an argv program on its own `PATH`, so without the adapter an in-process test would reach the real `herdr` or `git` instead of its fixtures. `herdr-orch.call-env-test/only-the-edge-starts-processes` fails on a direct start anywhere else in `src/`.
+
 ## Tests
 
 Run the complete repository suite from the repository root or this scripts directory:

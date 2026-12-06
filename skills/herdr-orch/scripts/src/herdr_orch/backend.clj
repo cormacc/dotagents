@@ -1,7 +1,6 @@
 (ns herdr-orch.backend
   "Select the innermost terminal host from process ancestry."
   (:require [babashka.fs :as fs]
-            [babashka.process :as process]
             [cheshire.core :as json]
             [clojure.string :as str]
             [herdr-orch.call-env :as call-env])
@@ -13,13 +12,13 @@
 
 (defn- command-value [argv]
   (try
-    (let [{:keys [exit out]} @(process/process argv {:out :string :err :string})
+    (let [{:keys [exit out]} @(call-env/process argv {:out :string :err :string})
           value (when (zero? exit) (decode out))]
       (when (and value (not= false (:ok value))) value))
     (catch Exception _ nil)))
 
 (defn- parent-pid [pid]
-  (let [{:keys [exit out]} @(process/process ["ps" "-o" "ppid=" "-p" (str pid)] {:out :string :err :string})]
+  (let [{:keys [exit out]} @(call-env/process ["ps" "-o" "ppid=" "-p" (str pid)] {:out :string :err :string})]
     (when (zero? exit) (some-> out str/trim not-empty parse-long))))
 
 (defn- process-ancestry [{:keys [fake-ancestor-pids]}]
@@ -37,7 +36,7 @@
 
 (defn- hc-candidate [{terminal :hc-terminal}]
   (when-let [terminal terminal]
-    (when-not (fs/which "hc")
+    (when-not (call-env/which "hc")
       (throw (ex-info "backend-mismatch: hc is not on PATH; install herdr-core" {:backend :hc})))
     (let [terminal-data (command-value ["hc" "get" terminal])]
       (when-let [pid (or (:pid terminal-data) (get-in terminal-data [:terminal :pid]))]

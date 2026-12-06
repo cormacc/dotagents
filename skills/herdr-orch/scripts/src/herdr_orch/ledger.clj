@@ -1,7 +1,6 @@
 (ns herdr-orch.ledger
   (:require [herdr-orch.call-env :as call-env]
             [babashka.fs :as fs]
-            [babashka.process :as process]
             [cheshire.core :as json]
             [clojure.string :as str])
   (:import [java.nio.file Files FileAlreadyExistsException Paths StandardCopyOption]
@@ -19,7 +18,7 @@
       (str (fs/canonicalize path)))))
 (defn assignment-root []
   (or (resolve-override (call-env/getenv "ORCH_ASSIGNMENT_ROOT"))
-      (let [{:keys [exit out]} @(process/process ["git" "rev-parse" "--show-toplevel"] {:out :string :err :string})]
+      (let [{:keys [exit out]} @(call-env/process ["git" "rev-parse" "--show-toplevel"] {:out :string :err :string})]
         (if (zero? exit) (str/trim out) (str (fs/absolutize (call-env/cwd)))))))
 (defn directory [] (fs/path (assignment-root) ".tmp" "herdr-orch" "ledger"))
 (defn ensure! [] (fs/create-dirs (directory)) (directory))

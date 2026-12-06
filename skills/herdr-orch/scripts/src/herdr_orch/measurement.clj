@@ -226,7 +226,7 @@
 ;; verified on Linux only; any other platform is refused before a subject launches rather than
 ;; assumed to behave the same.
 (defn platform []
-  {:os-name (System/getProperty "os.name") :setsid (some-> (fs/which "setsid") str)
+  {:os-name (System/getProperty "os.name") :setsid (some-> (call-env/which "setsid") str)
    :proc? (fs/readable? "/proc/self/stat")})
 (defn detach-refusal
   "Nil when headless detachment is supported on `platform`, else the refusal message."

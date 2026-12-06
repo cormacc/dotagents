@@ -1,7 +1,6 @@
 (ns herdr-orch.herdr
   "Safe argv adapter for Herdr 0.9.1. No command text is passed to a shell."
   (:require [herdr-orch.call-env :as call-env]
-            [babashka.process :as process]
             [cheshire.core :as json]
             [clojure.string :as str]
             [herdr-orch.core :as core]))
@@ -27,7 +26,7 @@
     {:kind :herdr :argv argv :stderr stderr :response response
      :message (str command " failed" (when detail (str ": " detail)))}))
 (defn invoke [argv]
-  (let [{:keys [exit out err]} @(process/process (into ["herdr"] argv) {:out :string :err :string})]
+  (let [{:keys [exit out err]} @(call-env/process (into ["herdr"] argv) {:out :string :err :string})]
     ;; `:value` is a best-effort decode: several subcommands emit nothing and signal
     ;; success only through exit status, and the read family emits raw terminal text that
     ;; is not JSON at all. `decode` is tolerant for exactly that reason, so `:value` is nil
@@ -51,7 +50,7 @@
 (defn- parse-version [s]
   (some->> (when (string? s) (re-find #"(\d+)\.(\d+)\.(\d+)" s)) rest (mapv #(Long/parseLong %))))
 (defn versions []
-  (let [{:keys [exit out err]} @(process/process ["herdr" "status" "--json"] {:out :string :err :string})
+  (let [{:keys [exit out err]} @(call-env/process ["herdr" "status" "--json"] {:out :string :err :string})
         status (when (zero? exit) (decode out))
         client (parse-version (get-in status [:client :version]))
         server (parse-version (get-in status [:server :version]))]

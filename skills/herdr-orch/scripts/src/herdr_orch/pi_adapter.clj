@@ -24,7 +24,7 @@
     (fs/create-dirs dir)
     (try
       (spit request-file (json/generate-string request))
-      (let [proc (try (process/process [(pi-bin) "--offline" "--no-session" "-ne" "-e" (str adapter-file)
+      (let [proc (try (call-env/process [(pi-bin) "--offline" "--no-session" "-ne" "-e" (str adapter-file)
                                         "--no-skills" "--no-prompt-templates" "--no-context-files" "--no-mcp" "-p" "x"]
                                        {:in (java.io.ByteArrayInputStream. (byte-array 0)) :out :string :err :string
                                         :extra-env {"HERDR_ORCH_ADAPTER" op "HERDR_ORCH_ADAPTER_REQUEST" request-file
