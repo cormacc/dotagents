@@ -347,7 +347,7 @@ Wide retro: two sessions prefixed every test call with env -u for one or more HE
 :CUSTOM_ID: 24b51eba-9ab9-42b2-8426-5169ca243d9d
 :CREATED: [2026-11-27 Fri 17:51]
 :STARTED: [2026-12-06 Sun 02:36]
-:HANDOFF: Change-record design/log/2026-12-06-test-suite-runtime.org (Draft), 8 plan tasks. Runtime target decided 2026-12-06: 30 s for bb test on this 20-core workstation (now about 90 s; test-clojure is the critical path). Next: accept the record, then start the cli-test triage (968f8128).
+:HANDOFF: Record Active. Triage done (968f8128): design/log/2026-12-06-test-suite-runtime/cli-test-triage.md, 89 keep / 365 unit / 0 delete, 18 decision functions to extract. Next: 11a054d2 (read env once at the CLI edge), then the conversions. Open question in the record: do the 28 kept supervisor/process tests (67 s summed) stay subprocess tests?
 :END:
 :LOGBOOK:
 - Created [2026-11-27 Fri 17:51]

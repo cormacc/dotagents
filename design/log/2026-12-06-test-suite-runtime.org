@@ -2,8 +2,9 @@
 #+DATE: 2026-12-06 Sun
 #+PARENT: [[task:24b51eba-9ab9-42b2-8426-5169ca243d9d][Cut the repository test suite runtime drastically]]
 #+SETUPFILE: ../../TASKS.setup.org
-#+STATUS: Draft
-#+SPEC: [[proj:skills/herdr-orch/scripts/AGENTS.md]] [[proj:skills/org-tasks/scripts/docs/test-map.md]]
+#+STATUS: Active
+#+SPEC: [[proj:skills/herdr-orch/scripts/AGENTS.md]]
+#+SPEC: [[proj:skills/org-tasks/scripts/docs/test-map.md]]
 #+SESSION: pi:01a24910-d0b0-7188-9662-71c6e727af8c xps15 [2026-12-06 Sun 01:56]
 
 * Intent
@@ -56,13 +57,17 @@ Baseline 2026-12-06, after the parallel test commands (commit 4325b02): `bb test
 - A pure supervisor core changes the host's structure; its event-driven behaviour (hold, fallback, grouping of tab switches) must keep the same rules.
 
 * Plan
-** TODO Triage every herdr-orch.cli-test test
+** DONE Triage every herdr-orch.cli-test test
+CLOSED: [2026-12-06 Sun 17:55]
 :PROPERTIES:
 :CUSTOM_ID: 968f8128-469a-4cde-94d7-f2505f9317e9
 :CREATED: [2026-12-06 Sun 16:51]
+:STARTED: [2026-12-06 Sun 17:47]
 :END:
 :LOGBOOK:
 - Created [2026-12-06 Sun 16:51]
+- State "STARTED" from "TODO" [2026-12-06 Sun 17:47]
+- State "DONE" from "STARTED" [2026-12-06 Sun 17:55]
 :END:
 Acceptance criteria:
 - cli-test-triage.md lists every deftest in herdr_orch/cli_test.clj with keep, unit or delete and a one-line contract.
@@ -78,6 +83,7 @@ No code change.
 :END:
 :LOGBOOK:
 - Created [2026-12-06 Sun 17:16]
+- State "TODO" from "TODO" [2026-12-06 Sun 17:55]
 :END:
 Acceptance criteria:
 - -main takes one snapshot of the environment and working directory; a pure env->settings function turns it into :host, :parent, :settings and :paths values, with defaults and invalid-value handling covered by unit tests.
@@ -174,8 +180,13 @@ Acceptance criteria:
 - The remaining subprocess cost is measured, and the seam is re-evaluated against it whatever the runtime: a new plan task if the seam pays, else the measurement and the reason are recorded.
 
 * Implementation
+- 2026-12-06 triage (968f8128): [[file:2026-12-06-test-suite-runtime/cli-test-triage.md]] classifies all 454 `herdr-orch.cli-test` vars (row count checked against `grep -c '^(deftest'`): 89 keep (28 wiring tests, one or more per command; 28 that need real processes, locks or the supervisor, 67.0 s summed; the rest already in-process), 365 unit (595.6 s summed, 1636 `oh` call sites), 0 delete. 18 decision functions to extract; the largest by summed time are `continuation-refusal`, `launch-plan` and `collect-any-step`. Classification is by a rule table over test names with hand overrides; a conversion task corrects a row when the test body disagrees.
+- Floor for the cli-test namespace after the conversions: the kept vars sum to 126.8 s, about 6.3 s of wall time on 20 cores at full use, and the slowest kept var takes 7.4 s (`measurement-success-needs-exit-zero-valid-evidence-and-expected-outputs`). Unit rows that read git state keep their git fixture cost.
 
 * Open questions
+** OPEN Do the 28 kept supervisor and process tests stay subprocess tests?
+They sum to 67.0 s of the 126.8 s kept. The triage keeps them because real processes, locks or signals are their contract. Option A: keep them, and accept their cost against the 30 s target. Option B: add a plan task that moves the measurement-supervisor decisions to a pure core, like the org-tasks Herdr host task, and keep one process test per lifecycle rule.
+
 ** DECIDED What is the runtime target for `bb test`?
 :PROPERTIES:
 :DECIDED: [2026-12-06 Sun 17:14]
