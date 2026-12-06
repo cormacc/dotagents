@@ -133,6 +133,8 @@ The subtree's source lines move verbatim apart from heading stars, so `:CUSTOM_I
 
 Blocker and issue add/remove are singular: pass one token per call. Repeating an add for the existing normalised stored token succeeds without saving or changing the token list; text output says `already present` and JSON/EDN result shapes are unchanged. Historical duplicates remain, and different reference spellings are not resolved as equivalent. Removing an absent token remains a successful no-op.
 
+`ot blocker add` stores a token that is one org task link, `[[task:<UUID>]]` or `[[task:<UUID>][label]]`, as `task:<UUID>`. It rejects any other token that contains `[[task:`, such as two links or a link inside text, with a `validation` error and writes nothing.
+
 ## Removing a task subtree and pruning blockers
 
 `ot remove <id>` is preview-first: `--dry-run` returns the complete subtree (ids, summaries, statuses), unchecked `- [ ]` criteria with source context, inbound task blockers outside the subtree, affected files, selection impact, and `dryRun: true` without writing. A non-dry-run call requires `--yes`; otherwise it returns a `confirmation-required` error carrying the same impact. Protocol top-level graph roots are refused (`top-level-root`) so use `CANCELLED`/`DONE` plus `ot archive` for history-preserving lifecycle closure.
@@ -259,6 +261,7 @@ Use `#+NO_SPEC: true` when the project has no durable contract layer, the task i
 
 `ot doctor` emits these task, change-record, and spec findings:
 
+- `opaque-task-blocker` -- one warn-level finding for each `:BLOCKED-BY:` value that is not a `task:` or `url:` blocker but contains a full UUID, such as an org link `[[task:<UUID>]]`, two links on one line, or `human: [[task:<UUID>]]`. `ot ready` reports such a value as `opaque` and does not enforce the dependency. The message names the task and the suggested `task:<UUID>` tokens.
 - `done-with-unchecked-criteria` -- one warn-level finding for each `DONE` task with one or more exact `- [ ] criterion` lines. The message includes the task summary and count. `CANCELLED` and open tasks do not produce this finding.
 - `spec-untouched` -- a `#+SPEC:` path declared in a record has not been touched in the current git working tree/index, and -- for a record whose importing task is `DONE`/`CANCELLED` -- was not changed by any commit that touched the record either. The committed-history basis applies only to closed records, so a completed record stops warning once its spec work lands, while an open record must still show that work in the working tree. A nudge, not a gate; it cannot infer omitted specs that were never declared.
 - `spec-value-malformed` -- a `#+SPEC:` value is not a bare `[[proj:PATH]]` link: a plain path, the labelled `[[proj:PATH][label]]` form, or a path that is absolute, escapes the repo root (`..`), or is whitespace-padded.

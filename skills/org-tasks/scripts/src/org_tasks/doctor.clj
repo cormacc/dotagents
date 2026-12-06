@@ -18,6 +18,7 @@
     :done-with-unchecked-criteria
     :stale-parent-status
     :invalid-task-blocker
+    :opaque-task-blocker
     :non-uuid-v4-id
     :patterned-sibling-ids
     :import-child-not-saveable
@@ -594,6 +595,9 @@
              line))
          (str/split-lines (or (:description task) "")))))
 
+(def ^:private embedded-uuid-re
+  #"(?i)(?<![0-9a-f-])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f-])")
+
 (defn- check-task [by-id task]
   (vec
    (concat
@@ -643,6 +647,18 @@
        :severity :error
        :message (str ":BLOCKED-BY: references " (:raw blocker)
                      " which is not in the loaded task graph")
+       :location (location-for task)})
+    (for [blocker (parser/get-task-blockers task)
+          :when (not (#{:task :url} (:kind blocker)))
+          :let [uuids (distinct (re-seq embedded-uuid-re (:raw blocker)))]
+          :when (seq uuids)]
+      {:code :opaque-task-blocker
+       :severity :warn
+       :message (str "Task " (:summary task) " has :BLOCKED-BY: value "
+                     (:raw blocker) ", which names a task but parses as opaque"
+                     " text, so ot ready does not resolve it. Replace it with "
+                     (str/join ", " (map #(str "task:" %) uuids))
+                     " (ot blocker remove, then ot blocker add per token).")
        :location (location-for task)})
     (when-let [id (parser/get-task-id task)]
       (when-not (re-matches uuid-v4-re (str/lower-case id))
@@ -769,6 +785,7 @@
 
 (def ^:private finding-order
   [:duplicate-id :selected-not-found :broken-import :invalid-task-blocker
+   :opaque-task-blocker
    :waiting-without-blocker :closed-without-timestamp :done-with-unchecked-criteria
    :stale-parent-status
    :non-uuid-v4-id :patterned-sibling-ids :import-child-not-saveable

@@ -202,6 +202,34 @@
         (is (= [{:raw dep :kind "task" :ref dep}] (:blockers r)))
         (is (str/includes? (slurp (str (fs/path root "TASKS.org"))) (str ":BLOCKED-BY: " dep)))))))
 
+(deftest blocker-add-normalises-org-task-links
+  (with-temp-dir
+    (fn [root]
+      (bootstrap-graph! root)
+      (let [target "11111111-2222-4333-8444-555555555551"
+            dep "22229999-2222-4333-8444-555555555552"
+            path (str (fs/path root "TASKS.org"))]
+        (doseq [token [(str "[[task:" dep "]]") (str " [[task:" dep "][Other task]] ")]]
+          (let [{:keys [out exit]} (run-cli! "--root" root "--format" "json" "blocker" "add" target token)]
+            (is (zero? exit))
+            (is (= [{:raw (str "task:" dep) :kind "task" :ref dep}]
+                   (:blockers (parse-json-result out)))
+                (str "normalised to one task blocker: " token))))
+        (let [{:keys [out]} (run-cli! "--root" root "--format" "json" "ready" target)]
+          (is (= "STARTED" (get-in (parse-json-result out) [:gating 0 :reason]))
+              "the normalised blocker resolves against the graph"))
+        (testing "a token with two links or a link inside text is rejected unchanged"
+          (let [before (slurp path)]
+            (doseq [token [(str "[[task:" dep "]] [[task:" dep "]]")
+                           (str "after [[task:" dep "]]")
+                           "[[task:not-a-uuid]]"]]
+              (let [{:keys [err exit]} (run-cli! "--root" root "--format" "json" "blocker" "add" target token)
+                    envelope (json/parse-string err true)]
+                (is (not (zero? exit)) token)
+                (is (= "validation" (get-in envelope [:error :code])) token)
+                (is (str/includes? (get-in envelope [:error :message]) "task:<UUID>"))))
+            (is (= before (slurp path)))))))))
+
 ;; ── issue ──────────────────────────────────────────────
 
 (deftest issue-add-list-remove-urls

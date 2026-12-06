@@ -240,6 +240,30 @@
     (is (= :error (:severity f)))
     (is (str/includes? (:message f) missing))))
 
+(deftest opaque-task-blocker-names-task-tokens
+  (let [dep-a "aaaaaaaa-2222-4333-8444-555555555555"
+        dep-b "bbbbbbbb-2222-4333-8444-555555555555"
+        {:keys [tasks]}
+        (parser/parse-tasks
+         (str "* TODO Gated by links\n"
+              ":PROPERTIES:\n"
+              ":CUSTOM_ID: gated001-2222-4333-8444-555555555555\n"
+              ":BLOCKED-BY: [[task:" dep-a "]] [[task:" dep-b "][B]]\n"
+              ":BLOCKED-BY+: human: [[task:" dep-a "]]\n"
+              ":BLOCKED-BY+: human: review needed\n"
+              ":BLOCKED-BY+: url:https://example.com/" dep-b "\n"
+              ":BLOCKED-BY+: task:" dep-a "\n"
+              ":END:\n"))
+        findings (filter #(= :opaque-task-blocker (:code %))
+                         (doctor/run-doctor {:tasks tasks :selected-id nil}))]
+    (is (= 2 (count findings)) "only the two opaque values that name tasks")
+    (is (every? #(= :warn (:severity %)) findings))
+    (is (str/includes? (:message (first findings)) "Gated by links"))
+    (is (str/includes? (:message (first findings))
+                       (str "task:" dep-a ", task:" dep-b)))
+    (is (str/includes? (doctor/format-findings-report findings)
+                       "opaque-task-blocker (2):"))))
+
 (deftest valid-task-blocker-no-finding
   (let [{:keys [tasks]}
         (parser/parse-tasks

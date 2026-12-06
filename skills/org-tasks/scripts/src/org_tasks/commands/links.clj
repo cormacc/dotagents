@@ -27,12 +27,29 @@
 (defn- linked-issue->wire [i]
   (cond-> {:rawToken (:raw-token i) :label (:label i) :url (:url i)}
     (:error i) (assoc :error (:error i))))
+(def ^:private task-link-token-re
+  #"(?i)^\[\[task:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\](?:\[[^\]]*\])?\]$")
+
 (defn- normalise-blocker-token [^String raw]
   (let [trimmed (str/trim raw)]
-    (if (or (re-find #"(?i)^(task|url|human|jira):" trimmed)
-            (= :task (:kind (parser/parse-blocker trimmed))))
-      trimmed
-      (str "human: " trimmed))))
+    (if-let [m (re-matches task-link-token-re trimmed)]
+      (str "task:" (m 1))
+      (if (or (re-find #"(?i)^(task|url|human|jira):" trimmed)
+              (= :task (:kind (parser/parse-blocker trimmed))))
+        trimmed
+        (str "human: " trimmed)))))
+
+(defn- validate-blocker-token
+  "Reject an org task link that does not normalise to one `task:<UUID>`
+  token: stored as text, it would become an opaque blocker that `ot ready`
+  never resolves."
+  [^String raw]
+  (let [trimmed (str/trim raw)]
+    (when (and (re-find #"(?i)\[\[task:" trimmed)
+               (not (re-matches task-link-token-re trimmed)))
+      (str "Blocker token " (pr-str trimmed) " holds an org task link that"
+           " is not one [[task:<UUID>]] link. Pass each task blocker as"
+           " task:<UUID>, one per ot blocker add call."))))
 (defn- task-link-templates [task]
   (parser/parse-link-templates (or (:effective-source-content task)
                                    (:source-content task) "")))
@@ -57,6 +74,7 @@
              :tokens-fn #(mapv :raw (parser/get-task-blockers %))
              :set-fn parser/set-task-blockers
              :normalise normalise-blocker-token
+             :validate validate-blocker-token
              :set-arg :token
              :add-missing "ot blocker add requires <id> <token>."
              :remove-missing "ot blocker remove requires <id> <token>."
@@ -92,9 +110,16 @@
         ctx (load-context opts)
         id (positional-arg result :id)
         token (positional-arg result (:set-arg cfg) 1)]
-    (if (or (nil? id) (nil? token))
+    (cond
+      (or (nil? id) (nil? token))
       (out/emit-error opts {:code "argument-error"
                             :message (cfg (if (= op :add) :add-missing :remove-missing))})
+
+      (and (= op :add) (:validate cfg) ((:validate cfg) token))
+      (out/emit-error opts {:code "validation"
+                            :message ((:validate cfg) token)})
+
+      :else
       (let [target (resolve-required-id (:tasks ctx) id opts)
             full-id (parser/get-task-id target)
             token' (if (= op :add) ((:normalise cfg identity) token) token)
