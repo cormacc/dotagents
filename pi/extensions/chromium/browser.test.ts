@@ -40,11 +40,14 @@ test("real CDP: cross-origin iframe routing, screenshots, picking, cookies and s
     const port = (server.address() as { port: number }).port;
     const mainUrl = `http://127.0.0.1:${port}/`;
     const childUrl = `http://localhost:${port}/child`;
+    // A third site for the cross-site frame swap. The resolver rule maps it to the
+    // loopback server, because macOS does not route 127.0.0.2 without an lo0 alias.
+    const swapHost = "oopif-swap.test";
     owner = await puppeteer.launch({
       executablePath: process.env.CHROMIUM,
       headless: true,
       userDataDir: join(work, "profile"),
-      args: ["--no-sandbox", "--site-per-process", "--no-proxy-server"],
+      args: ["--no-sandbox", "--site-per-process", "--no-proxy-server", `--host-resolver-rules=MAP ${swapHost} 127.0.0.1`],
     });
     puppeteer.connect = () => originalConnect.call(puppeteer, { browserWSEndpoint: owner!.wsEndpoint(), defaultViewport: null });
     const tools = new Map<string, any>();
@@ -164,7 +167,7 @@ test("real CDP: cross-origin iframe routing, screenshots, picking, cookies and s
     assert.equal(page.url(), mainUrl);
     assert.equal((await call("browser_inspect", { selector: "#child" })).details.result, "Cross-origin content");
 
-    const swapped = await call("browser_nav", { url: `http://127.0.0.2:${port}/child` });
+    const swapped = await call("browser_nav", { url: `http://${swapHost}:${port}/child` });
     assert.deepEqual(swapped.details.target, childTarget);
     assert.equal((await call("browser_inspect", { selector: "#child" })).details.result, "Cross-origin content");
 

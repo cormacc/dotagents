@@ -208,15 +208,28 @@ CLOSED: [2026-12-06 Sun 02:05]
 :END:
 pi/extensions/chromium/pi-integration.test.ts asserts empty stderr. pi 1.7.0 and 1.8.0 write "Warning: No models available ..." to stderr under the isolated test HOME, so bash pi/extensions/chromium/test.sh exits 1 although the tool-list assertion passes. Seen before and after the chrome://inspect attach and viewport change (design/log/2026-11-28-chromium-cdp-updates.org).
 
-** TODO Chromium live OOPIF test fails on macOS without a 127.0.0.2 loopback alias :ext:chromium:
+** STARTED Chromium live OOPIF test fails on macOS without a 127.0.0.2 loopback alias :ext:chromium:
 :PROPERTIES:
 :CUSTOM_ID: c63432ce-f066-4ba3-891c-3724deeeeb16
 :CREATED: [2026-12-04 Fri 20:12]
+:STARTED: [2026-12-06 Sun 02:06]
+:HANDOFF: Fix on branch backlog-autonomous-2026-12-06: the swap navigation uses oopif-swap.test mapped by --host-resolver-rules to 127.0.0.1. Verified on Linux (5 of 5 runs passed the swap step). Next: run CHROMIUM=... bash pi/extensions/chromium/test.sh on macOS, then mark DONE.
 :END:
 :LOGBOOK:
 - Created [2026-12-04 Fri 20:12]
+- State "STARTED" from "TODO" [2026-12-06 Sun 02:06]
 :END:
 The cross-origin iframe test in pi/extensions/chromium/browser.test.ts navigates to 127.0.0.2, which macOS does not route without an lo0 alias, so CHROMIUM=... bash pi/extensions/chromium/test.sh fails there. Seen before and after the chrome://inspect attach and viewport change (design/log/2026-11-28-chromium-cdp-updates.org).
+
+** TODO Chromium live test: browser_pick in the cross-origin frame sometimes returns null :ext:chromium:
+:PROPERTIES:
+:CUSTOM_ID: 890d9630-7cc0-4eb3-976c-302afc802078
+:CREATED: [2026-12-06 Sun 02:07]
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 02:07]
+:END:
+pi/extensions/chromium/browser.test.ts (test 'real CDP: cross-origin iframe routing...') asserts picked.details.result.id === 'pick-me' after childFrame.click('#pick-me'). On Linux with nix chromium, 2 of 7 runs on 2026-12-06 got null, including one run at the unchanged base commit, so the fault predates the 127.0.0.2 change (c63432ce). Probable cause: the click lands before the picker overlay attaches its listener, or the overlay intercepts the click. Find the cause and make the test deterministic.
 
 * Upstream issues
 
