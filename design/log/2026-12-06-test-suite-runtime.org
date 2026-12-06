@@ -21,6 +21,7 @@ Baseline 2026-12-06, after the parallel test commands (commit 4325b02): `bb test
 - Extracting those decision functions from `skills/herdr-orch/scripts/src/herdr_orch/cli.clj`, without behaviour change.
 - Reading the environment and working directory once at the CLI edge, and a guard test against direct reads elsewhere in the herdr-orch source.
 - The supervisor tests in `scripts/test-herdr-org-tasks.bb` and the timing tests in `scripts/test-herdr-orch-tree.bb`: a pure state machine driven by timed events, instead of real-time waits.
+- The measurement supervisor tests in `herdr-orch.cli-test`: lifecycle decisions as pure functions of observed facts; one process test per OS mechanism.
 - An in-process CLI seam, only if the steps above leave `bb test` above the target.
 *** Out of scope
 - An opt-in integration task, or skipping tests by default.
@@ -48,6 +49,7 @@ Baseline 2026-12-06, after the parallel test commands (commit 4325b02): `bb test
   - Opt-in `bb test-integration`: still slow, and the moved tests would run less often.
   - In-process CLI seam first: removes about 135 ms of start-up per call but keeps the volume of tests and their work; kept as a conditional last step.
 - Read the environment once, at the CLI edge (settled: user-approved -- over passing an environment argument through every function, and over 53 scattered `System/getenv` reads). A pure `env->settings` turns the snapshot into domain values; decision functions take values as arguments; only the I/O adapters read the per-call context, which extends the existing `backend/*context*`. This makes the extracted decision functions pure and gives the in-process seam its environment half.
+- Measurement supervisor tests: test each OS mechanism with one process test, and each lifecycle decision as a pure function (settled: user-approved -- over keeping all 28 kept supervisor and process tests as subprocess tests).
 - Run the `bb test` commands in parallel (done, 4325b02): coverage unchanged, 202 s to about 92 s.
 - Order the cli-test work by summed time: managed-modules (28 tests, 117 s), worktree-remove (25, 37 s), collect-any (17, 24 s), close-abandon (7, 23 s), then the rest.
 
@@ -149,6 +151,23 @@ Acceptance criteria:
 - Breaking the hold, fallback or tab-switch grouping rule fails a test.
 - scripts/test-herdr-org-tasks.bb takes under 5 s.
 
+** TODO Pure decision core for the measurement supervisor tests
+:PROPERTIES:
+:CUSTOM_ID: d719e3ba-28f5-467a-8226-0579c550c52f
+:CREATED: [2026-12-06 Sun 18:04]
+:BLOCKED-BY: task:968f8128-469a-4cde-94d7-f2505f9317e9
+:BLOCKED-BY+: task:11a054d2-756c-433b-a2cc-cfb874353963
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 18:04]
+:END:
+Acceptance criteria:
+- The 28 kept supervisor and process rows of cli-test-triage.md are split, after reading each body, into OS-mechanism tests (setsid, process-group termination, process-start identity, hard-limit cleanup, lock contention, real installed adapters) and lifecycle-decision tests; the triage rows record the split.
+- Each OS mechanism keeps one process test.
+- Each lifecycle decision is a pure function of observed facts (ledger entry, evidence, liveness observations, clock), extending cli/execution-state, cli/prune-reason and cli/monitor-decision; its rows move to unit tests in herdr-orch.cli-unit-test.
+- One deliberate break per moved decision fails its unit test (Validation).
+- No behaviour change; bb test passes; the summed time of the 28 rows is recorded before and after.
+
 ** TODO Event-driven timing tests for the delegation tree
 :PROPERTIES:
 :CUSTOM_ID: 1fe8e51a-224f-4231-a200-a86be5ab8901
@@ -184,7 +203,11 @@ Acceptance criteria:
 - Floor for the cli-test namespace after the conversions: the kept vars sum to 126.8 s, about 6.3 s of wall time on 20 cores at full use, and the slowest kept var takes 7.4 s (`measurement-success-needs-exit-zero-valid-evidence-and-expected-outputs`). Unit rows that read git state keep their git fixture cost.
 
 * Open questions
-** OPEN Do the 28 kept supervisor and process tests stay subprocess tests?
+** DECIDED Do the 28 kept supervisor and process tests stay subprocess tests?
+:PROPERTIES:
+:DECIDED: [2026-12-06 Sun 18:04]
+:END:
+Decision: option B, by user direction. Split the rows into OS-mechanism tests, which keep one process test each, and lifecycle-decision tests, which move to a pure decision core (plan task "Pure decision core for the measurement supervisor tests"). Reason: the decisions are functions of observed facts; testing them through a real supervisor costs real-time waits and scheduler dependence. Rejected: option A, which keeps all 28 as subprocess tests at 67.0 s summed.
 They sum to 67.0 s of the 126.8 s kept. The triage keeps them because real processes, locks or signals are their contract. Option A: keep them, and accept their cost against the 30 s target. Option B: add a plan task that moves the measurement-supervisor decisions to a pure core, like the org-tasks Herdr host task, and keep one process test per lifecycle rule.
 
 ** DECIDED What is the runtime target for `bb test`?
