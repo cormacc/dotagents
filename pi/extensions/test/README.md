@@ -12,7 +12,7 @@ Runners source `support/locked-tools.sh` after changing to their extension direc
 
 ## RPC harness
 
-`support/rpc.ts` exports `createHarness`, `sanitizedEnv`, and `attachJsonlReader`. Tasks, traits, question, and system-prompt integration tests use this harness to start the installed Pi executable, send JSONL commands, await events, collect diagnostics, and dispose of the child process.
+`support/rpc.ts` exports `createHarness`, `sanitizedEnv`, and `attachJsonlReader`. Tasks, traits, question, sequential-bash, and system-prompt integration tests use this harness to start the installed Pi executable, send JSONL commands, await events, collect diagnostics, and dispose of the child process.
 
 - `createHarness(extension, cwd, options)` accepts extra CLI arguments, an explicit environment overlay, and a command override for failure tests. Default isolation removes inherited Node loader settings and agent markers, excludes repository binary shims from `PATH`, and uses the fixture as `HOME` and the agent directory.
 - `send(command)` returns the request ID. Match that ID for responses; use `waitFor(predicate, label, { since })` when a scenario must exclude earlier events.

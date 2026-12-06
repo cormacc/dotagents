@@ -25,7 +25,7 @@
 - [[#upstream-issues][Upstream issues]]
 - [[#chores][Chores]]
 - [[#agent-feedback][Agent feedback]]
-  - [[#started-guard-against-a-parallel-tool-batch-that-writes-and-reads-the-same-path][STARTED Guard against a parallel tool batch that writes and reads the same path]]
+  - [[#done-guard-against-a-parallel-tool-batch-that-writes-and-reads-the-same-path][DONE Guard against a parallel tool batch that writes and reads the same path]]
 
 * Explorations
 
@@ -244,7 +244,8 @@ pi/extensions/chromium/browser.test.ts (test 'real CDP: cross-origin iframe rout
 * Chores
 * Agent feedback
 
-** STARTED Guard against a parallel tool batch that writes and reads the same path :agents_md:
+** DONE Guard against a parallel tool batch that writes and reads the same path :agents_md:
+CLOSED: [2026-12-06 Sun 14:31]
 :PROPERTIES:
 :CUSTOM_ID: 503585ee-3c52-45ed-b5aa-9e99e5a91ed4
 :CREATED: [2026-10-14 Wed 11:10]
@@ -253,6 +254,7 @@ pi/extensions/chromium/browser.test.ts (test 'real CDP: cross-origin iframe rout
 :LOGBOOK:
 - Created [2026-10-14 Wed 11:10]
 - State "STARTED" from "TODO" [2026-11-04 Wed 00:48]
+- State "DONE" from "STARTED" [2026-12-06 Sun 14:31]
 :END:
 #+IMPORT: [[plan:2026-11-04-parallel-file-guard.org]]
 The portable rule "Read a path only after the call that writes it has finished and succeeded. Never run the two calls in parallel." (home/AGENTS.md, File operations) does not stop the agent from batching a write and its verifying read into one parallel tool call. The check then reads the old file and its result is wrong. Restating the rule has not changed the behaviour, so add a structural guard: a harness check that warns, or serialises, when one parallel tool batch both writes a path (Edit, Write) and reads it (Read, grep or bash naming the same path), or writes the same path twice (Edit, Write, or a bash ~sed -i~ or redirect naming it).

@@ -2,7 +2,7 @@
 #+DATE: 2026-11-04 Wed
 #+PARENT: [[task:503585ee-3c52-45ed-b5aa-9e99e5a91ed4][Guard against a parallel tool batch that writes and reads the same path]]
 #+SETUPFILE: ../../TASKS.setup.org
-#+STATUS: Draft
+#+STATUS: Accepted
 #+SPEC: [[proj:home/AGENTS.md]]
 
 * Intent
@@ -11,7 +11,7 @@ Detect overlapping file access before a parallel tool batch makes a verification
 * Summary
 *Level:* MVP · *Tests:* thorough · *Docs:* README
 
-The installed Pi 1.4.0 runtime exposes direct and nested tool lifecycle events, including completion after nested failure and cancellation. A disposable fixture rejects a later conflicting nested call without waiting in its hook. Warning/refusal and unknown-shell policy still require a decision; no guard is installed.
+Decided 2026-12-06: no path-tracking guard. The `sequential-bash` extension re-registers the built-in `bash` tool with `executionMode: "sequential"`, so Pi runs any tool batch that contains `bash` in source order. The Scope and Acceptance below describe the rejected guard design and are kept for reference; the delivered acceptance is in Validation.
 
 ** Scope
 *** In scope
@@ -74,13 +74,15 @@ Acceptance criteria:
 - Failure and cancellation cleanup behaviour is measured.
 - No hosted model or live user file is used.
 
-** TODO Choose conflict and unknown-shell policy before implementing the guard
+** DONE Choose conflict and unknown-shell policy before implementing the guard
+CLOSED: [2026-12-06 Sun 14:31]
 :PROPERTIES:
 :CUSTOM_ID: 4d96299c-8cb8-4d28-9d9f-ce0f3fd4a31d
 :CREATED: [2026-11-04 Wed 00:38]
 :END:
 :LOGBOOK:
 - Created [2026-11-04 Wed 00:38]
+- State "DONE" from "TODO" [2026-12-06 Sun 14:31]
 :END:
 Acceptance criteria:
 - Warning versus refusal is selected explicitly.
@@ -95,8 +97,21 @@ Human input is required for the OPEN decisions in this record.
 - Root verification: `timeout 45s node --import tsx .tmp/autonomous-backlog/nested-tool-probe/run-probe.ts`, exit 0, two local requests. Evidence: `.tmp/autonomous-backlog/nested-tool-probe/root-verification.json` and `report.md`. No hosted endpoint or live user file is used.
 - Limits: the fixture measures one level of custom nested calls, not codemode itself, arbitrary built-in concurrency, external cancellation, reload cleanup, shell effects or canonical-path correctness. These remain implementation verification work; the probe does not satisfy the guard's acceptance checklist.
 
+- 2026-12-06 data (scripts and output in `.tmp/parallel-guard-scan/`, scratch): 454 Pi sessions since 2026-11-01, 2,130 assistant turns with several tool calls. 212 turns (10%) in 52 sessions held an Edit or Write and another call that named the same path exactly (relative paths resolved against the session cwd); the other call was `bash` 206 times, `read` 5, codemode 1, and never another Edit or Write. In 195 of 215 overlapping pairs the write came first in source order. Harm signals among those 195: 0 results that still showed the edit's replaced text, 0 re-runs of the same command within 2 turns, 2 missing-file errors that were unrelated include errors; 18 random cases read by hand all looked as if the write had landed first. The detectors fired only on false positives, so they are unproven; confirmed harm is the 3 incidents in the task origin.
+- Pi 1.8.0 facts that changed the design (`docs/extensions.md`, `pi-agent-core/dist/agent-loop.js`): built-in `edit` and `write` share a per-file mutation queue; a tool with `executionMode: "sequential"` makes the agent loop run the whole batch sequentially (`hasSequentialToolCall`); an extension can replace a built-in tool by registering the same name.
+- `pi/extensions/sequential-bash.ts` spreads `createBashToolDefinition` and sets `executionMode: "sequential"`. Its `execute` builds the tool per call with `shellPath` and `shellCommandPrefix` from `pi.getSettings()`, normalised through `SettingsManager.inMemory`, because the built-in receives them from the session settings and the extension cannot reach the built-in instance.
+
+* Validation
+- 2026-12-06: `pi/extensions/test/sequential-bash.pi-integration.test.ts` (installed Pi 1.8.0, RPC, dummy model sending `sleep 0.6; echo first >> order.txt` and `echo second >> order.txt` in one message): control with a no-op extension gave `second,first`; with the extension `first,second`; with `shellCommandPrefix` set, both lines carried the prefix's variable. Removing `commandPrefix` from the extension failed the third case. Not tested: nested codemode calls.
+
 * Open questions
-** OPEN Should a detected overlap warn or block the conflicting call?
-A warning meets the original task's permitted advisory option but cannot prevent a stale read. Blocking is stronger and changes tool execution behaviour.
-** OPEN What should happen when a concurrent shell command has unknown file effects?
-Choose a documented literal-path subset with explicit coverage limits, conservative refusal during structured writes, or upstream filesystem-aware interception. Do not claim the selected subset covers arbitrary bash.
+** DECIDED Should a detected overlap warn or block the conflicting call?
+:PROPERTIES:
+:DECIDED: [2026-12-06 Sun 14:31]
+:END:
+Decision: neither; remove the race for bash instead of detecting it. The user first chose blocking, then asked for data; the data below led to the sequential-bash override.
+** DECIDED What should happen when a concurrent shell command has unknown file effects?
+:PROPERTIES:
+:DECIDED: [2026-12-06 Sun 14:31]
+:END:
+Decision: no shell analysis. A batch that contains `bash` runs in source order, whatever the command touches.
