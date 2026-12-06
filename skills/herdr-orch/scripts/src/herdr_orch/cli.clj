@@ -4659,12 +4659,21 @@
           "usage" (usage! opts positional)
           "route" (route! opts positional)
           (usage-error "unknown oh command" {:command group}))))))))
-(defn -main [& argv]
-  (try (let [result (execute argv)] (println (if (string? result) result (core/json-envelope true result))))
+;; `run` is the whole call except the process exit, so an in-process caller (a unit test)
+;; gets the same output and exit code as the `oh` process.
+(defn run
+  "Run one `oh` call. Returns `{:exit code :out text}`: the printed result or JSON
+  envelope, exit 0 on success, 2 for a usage error and 1 for any other failure."
+  [argv]
+  (try (let [result (execute argv)]
+         {:exit 0 :out (if (string? result) result (core/json-envelope true result))})
        (catch Exception e
          (let [usage? (= :usage (:error-kind (ex-data e)))
                [group op] argv
                error (cond-> {:message (.getMessage e) :data (ex-data e)}
                        usage? (with-meta {:help [(help-text group op)]}))]
-           (println (core/json-envelope false error))
-           (System/exit (if usage? 2 1))))))
+           {:exit (if usage? 2 1) :out (core/json-envelope false error)}))))
+(defn -main [& argv]
+  (let [{:keys [exit out]} (run argv)]
+    (println out)
+    (when-not (zero? exit) (System/exit exit))))

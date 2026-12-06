@@ -98,13 +98,17 @@ Acceptance criteria:
 - A guard test fails when System/getenv, user.dir or fs/cwd appears in skills/herdr-orch/scripts/src outside the edge function.
 - No behaviour change: the existing cli-test, hc-test and herdr-test pass before the conversions start.
 
-** TODO In-process call path for herdr-orch.cli-test
+** DONE In-process call path for herdr-orch.cli-test
+CLOSED: [2026-12-06 Sun 19:23]
 :PROPERTIES:
 :CUSTOM_ID: 50d1f089-807a-410a-9305-b9e6a3798648
 :CREATED: [2026-12-06 Sun 19:14]
+:STARTED: [2026-12-06 Sun 19:15]
 :END:
 :LOGBOOK:
 - Created [2026-12-06 Sun 19:14]
+- State "STARTED" from "TODO" [2026-12-06 Sun 19:15]
+- State "DONE" from "STARTED" [2026-12-06 Sun 19:23]
 :END:
 Acceptance criteria:
 - cli/run returns {:exit :out} for an argv; -main prints and exits through it; no CLI behaviour change.
@@ -258,6 +262,7 @@ Acceptance criteria:
   - Six processes gave the best result of 6, 10 and 20; the outliers (55.0 s, 78.1 s) doubled user CPU in both variants, and each had extra failures, which suggests timing-sensitive tests under load (not investigated).
   - The in-process variant failed 7 or 8 assertions that pass as subprocesses: 6 in `usage-status-renders-one-line-for-a-status-bar`, 1 in `tab-placement-contract`, 1 in `scope-reports-undeclared-committed-and-dirty-paths`. The last one also fails in the `/tmp` copy of HEAD (its integration probe needs a git checkout), so it is an artefact of the copy.
   - The other test-clojure namespaces run one after another and sum to about 30 s (the largest are `hc-test` 6.1 s, `hc-prompt-test` 5.7 s and `org-tasks.launcher-test` 4.4 s), so the 30 s target also needs those namespaces to run in parallel with cli-test.
+- 2026-12-06 in-process call path (50d1f089): `cli/run` returns `{:exit :out}` and `-main` prints and exits through it. In `herdr-orch.cli-test`, `call!` and `call-in!` run `cli/run` in the test thread under a `call-env` snapshot, capture `*out*` and `*err*`, and return the subprocess result shape with the printed newline. `herdr-orch.fixture-cli/install!` replaces `pi-adapter/run-op!`, `usage/default-http-fn` and `http/get` once per process at the root; each wrapper diverts only when the bound snapshot names `FAKE_QUOTA_REPORT`, so other namespaces in the same process (for example `owned-usage-http-test`) keep the real transport. The 28 kept wiring tests run through `as-process`, which starts a real `oh` subprocess. The 7 assertions that failed in the experiment pass: the experiment returned `:out` without the printed newline and did not capture `*out*`. Results, one test process: 454 tests, 0 failures, 94.9 s and 87.6 s wall (user 96 s and 109 s, system 278 s and 257 s), against 65.4 s as subprocesses; the namespace gains only with sharding (next plan task). `bb test` passed: 143.8 s. Mutation check: `-main` exiting 1 for a usage error fails `usage-errors-are-distinct-from-runtime-failures` (8 assertions), which runs as a process.
 
 * Open questions
 ** DECIDED Change the plan from per-test conversion to an in-process call path plus test-process sharding?

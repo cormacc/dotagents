@@ -10,8 +10,10 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [herdr-orch.backend :as backend]
+            [herdr-orch.call-env :as call-env]
             [herdr-orch.cli :as cli]
             [herdr-orch.core :as core]
+            [herdr-orch.fixture-cli :as fixture-cli]
             [herdr-orch.herdr :as herdr]
             [herdr-orch.ledger :as ledger]
             [herdr-orch.measurement :as measurement])
@@ -121,11 +123,36 @@
                    "/skills/herdr-orch/scripts/test"]))
      "-m" "herdr-orch.fixture-cli" "--"]
     [bin]))
-(defn call! [env & argv] @(process/process (into (fixture-command env) argv) {:out :string :err :string :env env :dir (or (get env "ORCH_ASSIGNMENT_ROOT") root)}))
+;; `call!` and `call-in!` run `oh` in the test process by default: `cli/run` under a
+;; call-env snapshot of the fixture environment and working directory, with the fixture
+;; transport installed once. One test process then starts only the git and fake-herdr
+;; children, not a babashka process per call. A test that states a command's process
+;; wiring (exit code, envelope and one effect), or that needs a real `oh` process (signals,
+;; locks between processes, the process exit), runs its body through `as-process`.
+(def ^:dynamic *process-calls* false)
+(defn as-process
+  "Call `f` with every `call!` and `call-in!` starting a real `oh` subprocess."
+  [f]
+  (binding [*process-calls* true] (f)))
+(defn- call-process [dir env argv]
+  @(process/process (into (fixture-command env) argv) {:out :string :err :string :env env :dir dir}))
+(defn- call-in-process
+  "Return the subprocess result shape: `:out` is what `-main` prints, with its newline."
+  [dir env argv]
+  @fixture-cli/install!
+  (let [out (java.io.StringWriter.) err (java.io.StringWriter.)
+        {:keys [exit] printed :out}
+        (binding [*out* out *err* err]
+          (call-env/with-snapshot {:env env :cwd (str dir) :user-home (get env "HOME")}
+            #(cli/run (vec argv))))]
+    {:exit exit :out (str out printed "\n") :err (str err)}))
+(defn- run-call [dir env argv]
+  (if *process-calls* (call-process dir env argv) (call-in-process dir env argv)))
+(defn call! [env & argv] (run-call (or (get env "ORCH_ASSIGNMENT_ROOT") root) env argv))
 ;; Explicit-`:dir` variant for the worktree tests that must exercise the subprocess's own
 ;; source cwd apart from `ORCH_ASSIGNMENT_ROOT` (task f49a63f5's criterion), rather than
 ;; `call!`'s own convention of deriving `:dir` from the env map.
-(defn call-in! [dir env & argv] @(process/process (into (fixture-command env) argv) {:out :string :err :string :env env :dir dir}))
+(defn call-in! [dir env & argv] (run-call dir env argv))
 (defn- concurrent-call [dir env gate & argv]
   (process/process
    (into ["bash" "-c"
@@ -192,7 +219,7 @@
                     {:out :string :err :string :env env}))
 (defn result [proc] (json/parse-string (:out proc) true))
 
-(deftest backend-selection-uses-nearest-ancestor-and-refuses-hc-before-tui-action
+(deftest backend-selection-uses-nearest-ancestor-and-refuses-hc-before-tui-action (as-process (fn []
   (let [{:keys [env log] :as fixture} (fake-env {"HC_TERMINAL_ID" "t:hc" "FAKE_SHELL_PID" "111"
                                                   "FAKE_HC_PID" "222" "FAKE_ANCESTOR_PIDS" "222,111"})
         hc-log (str (fs/path (:dir fixture) "hc-calls"))
@@ -206,7 +233,7 @@
         hc-log (str (fs/path (get env "ORCH_ASSIGNMENT_ROOT") "hc-calls"))
         proc (call! (assoc env "FAKE_HC_LOG" hc-log) "pane" "current")]
     (is (zero? (:exit proc)))
-    (is (some #(= ["pane" "current"] (vec (take 2 %))) (calls log)))))
+    (is (some #(= ["pane" "current"] (vec (take 2 %))) (calls log)))))))
 
 (deftest unresolved-hosts-refuse-before-offline-or-raw-dispatch
   (doseq [[shell-pid hc-pid ancestry] [["111" "null" "333"] ["null" "null" "333"]
@@ -1251,7 +1278,7 @@
 ;; Preflight reads both endpoints from `herdr status --json` and judges each against the
 ;; 0.9.1 floor on its own (contract.md section 'Preconditions'). Every refusal happens before the
 ;; ledger exists and before any mutating Herdr call; every pass costs exactly one `status`.
-(deftest preflight-fails-before-ledger-or-mutation
+(deftest preflight-fails-before-ledger-or-mutation (as-process (fn []
   (doseq [[label overrides expected] [["old client" {"FAKE_HERDR_CLIENT_VERSION" "0.9.0"} #"0\.9\.1 or newer is required; the client is 0\.9\.0"]
                                       ["old server" {"FAKE_HERDR_SERVER_VERSION" "0.9.0"} #"0\.9\.1 or newer is required; the server is 0\.9\.0"]
                                       ["old client on a pre-0.9 line" {"FAKE_HERDR_CLIENT_VERSION" "0.8.2"} #"the client is 0\.8\.2"]
@@ -1262,7 +1289,7 @@
         (is (= 1 (:exit proc)) label)
         (is (re-find expected (str (:out proc) (:err proc))) (str label " -> " (:out proc)))
         (is (not-any? mutating? (calls log)) label)
-        (is (not (fs/exists? (fs/path dir ".tmp" "herdr-orch" "ledger"))) (str label ": no ledger was allocated"))))))
+        (is (not (fs/exists? (fs/path dir ".tmp" "herdr-orch" "ledger"))) (str label ": no ledger was allocated"))))))))
 
 (deftest preflight-accepts-versions-at-or-above-the-floor
   (doseq [[label overrides] [["both exactly 0.9.1" {}]
@@ -1353,7 +1380,7 @@
       (let [pi-argv (argv-for "pi")]
         (is (not-any? #{"--permission-mode" "bypassPermissions" "--dangerously-bypass-approvals-and-sandbox"} pi-argv))))))
 
-(deftest start-collect-status-and-blocked-contract
+(deftest start-collect-status-and-blocked-contract (as-process (fn []
   ;; The hand-written envelope is BLOCKED, which also covers a BLOCKED envelope
   ;; end-to-end: captured, but the pane is never closed.
   (let [{:keys [env env-file log]} (fake-env {}) start (call! env "task" "start" "worker" "--task" "later") task (get-in (result start) [:result :task])
@@ -1367,9 +1394,9 @@
     (is (not-any? #(= ["pane" "close"] (vec (take 2 %))) (calls log))))
   (let [{:keys [env log]} (fake-env {"FAKE_WAIT" "blocked"}) proc (call! env "task" "run" "worker" "--task" "blocked" "--timeout" "20")]
     (is (= "blocked" (get-in (result proc) [:result :status])))
-    (is (not-any? #(= ["pane" "close"] (vec (take 2 %))) (calls log)))))
+    (is (not-any? #(= ["pane" "close"] (vec (take 2 %))) (calls log)))))))
 
-(deftest result-edge-and-publication-contract
+(deftest result-edge-and-publication-contract (as-process (fn []
   ;; Publication during a structured Herdr wait error, with a FAILED envelope end-to-end.
   (let [{:keys [env log]} (fake-env {"FAKE_WAIT" "timeout-publish" "FAKE_PUBLISH_STATUS" "FAILED"}) proc (call! env "task" "run" "worker" "--task" "timeout publication" "--timeout" "20")]
     (is (zero? (:exit proc)))
@@ -1402,9 +1429,9 @@
     (spit body (json/generate-string {:status "COMPLETE" :summary "published from file" :artifacts [] :findings [] :next nil}))
     (let [proc (call! (merge publication-env {"HERDR_ORCH_RESULT" from-file-target}) "task" "publish" "--from-file" body)]
       (is (zero? (:exit proc)) (:err proc))
-      (is (str/includes? (slurp from-file-target) "SUMMARY: published from file")))))
+      (is (str/includes? (slurp from-file-target) "SUMMARY: published from file")))))))
 
-(deftest usage-errors-are-distinct-from-runtime-failures
+(deftest usage-errors-are-distinct-from-runtime-failures (as-process (fn []
   (let [{:keys [env log]} (fake-env {})
         control (call! env "task" "list")
         before (count (calls log))]
@@ -1425,7 +1452,7 @@
       (is (= 1 (:exit proc)) (:out proc))
       (is (false? (:ok (result proc))))
       (is (= "unknown assignment task" (get-in (result proc) [:error :message]))))
-    (is (= before (count (calls log))) "validation and a missing entry do not contact Herdr")))
+    (is (= before (count (calls log))) "validation and a missing entry do not contact Herdr")))))
 
 (deftest unknown-task-options-are-rejected-before-value-parsing
   (doseq [[label argv] [["mid-argv" ["worker" "--task" "x" "--bogus" "value" "--print-prompt"]]
@@ -1805,11 +1832,11 @@
     (is (= "COMPLETE" (get-in (result proc) [:result :status])))
     (is (<= 3 (wait-call-count log)))))
 
-(deftest stdin-assignment-input
+(deftest stdin-assignment-input (as-process (fn []
   (let [{:keys [env prompt-file]} (fake-env {})
         proc @(process/process [bin "task" "start" "worker"] {:in "assignment from stdin" :out :string :err :string :env env})]
     (is (zero? (:exit proc)) (:err proc))
-    (is (str/includes? (slurp prompt-file) "assignment from stdin"))))
+    (is (str/includes? (slurp prompt-file) "assignment from stdin"))))))
 
 ;; The implicit ten-minute capture budget, which is now the *last* source in the chain:
 ;; deliberately spawned as `scout`, a persona that declares no `timeout:` frontmatter, so
@@ -1985,7 +2012,7 @@
 ;; that no `RESULT` will ever complete and whose child can never reappear in `agent list`.
 ;; No fake-herdr change is needed: `child-state!` "gone" already models a vanished child.
 
-(deftest prune-succeeds-on-a-stale-uncaptured-entry-with-no-live-child
+(deftest prune-succeeds-on-a-stale-uncaptured-entry-with-no-live-child (as-process (fn []
   (let [{:keys [env log dir state]} (fake-env {})
         a (start-child! env dir "orphaned by a killed spawn")]
     (child-state! state a "gone" "")
@@ -2000,7 +2027,7 @@
         (is (= "orphaned" (:failure-phase updated)))
         (is (= "missing-agent" (:prune-reason updated)))
         (is (some? (:pruned-at updated))))
-      (is (empty? (closed-panes log)) "prune never closes the recorded pane"))))
+      (is (empty? (closed-panes log)) "prune never closes the recorded pane"))))))
 
 (deftest prune-makes-the-entry-ineligible-for-collect-any
   (let [{:keys [env dir state]} (fake-env {})
@@ -2157,7 +2184,7 @@
 
 ;; The *second* child publishes first, so first-of-N cannot be an artefact of spawn order.
 ;; One capture touches exactly one entry and leaves the sibling's untouched.
-(deftest collect-any-captures-the-first-published-child
+(deftest collect-any-captures-the-first-published-child (as-process (fn []
   (let [{:keys [env log dir]} (fake-env {})
         a (start-child! env dir "fan-in child a")
         b (start-child! env dir "fan-in child b")]
@@ -2180,7 +2207,7 @@
         (is (= (dissoc a :child-session) (dissoc sibling :child-session))))
       ;; the captured entry itself carries the normal capture bookkeeping
       (is (= "COMPLETE" (:status (ledger-entry* dir (:task b)))))
-      (is (some? (:captured-at (ledger-entry* dir (:task b))))))))
+      (is (some? (:captured-at (ledger-entry* dir (:task b))))))))))
 
 ;; The fan-in result must be the single-task `collect` shape plus exactly one field.
 (deftest collect-any-result-is-the-single-task-shape-plus-remaining
@@ -2611,7 +2638,7 @@
     (when-not (zero? (:exit proc)) (throw (ex-info "fixture worktree spawn failed" {:out (:out proc) :err (:err proc)})))
     (ledger-entry* dir (get-in (result proc) [:result :task]))))
 
-(deftest worktree-list-enumerates-recorded-checkouts-with-reconciliation
+(deftest worktree-list-enumerates-recorded-checkouts-with-reconciliation (as-process (fn []
   (let [{:keys [env dir]} (fake-env {})
         a (spawn-worktree! env dir "checkout one")
         b (spawn-worktree! env dir "checkout two")
@@ -2632,7 +2659,7 @@
     ;; sibling checkouts cut from the identical fixture HEAD would share a `:base` and a
     ;; `:tip`, but never a `:branch` (`orch/<task-prefix>`).
     (is (not= (get-in (first (filter #(= (:task a) (:task %)) res)) [:worktree :branch])
-              (get-in (first (filter #(= (:task b) (:task %)) res)) [:worktree :branch])))))
+              (get-in (first (filter #(= (:task b) (:task %)) res)) [:worktree :branch])))))))
 
 (defn- ledger-bytes [dir]
   (into {} (map (fn [path] [(str (fs/file-name path)) (vec (java.nio.file.Files/readAllBytes path))])
@@ -2845,7 +2872,7 @@
         (git-in! dir "worktree" "prune")
         (is (not (str/includes? (git-worktree-list dir) path)))))))
 
-(deftest worktree-remove-removes-the-checkout-retains-the-branch-and-reports-ancestry-as-information
+(deftest worktree-remove-removes-the-checkout-retains-the-branch-and-reports-ancestry-as-information (as-process (fn []
   (let [{:keys [env dir]} (fake-env {})
         entry (spawn-worktree! env dir "removed without ever closing")
         {:keys [path branch base]} (:worktree entry)]
@@ -2867,7 +2894,7 @@
       ;; The branch survives: removal takes the checkout, never the branch.
       (is (git-branch-exists? dir branch))
       ;; The round was never closed -- proof that removal did not require it.
-      (is (nil? (:closed-at (ledger-entry* dir (:task entry))))))))
+      (is (nil? (:closed-at (ledger-entry* dir (:task entry))))))))))
 
 (deftest worktree-remove-reports-false-ancestry-when-the-child-branch-diverged
   (let [{:keys [env dir]} (fake-env {})
@@ -2976,7 +3003,7 @@
     (is (not (fs/exists? path)))
     res))
 
-(deftest worktree-remove-branch-deletes-ancestor-content-and-empty-branches
+(deftest worktree-remove-branch-deletes-ancestor-content-and-empty-branches (as-process (fn []
   (let [{:keys [env dir]} (fake-env {})
         ancestor (spawn-worktree! env dir "fast-forwarded child")]
     (child-commit! (get-in ancestor [:worktree :path]) "ancestor-work" "a\n")
@@ -2991,7 +3018,7 @@
       (assert-branch-retired! env dir squashed))
     (let [empty-child (spawn-worktree! env dir "child without commits")]
       (publish-child! empty-child)
-      (assert-branch-retired! env dir empty-child))))
+      (assert-branch-retired! env dir empty-child))))))
 
 (deftest worktree-remove-branch-refuses-unintegrated-work-before-removal
   (let [{:keys [env dir]} (fake-env {})
@@ -3603,7 +3630,7 @@
     (git-in! dir "commit" "-qam" "module")
     (assoc fixture :leaf leaf :middle middle :env env))))
 
-(deftest managed-modules-prepare-publish-retain-and-remove-recursively
+(deftest managed-modules-prepare-publish-retain-and-remove-recursively (as-process (fn []
   (let [{:keys [env dir]} (nested-module-fixture)
         source-config (slurp (str (fs/path dir ".git/config")))
         source-index (vec (java.nio.file.Files/readAllBytes (fs/path dir ".git/index")))
@@ -3647,7 +3674,7 @@
       (is (= source-config (slurp (str (fs/path dir ".git/config")))))
       (is (= source-index (vec (java.nio.file.Files/readAllBytes (fs/path dir ".git/index")))))
       (is (= module-source-snapshot (mapv #(vec (java.nio.file.Files/readAllBytes %)) module-source-files)))
-      (is (= "seed\n" (slurp (str (fs/path dir "module/nested/seed"))))))))
+      (is (= "seed\n" (slurp (str (fs/path dir "module/nested/seed"))))))))))
 
 (defn- git-trace-env [env dir]
   (let [delegate (str (fs/which "git"))
@@ -5197,7 +5224,7 @@
 ;; `retro-instruction`, `waiting-instruction`, or `continuation-prompt`.
 ;; `--wait` blocks like `run`, the default is non-blocking like `start`, and the round's own
 ;; policy -- not the spawn's -- drives both the prompt's WAITING clause and `publish!`.
-(deftest continue-round-policy-governs-the-prompt-and-the-publish-path
+(deftest continue-round-policy-governs-the-prompt-and-the-publish-path (as-process (fn []
   (testing "a blocking spawn continued without --wait runs the new round non-blocking"
     (let [{:keys [env log dir prompt-file]} (fake-env non-pi-parent)
           run-proc (call! env "task" "run" "worker" "--task" "round one" "--timeout" "200")
@@ -5238,7 +5265,7 @@
         (is (zero? (:exit published)) (:err published))
         (is (nil? (:parent-push pub-res)))
         (is (nil? (:notification pub-res)))
-        (is (not-any? #(= ["notification" "show"] (vec (take 2 %))) (calls log)))))))
+        (is (not-any? #(= ["notification" "show"] (vec (take 2 %))) (calls log)))))))))
 
 ;; The new entry is persisted before the pane is prompted -- a failed `agent prompt` may
 ;; still have delivered its text, so the entry must exist -- but a prompt that throws then
@@ -5320,7 +5347,7 @@
 ;; set plus the delivered prompt. `FAKE_WAIT idle` settles the child without publishing for
 ;; it: the fixture's default settle wait publishes an item, which is the raced case below
 ;; rather than the recovery case this verb exists for.
-(deftest poke-reprompts-an-unpublished-round-and-mutates-nothing-else
+(deftest poke-reprompts-an-unpublished-round-and-mutates-nothing-else (as-process (fn []
   (let [{:keys [env dir log prompt-file]} (fake-env {"FAKE_WAIT" "idle"})
         entry (start-child! env dir "finished but never published")
         ledger-before (count (fs/glob (fs/path dir ".tmp" "herdr-orch" "ledger") "*.json"))
@@ -5341,7 +5368,7 @@
     (is (= keys-before (count (filter #(= ["agent" "send-keys"] (vec (take 2 %))) (calls log))))
         "poke sends no raw terminal keys")
     (is (= starts-before (count (filter #(= ["agent" "start"] (vec (take 2 %))) (calls log))))
-        "poke never respawns the child")))
+        "poke never respawns the child")))))
 
 ;; A captured round is not a published one. An `invalid` capture and a captured
 ;; `WAITING`-only round are both still unpublished, and both are cases this verb exists for,
@@ -5591,7 +5618,7 @@
     (fs/create-dirs dir)
     (spit (str (fs/path dir "pane")) pane)))
 
-(deftest close-closes-a-settled-captured-child-and-records-closed-at
+(deftest close-closes-a-settled-captured-child-and-records-closed-at (as-process (fn []
   (let [{:keys [env log dir]} (fake-env {})
         entry (capture-entry! dir (start-child! env dir "settled and captured"))
         proc (call! env "task" "close" (:task entry))
@@ -5609,7 +5636,7 @@
     (is (not-any? #{"--until"} (first waits)))
     ;; The captured status is untouched: `:closed-at` is a marker, not a lifecycle state.
     (is (= "COMPLETE" (:status (closed-entry dir entry))))
-    (is (empty? (agent-focus-targets log)))))
+    (is (empty? (agent-focus-targets log)))))))
 
 (deftest close-never-focuses-caller
   (testing "root close"
@@ -6109,7 +6136,7 @@
 
 ;; The sweep groups by child across continuation lineage and considers only each child's
 ;; newest round, so two captured rounds of one child yield exactly one close attempt.
-(deftest close-settled-sweeps-each-childs-newest-round-once
+(deftest close-settled-sweeps-each-childs-newest-round-once (as-process (fn []
   (let [{:keys [env log dir]} (fake-env {})
         a-first (capture-entry! dir (start-child! env dir "child a, round one"))
         a-second (capture-entry! dir (extra-round! dir a-first "non-blocking"))
@@ -6127,7 +6154,7 @@
     (is (some? (:closed-at (closed-entry dir a-second))))
     (is (nil? (:closed-at (closed-entry dir a-first))))
     (is (nil? (:closed-at (closed-entry dir uncaptured))))
-    (is (empty? (agent-focus-targets log)))))
+    (is (empty? (agent-focus-targets log)))))))
 
 ;; A per-child refusal is reported in the array rather than abandoning the rest of the
 ;; sweep, and it mutates nothing.
@@ -6254,7 +6281,7 @@
 
 ;; oh -> Herdr argv for the raw passthrough options task af7273fd restored, checked on the
 ;; fake-herdr call log (the final argv), not on any in-process proxy.
-(deftest raw-agent-start-accepts-any-nonblank-kind
+(deftest raw-agent-start-accepts-any-nonblank-kind (as-process (fn []
   (let [{:keys [env log]} (fake-env {})]
     (doseq [kind ["pi" "qwen" "letta" "muse" "some-future-kind"]]
       (let [proc (call! env "agent" "start" "child" "--kind" kind "--pane" "w:x")]
@@ -6268,7 +6295,7 @@
       (let [proc (call! env "agent" "start" "child" "--pane" "w:x")]
         (is (= 2 (:exit proc)))
         (is (str/includes? (:out proc) "nonblank --kind")))
-      (is (= before (count (calls log))) "a blank kind never reaches Herdr"))))
+      (is (= before (count (calls log))) "a blank kind never reaches Herdr"))))))
 
 (deftest raw-agent-prompt-wait-options-reach-the-same-herdr-call
   (let [{:keys [env log]} (fake-env {})
@@ -6299,7 +6326,7 @@
         (is (str/includes? (:out proc) "positive integer"))
         (is (= before (count (calls log))))))))
 
-(deftest raw-pane-split-targets-the-explicit-source-pane-and-focus
+(deftest raw-pane-split-targets-the-explicit-source-pane-and-focus (as-process (fn []
   (let [{:keys [env log dir]} (fake-env {})
         split-calls (fn [] (filterv #(= ["pane" "split"] (vec (take 2 %))) (calls log)))]
     (testing "omitted pane is the caller; omitted direction is inferred from its rect; focus preserved"
@@ -6316,9 +6343,9 @@
             proc (call! env "pane" "split" "--pane" "w:tall" "--direction" "right" "--focus")]
         (is (zero? (:exit proc)) (:out proc))
         (is (= ["pane" "split" "--pane" "w:tall" "--direction" "right" "--cwd" (str dir) "--focus"] (vec (last (split-calls)))))
-        (is (= before (layouts)) "no layout read when direction is explicit")))))
+        (is (= before (layouts)) "no layout read when direction is explicit")))))))
 
-(deftest spawn-creates-a-tab-and-rejects-personas
+(deftest spawn-creates-a-tab-and-rejects-personas (as-process (fn []
   (let [{:keys [env log]} (fake-env {})
         proc (call! env "spawn" "echo ready")]
     (is (zero? (:exit proc)) (:err proc))
@@ -6329,9 +6356,9 @@
         proc (call! env "spawn" "worker")]
     (is (= 2 (:exit proc)))
     (is (re-find #"task run" (:out proc)))
-    (is (empty? (calls log)))))
+    (is (empty? (calls log)))))))
 
-(deftest help-is-human-readable-text
+(deftest help-is-human-readable-text (as-process (fn []
   (let [{:keys [env]} (fake-env {})]
     (testing "bare and unknown-group help is the global usage"
       (doseq [argv [["--help"] ["help"] ["bogus" "--help"]]]
@@ -6361,7 +6388,7 @@
       (doseq [argv [["task" "run" "--help"] ["agent" "start" "--help"]]]
         (let [proc (apply call! env argv)]
           (is (zero? (:exit proc)) (str argv " -> " (:err proc)))
-          (is (not (str/includes? (:out proc) "\"ok\""))))))))
+          (is (not (str/includes? (:out proc) "\"ok\""))))))))))
 
 ;; Discovery must work from any shell: no `HERDR_ENV`, no preflight, no Herdr call at all.
 (deftest empty-workflow-section-test
@@ -6403,7 +6430,7 @@
                                   (if (= format "org") "=" "`") path)))))
       (is (= before (count (calls log))) "roster made no Herdr call"))))
 
-(deftest roster-is-a-herdr-free-json-listing
+(deftest roster-is-a-herdr-free-json-listing (as-process (fn []
   (let [{:keys [env log]} (fake-env {"HERDR_ENV" "0"})
         proc (call! env "roster")
         listed (:result (result proc))]
@@ -6429,7 +6456,7 @@
       (let [proc (apply call! env "roster" argv)]
         (is (= 2 (:exit proc)) (str argv))
         (is (false? (:ok (result proc))) (str argv))
-        (is (re-find pattern (:out proc)) (str argv))))))
+        (is (re-find pattern (:out proc)) (str argv))))))))
 
 ;; The shipped model table changes with each model release. Tests that need a real shipped
 ;; row read it from the parsed config through these helpers instead of naming a model ID.
@@ -7462,7 +7489,7 @@
 ;; One call for the case where the close decision was already known at spawn. Closure keeps
 ;; every `close` guard and never degrades the capture that preceded it.
 
-(deftest collect-close-captures-and-closes-in-one-call
+(deftest collect-close-captures-and-closes-in-one-call (as-process (fn []
   (let [{:keys [env log dir]} (fake-env {})
         entry (start-child! env dir "capture then close")]
     (publish-child! entry)
@@ -7472,7 +7499,7 @@
       (is (= "closed" (get-in res [:close :status])))
       (is (= #{(:pane-id entry)} (closed-panes log)))
       (is (some? (:closed-at (ledger-entry* dir (:task entry)))))
-      (is (empty? (agent-focus-targets log))))))
+      (is (empty? (agent-focus-targets log))))))))
 
 (deftest collect-any-close-closes-the-child-it-captured
   (let [{:keys [env log dir]} (fake-env {})
@@ -7598,7 +7625,7 @@
 (defn- abandon! [env entry] (call! env "task" "close" (:task entry) "--abandon"))
 (defn- ledger-files [dir] (set (map str (fs/glob (fs/path dir ".tmp" "herdr-orch" "ledger") "*.json"))))
 
-(deftest close-abandon-retires-a-settled-unpublished-round-without-resuming-the-child
+(deftest close-abandon-retires-a-settled-unpublished-round-without-resuming-the-child (as-process (fn []
   (let [{:keys [env dir log state]} (fake-env {})
         entry (start-child! env dir "settled, published nothing")
         _ (child-state! state entry "status" "idle")
@@ -7634,7 +7661,7 @@
     (testing "a second abandon is refused as already closed"
       (let [proc (abandon! env entry)]
         (is (= 1 (:exit proc)))
-        (is (re-find #"already closed" (:out proc)))))))
+        (is (re-find #"already closed" (:out proc)))))))))
 
 (deftest close-abandon-accepts-proof-that-the-child-process-stopped
   (testing "the name was released and the pane is gone"
@@ -7978,7 +8005,7 @@
 ;; `--prune` takes the mirror set of the listing: uncaptured foreign rounds. It replaces a
 ;; manual "delete the ledger JSON" recipe whose liveness check was an operator eyeballing
 ;; `agent list`, and it applies `prune`'s own staleness proof minus the ownership bar.
-(deftest orphans-prune-retires-a-foreign-stale-round-and-spares-live-and-captured-ones
+(deftest orphans-prune-retires-a-foreign-stale-round-and-spares-live-and-captured-ones (as-process (fn []
   (let [{:keys [env dir state]} (fake-env {})
         stale (foreign! dir (start-child! env dir "foreign, uncaptured, child gone"))
         _ (child-state! state stale "gone" "")
@@ -7996,7 +8023,7 @@
     ;; A captured foreign round belongs to --close, and this session's own round is never
     ;; a candidate for either form.
     (is (not= "failed" (:status (ledger-entry* dir (:task captured)))))
-    (is (not= "failed" (:status (ledger-entry* dir (:task own)))))))
+    (is (not= "failed" (:status (ledger-entry* dir (:task own)))))))))
 
 (deftest orphans-refuses-close-and-prune-together
   (let [{:keys [env]} (fake-env {})
@@ -8118,7 +8145,7 @@
 (defn- closed-round! [dir entry]
   (patch-entry! dir entry :captured-at "2026-01-01T00:00:00Z" :status "COMPLETE"
                 :closed-at "2026-01-01T00:01:00Z"))
-(deftest compact-drops-the-raw-envelope-and-keeps-the-audit-trail
+(deftest compact-drops-the-raw-envelope-and-keeps-the-audit-trail (as-process (fn []
   (let [{:keys [env dir]} (fake-env {})
         entry (start-child! env dir "compact a closed round")
         ;; No mismatch happens naturally in this fixture, so the history field is patched
@@ -8156,7 +8183,7 @@
       ;; Idempotence is a loud refusal, not a silent rewrite.
       (let [again (call! env "task" "compact" (:task entry))]
         (is (= 1 (:exit again)))
-        (is (re-find #"already compacted" (:out again)))))))
+        (is (re-find #"already compacted" (:out again)))))))))
 
 (deftest compact-drops-raw-envelope-text-from-every-stream-item
   (let [{:keys [env dir]} (fake-env {"ORCH_WAITING_INTERVAL_MIN_MS" "1"})
@@ -8336,7 +8363,7 @@
         (is (= [(:task over)] (mapv (comp :task first :sources) res2)))
         (is (every? :truncated res2))))))
 
-(deftest harvest-is-read-only-and-usable-as-direct-retro-input
+(deftest harvest-is-read-only-and-usable-as-direct-retro-input (as-process (fn []
   (let [{:keys [env log dir]} (fake-env {})
         entry (with-process! dir (start-child! env dir "candidate source") "wrong flag → guardrail → verify flags first")
         before (ledger-entry* dir (:task entry))
@@ -8344,7 +8371,7 @@
     (is (= (str "- wrong flag → guardrail → verify flags first [" (:child entry) " " (:task entry) "]") text))
     (is (= before (ledger-entry* dir (:task entry))) "nothing is routed, persisted, or mutated")
     (is (empty? (closed-panes log)))
-    (is (not-any? #(= ["notification" "show"] (vec (take 2 %))) (calls log)))))
+    (is (not-any? #(= ["notification" "show"] (vec (take 2 %))) (calls log)))))))
 
 (deftest harvest-refuses-an-unresolvable-caller-and-says-none-when-empty
   (let [{:keys [env dir]} (fake-env {})]
@@ -10028,7 +10055,7 @@
 
 (defn- route-of [proc] (get-in (result proc) [:result :model-route]))
 
-(deftest usage-command-reports-every-format-offline
+(deftest usage-command-reports-every-format-offline (as-process (fn []
   (let [{:keys [env dir log]} (routed-fixture (usage-body {:anthropic-used 28 :codex-used 40}) {"HERDR_ENV" "0"} nil)
         proc (call! env "usage")
         evidence (:result (result proc))]
@@ -10057,7 +10084,7 @@
     (let [help (call! env "usage" "--help")]
       (is (zero? (:exit help)))
       (is (str/includes? (:out help) "usage [--provider NAME]* [--harness pi|claude|codex] [--fresh] [--format json|markdown|text|status] [--detail]")))
-    (is (str/includes? (:out (call! env "--help")) "oh usage [--provider NAME]* [--harness pi|claude|codex] [--fresh]"))))
+    (is (str/includes? (:out (call! env "--help")) "oh usage [--provider NAME]* [--harness pi|claude|codex] [--fresh]"))))))
 
 (deftest usage-distinguishes-named-accounts-in-every-format
   (let [{:keys [env dir]} (routed-fixture
@@ -10611,7 +10638,7 @@
     (is (not (fs/exists? (fs/path dir ".tmp/herdr-orch/ledger"))))
     (is (empty? (filter mutating? (calls log))))))
 
-(deftest shared-route-works-outside-herdr-and-malformed-requests-have-no-effects
+(deftest shared-route-works-outside-herdr-and-malformed-requests-have-no-effects (as-process (fn []
   (let [{:keys [env dir log]} (routed-fixture (usage-body {:anthropic-used 10}) {"HERDR_ENV" "0"} nil)
         path (str (fs/path dir "route.json"))
         pair {:canonical fable :account "anthropic"}
@@ -10633,7 +10660,7 @@
         (is (empty? (filter mutating? (calls log))))))
     (let [exhausted (invoke (assoc request :attempted [pair]))]
       (is (zero? (:exit exhausted)))
-      (is (true? (get-in (result exhausted) [:result :refused]))))))
+      (is (true? (get-in (result exhausted) [:result :refused]))))))))
 
 (deftest cached-route-forecast-never-fetches-or-grants-expired-credit
   (let [{:keys [env dir]} (routed-fixture (usage-body {:anthropic-used 10}) {} nil)

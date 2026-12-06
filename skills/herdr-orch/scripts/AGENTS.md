@@ -87,8 +87,9 @@ Clear those variables only when a test requires absent inherited round metadata.
 
 ## Test-authoring guardrails
 
-- Check the subprocess exit status before you read a produced file. `call!` returns the process map. A refused spawn can otherwise appear as `FileNotFoundException: .../ledger/.json`.
+- `call!` and `call-in!` in `cli_test.clj` run `oh` in the test process: `cli/run` under a `call-env` snapshot of the fixture environment, with the `herdr-orch.fixture-cli` transport. This removes one babashka start per call; the git and fake-herdr children stay real processes. A test that states a command's process wiring (exit code, envelope and one effect), or needs a real `oh` process, runs its body through `as-process`. Each command keeps one such test; the list is in `design/log/2026-12-06-test-suite-runtime/cli-test-triage.md`, section 'Kept wiring test per command'.
+- Check the exit status before you read a produced file. `call!` returns `{:exit :out :err}` in both modes. A refused spawn can otherwise appear as `FileNotFoundException: .../ledger/.json`.
 - Put every expected-hang probe behind a per-call timeout or a stub. Never run an unbounded hang probe inside a test namespace.
 - Prove that a verb made no call of a kind by comparing `(count (calls log))` before and after that call. The fixture's call log is cumulative, so the log tail and the whole log also match calls made before the verb under test.
-- Break a guard for a negative control in a copy, not in place: copy `skills/herdr-orch` into `.tmp/<name>/skills/` and run the test var from that root. The launcher's bare-subtree fallback loads the copy's `src`, so no tracked file changes.
-- Do not use auto-resolved `::keywords` in `cli_test.clj`. Its namespace enables parallel tests. The source parser rejects these keywords and reports the error against `test_runner.clj`. Use a plain keyword.
+- Break a guard for a negative control in a copy, not in place: extract the repository with `git archive HEAD | tar -x -C <dir>`, copy the changed files, break the guard there, and run `bb test-clojure <ns>/<var>` from that root. Both the in-process calls and the `as-process` launcher then load the copy's `src`, so no tracked file changes.
+- Do not use auto-resolved `::keywords` in `cli_test.clj`. Its namespace enables parallel tests. The source parser rejects these keywords and reports the error against `test_runner.clj`. Use a plain keyword. The same parser rejects syntax-quote, so write a helper as a function that takes a thunk, not as a macro.
