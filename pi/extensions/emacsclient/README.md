@@ -314,7 +314,7 @@ Combine reading and evaluation for complex workflows:
 
 ### `/review [git-diff|last-commit|branch|<file>]`
 
-Opens a review in a new graphical frame of the Emacs server on the machine where pi runs, then waits until you finish or cancel it there. With no argument it picks `git-diff` when the working tree is dirty, else `branch` when the branch differs from the default branch, else `last-commit`.
+Opens a review in a new graphical frame of the Emacs server on the machine where pi runs, then waits until you finish or cancel it there. Inside Herdr (`HC_TERMINAL_ID` set for herdr-app, else `HERDR_ENV=1` for the herdr TUI), it opens the review instead in a new Herdr tab named `pi-review-<id>` that runs an Emacs terminal frame, through the dotagents `emacs/herdr-tabs/emacs-tab` command; this needs no display. Set `PI_REVIEW_EMACS_TAB` to the path of `emacs-tab` when the extension is not in a dotagents checkout; without `emacs-tab`, the graphical frame is used. Closing the tab cancels the review, and pi focuses its own tab again after finish or cancel. With no argument it picks `git-diff` when the working tree is dirty, else `branch` when the branch differs from the default branch, else `last-commit`.
 
 - `git-diff`: uncommitted changes against `HEAD`.
 - `last-commit`: `HEAD~1..HEAD`.

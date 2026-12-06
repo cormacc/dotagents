@@ -455,6 +455,18 @@ already killing it."
   (pi-review--notes-buffer)
   (pi-review--end "cancelled"))
 
+(defun pi-review-abandon (file)
+  "Mark the notes FILE cancelled when its review could not start.
+A host that cannot read the result of `pi-review-start' (a Herdr tab)
+calls this, so that pi stops waiting."
+  (with-temp-buffer
+    (insert-file-contents file)
+    (goto-char (point-min))
+    (if (re-search-forward "^#\\+PI_REVIEW_STATUS:.*$" nil t)
+        (replace-match "#+PI_REVIEW_STATUS: cancelled" t t)
+      (insert "#+PI_REVIEW_STATUS: cancelled\n"))
+    (let ((inhibit-message t)) (write-region nil nil file))))
+
 (defun pi-review--on-kill-notes ()
   "Cancel the review when its notes buffer is killed unfinished."
   (when (and pi-review--session (eq (current-buffer) (plist-get pi-review--session :notes)))
@@ -514,13 +526,17 @@ Return :empty for a diff scope with no changes."
   (if (string-prefix-p "file:" scope)
       (let ((file (expand-file-name (substring scope 5) root)))
         (unless (file-exists-p file) (user-error "No such file: %s" file))
-        (switch-to-buffer (find-file-noselect file))
+        (let ((switch-to-buffer-obey-display-actions nil))
+          (switch-to-buffer (find-file-noselect file) nil t))
         (current-buffer))
     (let ((base (pi-review--scope-base root scope)))
       (if (or (null base) (pi-review--diff-empty-p root base))
           :empty
         (unless (require 'magit nil t) (user-error "The diff scopes need Magit"))
+        ;; The overriding action beats `display-buffer-alist' rules, such as a
+        ;; side window for Magit buffers, which the notes split cannot divide.
         (let ((default-directory (file-name-as-directory root))
+              (display-buffer-overriding-action '(display-buffer-same-window))
               (magit-display-buffer-function
                (lambda (buffer) (display-buffer buffer '(display-buffer-same-window)))))
           (magit-diff-setup-buffer (if (cdr base) (concat (car base) ".." (cdr base)) (car base))
@@ -535,11 +551,37 @@ a diff scope has no changes."
   (when (and pi-review--session (buffer-live-p (plist-get pi-review--session :notes)))
     (pi-review--end "cancelled"))
   (setq pi-review--session (list :root (expand-file-name root) :scope scope))
+  (condition-case err
+      (pi-review--start root scope file)
+    (error (pi-review--abort-start)
+           (signal (car err) (cdr err)))))
+
+(defun pi-review--abort-start ()
+  "Undo a review that failed to start, without writing its notes file."
+  (let ((notes (plist-get pi-review--session :notes))
+        (review (plist-get pi-review--session :review)))
+    (setq pi-review--session nil)
+    (set-frame-parameter nil 'pi-review nil)
+    (when (buffer-live-p review)
+      (with-current-buffer review
+        (pi-review--clear-markers review)
+        (pi-review-mode -1)))
+    (when (buffer-live-p notes)
+      (with-current-buffer notes
+        (remove-hook 'kill-buffer-hook #'pi-review--on-kill-notes t)
+        (set-buffer-modified-p nil))
+      (kill-buffer notes))))
+
+(defun pi-review--start (root scope file)
+  "Body of `pi-review-start' for ROOT, SCOPE and FILE."
   (delete-other-windows)
   (let ((review (pi-review--open-review-buffer root scope)))
     (if (eq review :empty)
         (progn (setq pi-review--session nil) :empty)
       (let ((notes (find-file-noselect file)))
+        (setq pi-review--session
+              (list :root (expand-file-name root) :scope scope
+                    :notes notes :review review :frame (selected-frame)))
         (with-current-buffer notes
           (pi-review-notes-mode 1)
           ;; Hand edits to the notes reach the markers when the buffer is saved.
@@ -547,9 +589,6 @@ a diff scope has no changes."
           (add-hook 'kill-buffer-hook #'pi-review--on-kill-notes nil t))
         (with-current-buffer review (pi-review-mode 1))
         (set-frame-parameter nil 'pi-review t)
-        (setq pi-review--session
-              (list :root (expand-file-name root) :scope scope
-                    :notes notes :review review :frame (selected-frame)))
         (let ((window (split-window-below (- (max 6 (/ (window-total-height) 3))))))
           (set-window-buffer window notes))
         (pi-review--refresh-markers)

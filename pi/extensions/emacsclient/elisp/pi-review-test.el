@@ -94,6 +94,40 @@ DIR and NOTES are bound; the review and its buffers are removed afterwards."
                          (plist-get pi-review--session :notes))))
     (should (with-current-buffer (plist-get pi-review--session :notes) pi-review-notes-mode))))
 
+(ert-deftest pi-review-start-ignores-a-side-window-rule-for-magit ()
+  ;; A user rule that puts Magit diffs in a side window made the notes split
+  ;; fail with "Cannot split side window".
+  (skip-unless pi-review-test--have-magit)
+  (let ((display-buffer-alist
+         '(((derived-mode . magit-diff-mode) (display-buffer-in-side-window) (side . right)))))
+    (pi-review-test--with-review (dir notes "git-diff")
+      (should (eq result :started))
+      (should-not (window-parameter (get-buffer-window (plist-get pi-review--session :review)) 'window-side))
+      (should (equal (mapcar #'window-buffer (window-list))
+                     (list (plist-get pi-review--session :review)
+                           (plist-get pi-review--session :notes)))))))
+
+(ert-deftest pi-review-failed-start-leaves-no-session-or-notes-buffer ()
+  (let* ((dir (pi-review-test--repo))
+         (notes (pi-review-test--notes-file dir))
+         (before (pi-review-test--read notes)))
+    (unwind-protect
+        (progn
+          (cl-letf (((symbol-function 'split-window-below)
+                     (lambda (&rest _) (error "Cannot split side window or parent of side window"))))
+            (should-error (pi-review-start dir "file:a.txt" notes)))
+          (should (null pi-review--session))
+          (should-not (get-file-buffer notes))
+          (should (string= before (pi-review-test--read notes)))
+          (pi-review-abandon notes)
+          (should (string-match-p "^#\\+PI_REVIEW_STATUS: cancelled$" (pi-review-test--read notes))))
+      (dolist (b (buffer-list))
+        (when (string-prefix-p (file-name-as-directory dir)
+                               (or (buffer-local-value 'default-directory b) ""))
+          (kill-buffer b)))
+      (delete-directory dir t)
+      (delete-directory (file-name-directory notes) t))))
+
 (ert-deftest pi-review-empty-diff-shows-nothing ()
   (skip-unless pi-review-test--have-magit)
   (delete-other-windows)
@@ -217,6 +251,20 @@ DIR and NOTES are bound; the review and its buffers are removed afterwards."
       (should (string-match-p (concat "^#\\+PI_REVIEW_STATUS: " (cdr case) "$")
                               (pi-review-test--read notes)))
       (should-not (string-match-p "pending" (pi-review-test--read notes))))))
+
+(ert-deftest pi-review-abandon-marks-the-notes-file-cancelled ()
+  (let ((file (make-temp-file "pi-review-abandon-" nil ".org")))
+    (unwind-protect
+        (progn
+          (with-temp-file file
+            (insert "#+PI_REVIEW_ROOT: /r\n#+PI_REVIEW_SCOPE: git-diff\n#+PI_REVIEW_STATUS: pending\n\n"))
+          (pi-review-abandon file)
+          (should (string= "#+PI_REVIEW_ROOT: /r\n#+PI_REVIEW_SCOPE: git-diff\n#+PI_REVIEW_STATUS: cancelled\n\n"
+                           (pi-review-test--read file)))
+          (with-temp-file file (insert "no keyword\n"))
+          (pi-review-abandon file)
+          (should (string-match-p "^#\\+PI_REVIEW_STATUS: cancelled$" (pi-review-test--read file))))
+      (delete-file file))))
 
 (provide 'pi-review-test)
 ;;; pi-review-test.el ends here

@@ -12,6 +12,8 @@ import {
   runReview,
   scopeCompletions,
   startElisp,
+  tabStartElisp,
+  type HerdrTabHost,
   type ReviewDeps,
 } from "./review.ts";
 
@@ -181,6 +183,56 @@ await test("startElisp loads pi-review.el only when the feature is absent, and e
   assert.ok(elisp.includes(`(unless (featurep 'pi-review) (load "/ext/pi \\"review\\".el" nil t))`), elisp);
   assert.ok(elisp.includes('(pi-review-start "/repo" "file:a b.org" "/tmp/n.org")'));
   assert.ok(elisp.includes("(when (eq result :empty) (delete-frame))"));
+});
+
+function herdrHost(calls: string[], open?: HerdrTabHost["open"]): HerdrTabHost {
+  return {
+    open: open ?? (async (elisp) => { calls.push(`tab ${elisp}`); return { success: true, data: null }; }),
+    focusPi: async () => { calls.push("focusPi"); },
+  };
+}
+
+await test("the Herdr host opens a tab without a display, then focuses pi's tab", async () => {
+  const f = fakeDeps({ changed: ["git-diff"] }, { hasDisplay: () => false });
+  f.deps.herdrTab = herdrHost(f.calls);
+  f.deps.waitForStatus = async (path) => {
+    f.calls.push("wait");
+    f.files.set(path, `${f.files.get(path)}* DISCUSS REVIEW\nWhy?\n`.replace("pending", "done"));
+    return "done";
+  };
+  assert.equal(await runReview("git-diff", "/repo", f.ui, f.deps, signal()), "staged");
+  assert.ok(!f.calls.some((c) => c.startsWith("openFrame")), "no GUI frame");
+  const tab = f.calls.find((c) => c.startsWith("tab "))!;
+  assert.ok(tab.includes('(pi-review-start "/repo" "git-diff" "/tmp/pi-review-x/notes.org")'), tab);
+  assert.deepEqual(f.calls.slice(-2), ["wait", "focusPi"]);
+  assert.ok(f.ui.editor!.includes("Why?"));
+});
+
+await test("the Herdr host: cancel and abort focus pi's tab; an open failure notifies", async () => {
+  const cancelled = fakeDeps({ changed: ["git-diff"] }, { waitForStatus: async () => "cancelled" });
+  cancelled.deps.herdrTab = herdrHost(cancelled.calls);
+  assert.equal(await runReview("git-diff", "/repo", cancelled.ui, cancelled.deps, signal()), "cancelled");
+  assert.equal(cancelled.calls.at(-1), "focusPi");
+
+  const aborted = fakeDeps({ changed: ["git-diff"] }, { waitForStatus: async () => "aborted" });
+  aborted.deps.herdrTab = herdrHost(aborted.calls);
+  assert.equal(await runReview("git-diff", "/repo", aborted.ui, aborted.deps, signal()), "aborted");
+  assert.ok(aborted.calls.at(-2)!.includes("(pi-review-cancel)"));
+  assert.equal(aborted.calls.at(-1), "focusPi");
+
+  const failed = fakeDeps({ changed: ["git-diff"] });
+  failed.deps.herdrTab = herdrHost(failed.calls, async () => ({ success: false, error: "emacs-tab: not inside Herdr" }));
+  assert.equal(await runReview("git-diff", "/repo", failed.ui, failed.deps, signal()), "error");
+  assert.match(failed.ui.notices[0][0], /could not open the review: emacs-tab: not inside Herdr/);
+  assert.ok(!failed.calls.includes("focusPi"));
+  assert.deepEqual(failed.removed, ["/tmp/pi-review-x"]);
+});
+
+await test("tabStartElisp abandons the notes file on an empty scope or a start error", () => {
+  const elisp = tabStartElisp("/ext/pi-review.el", "/repo", "git-diff", '/tmp/n "x".org');
+  assert.ok(elisp.includes(`(pi-review-start "/repo" "git-diff" "/tmp/n \\"x\\".org")`), elisp);
+  assert.equal(elisp.match(/\(pi-review-abandon "\/tmp\/n \\"x\\"\.org"\)/g)?.length, 2, elisp);
+  assert.ok(elisp.includes("(condition-case err"));
 });
 
 await test("completions offer the diff scopes, then matching files", () => {

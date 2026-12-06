@@ -34,6 +34,18 @@ export interface ReviewDeps {
   /** True when a GUI frame can open: a display server, or macOS. */
   hasDisplay: () => boolean;
   fileExists: (path: string) => Promise<boolean>;
+  /**
+   * Herdr host: when present, the review opens in an Emacs terminal tab on
+   * this machine instead of a GUI frame, so it needs no display.
+   */
+  herdrTab?: HerdrTabHost;
+}
+
+export interface HerdrTabHost {
+  /** Opens a tab whose Emacs terminal frame evaluates `elisp`; resolves before the elisp runs. */
+  open: (elisp: string) => Promise<EmacsclientResult>;
+  /** Gives focus back to pi's own tab. */
+  focusPi: () => Promise<void>;
 }
 
 export interface ReviewUi {
@@ -115,6 +127,23 @@ export function startElisp(elispPath: string, root: string, scope: string, notes
     result))`;
 }
 
+/**
+ * Elisp for the Herdr tab host. `emacs-tab` returns before the frame evaluates
+ * this, so pi cannot read the result: an empty scope or a start error marks the
+ * notes file cancelled, which ends pi's wait.
+ */
+export function tabStartElisp(elispPath: string, root: string, scope: string, notesFile: string): string {
+  const s = escapeElispString;
+  return `(progn
+  (unless (featurep 'pi-review) (load "${s(elispPath)}" nil t))
+  (condition-case err
+      (when (eq (pi-review-start "${s(root)}" "${s(scope)}" "${s(notesFile)}") :empty)
+        (pi-review-abandon "${s(notesFile)}")
+        (delete-frame))
+    (error (pi-review-abandon "${s(notesFile)}")
+           (message "pi-review: %s" (error-message-string err)))))`;
+}
+
 /** Argument completions: the diff scopes, then files below the prefix's directory. */
 export function scopeCompletions(prefix: string, files: string[]): { value: string; label: string; description?: string }[] {
   const scopes = DIFF_SCOPES.filter((s) => s.startsWith(prefix)).map((s) => ({
@@ -164,7 +193,7 @@ export async function runReview(
     scope = `file:${relativeTo(root, file)}`;
   }
 
-  if (!deps.hasDisplay()) {
+  if (!deps.herdrTab && !deps.hasDisplay()) {
     ui.notify("/review: no graphical display for the Emacs review frame.", "error");
     return "no-display";
   }
@@ -177,7 +206,9 @@ export async function runReview(
   const notesFile = `${dir}/notes.org`;
   try {
     await deps.writeFile(notesFile, notesHeader(root, scope));
-    const opened = await deps.openFrame(startElisp(deps.elispPath, root, scope, notesFile));
+    const opened = deps.herdrTab
+      ? await deps.herdrTab.open(tabStartElisp(deps.elispPath, root, scope, notesFile))
+      : await deps.openFrame(startElisp(deps.elispPath, root, scope, notesFile));
     if (!opened.success) {
       ui.notify(`/review: Emacs could not open the review: ${opened.error ?? "unknown error"}`, "error");
       return "error";
@@ -190,6 +221,10 @@ export async function runReview(
     const status = await deps.waitForStatus(notesFile, signal);
     if (status === "aborted") {
       await deps.eval("(when (fboundp 'pi-review-cancel) (ignore-errors (pi-review-cancel)))");
+    }
+    // The review tab closes on finish or cancel; Herdr does not return focus to pi's tab.
+    await deps.herdrTab?.focusPi().catch(() => undefined);
+    if (status === "aborted") {
       ui.notify("/review: stopped waiting; the review was cancelled.", "info");
       return "aborted";
     }

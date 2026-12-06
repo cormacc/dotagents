@@ -23,12 +23,21 @@ import {
 } from "./elisp.ts";
 import { emacsEval, emacsEvalInNewFrame, ensureEmacsServer, timeoutFromEnv } from "./emacsclient.ts";
 import type { EmacsclientOptions } from "./emacsclient.ts";
+import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { matchesKey } from "@earendil-works/pi-tui";
 import { pollForStatus, runReview, scopeCompletions, type ReviewDeps } from "./review.ts";
+import { createHerdrTabHost } from "./herdr-host.ts";
+
+/** `emacs-tab` in a dotagents checkout; PI_REVIEW_EMACS_TAB overrides it. */
+function emacsTabPath(env: Record<string, string | undefined>): string | null {
+  const path = env.PI_REVIEW_EMACS_TAB || fileURLToPath(new URL("../../../emacs/herdr-tabs/emacs-tab", import.meta.url));
+  return existsSync(path) ? path : null;
+}
 import { focusWindow } from "../lib/wm.ts";
 
 /**
@@ -138,8 +147,25 @@ export default function (pi: ExtensionAPI) {
         | { env?: Record<string, string | undefined>; platform?: string }
         | undefined;
       let closeWait: (() => void) | undefined;
+      const exec: ReviewDeps["exec"] = (cmd, cmdArgs, opts) =>
+        pi.exec(cmd, cmdArgs, { signal: opts?.signal, timeout: opts?.timeout ?? 10000 });
+      const procEnv = env?.env ?? {};
+      const herdrTab = createHerdrTabHost({
+        env: procEnv,
+        exec,
+        emacsTab: emacsTabPath(procEnv),
+        tabSuffix: randomBytes(3).toString("hex"),
+      });
       const deps: ReviewDeps = {
-        exec: (cmd, cmdArgs, opts) => pi.exec(cmd, cmdArgs, { signal: opts?.signal, timeout: opts?.timeout ?? 10000 }),
+        exec,
+        herdrTab: herdrTab && {
+          open: async (elisp) => {
+            const result = await herdrTab.open(elisp);
+            if (result.success && ctx.mode === "tui") closeWait = showReviewWait(ctx, controller);
+            return result;
+          },
+          focusPi: herdrTab.focusPi,
+        },
         ensureServer: () => ensureEmacsServer(getOptions()),
         eval: (elisp) => emacsEval(elisp, getOptions()),
         openFrame: async (elisp) => {

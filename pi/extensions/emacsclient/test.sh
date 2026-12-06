@@ -12,6 +12,8 @@ echo "# Running review-notes tests..."
 run_tsx ./review-notes.test.ts || CODE=1
 echo "# Running /review command tests..."
 run_tsx ./review.test.ts || CODE=1
+echo "# Running /review Herdr host tests..."
+run_tsx ./herdr-host.test.ts || CODE=1
 echo "# Running pi-review ERT tests..."
 ./elisp/test-pi-review.sh || CODE=1
 echo "# Running transport regression tests..."
