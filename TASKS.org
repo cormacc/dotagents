@@ -347,7 +347,7 @@ Wide retro: two sessions prefixed every test call with env -u for one or more HE
 :CUSTOM_ID: 24b51eba-9ab9-42b2-8426-5169ca243d9d
 :CREATED: [2026-11-27 Fri 17:51]
 :STARTED: [2026-12-06 Sun 02:36]
-:HANDOFF: Record Active. Done: triage 968f8128 (cli-test-triage.md), environment at the edge 11a054d2 (herdr-orch.call-env). Next: conversions a4ecb128 (managed-modules), f6775515, 678d273d; supervisor decision core d719e3ba. Review: 11a054d2 scope note in Implementation (decision functions take values when extracted).
+:HANDOFF: Paused at open question 'Change the plan from per-test conversion to an in-process call path plus test-process sharding?' in the record. Measured: managed-modules in-process is slower (40 s vs 30 s); whole cli-test in-process + 6 test processes: median 26 s vs 65 s today. e06ad3f routes all subprocesses through call-env/process (needed by any in-process test). Experiment files in .tmp/ (cli_test.inproc-experiment.clj, fixture_cli.experiment.clj, cli-run.patch, shard.sh). a4ecb128 WAITING on the decision.
 :END:
 :LOGBOOK:
 - Created [2026-11-27 Fri 17:51]

@@ -97,15 +97,18 @@ Acceptance criteria:
 - A guard test fails when System/getenv, user.dir or fs/cwd appears in skills/herdr-orch/scripts/src outside the edge function.
 - No behaviour change: the existing cli-test, hc-test and herdr-test pass before the conversions start.
 
-** TODO Convert the managed-modules tests
+** WAITING Convert the managed-modules tests
 :PROPERTIES:
 :CUSTOM_ID: a4ecb128-8549-4e6f-98a1-a1bc41a1f689
 :CREATED: [2026-12-06 Sun 16:51]
 :BLOCKED-BY: task:968f8128-469a-4cde-94d7-f2505f9317e9
 :BLOCKED-BY+: task:11a054d2-756c-433b-a2cc-cfb874353963
+:STARTED: [2026-12-06 Sun 18:18]
 :END:
 :LOGBOOK:
 - Created [2026-12-06 Sun 16:51]
+- State "STARTED" from "TODO" [2026-12-06 Sun 18:18]
+- State "WAITING" from "STARTED" [2026-12-06 Sun 18:52]
 :END:
 Acceptance criteria:
 - The managed-modules rows of the triage are applied: decision functions extracted from cli.clj, unit tests added, CLI tests removed or kept as listed.
@@ -207,8 +210,23 @@ Acceptance criteria:
 - 2026-12-06 environment at the edge (11a054d2): new `herdr-orch.call-env` (`skills/herdr-orch/scripts/src/herdr_orch/call_env.clj`). `snapshot!` is the only reader of `System/getenv`, `user.dir` and `user.home`; `backend/call-context` binds one snapshot per CLI call, and the supervisor, measurement and smoke `-main` functions bind their own. Pure `env->settings` returns :host, :parent, :settings and :paths. The 56 source lines in 12 files that read the environment or working directory directly now read the bound snapshot. Values as arguments so far: backend host detection, `cli/parent-model-of`, `cli/parent-effort-of`; the other decision functions take values as arguments when the conversion tasks extract them (scope note: the accessors such as `cli/own-persona` remain the per-call adapters until then). Tests: `herdr-orch.call-env-test` (6 tests: guard, defaults and invalid knobs, host/parent/paths mapping, pi-only fallback, binding scope, host detection without probes).
 - Validation (11a054d2): mutation checks in a copy under `/tmp`: a planted `System/getenv` in `usage.clj` fails the guard; accepting non-positive knob values fails the defaults test; dropping the pi-only kind check fails the fallback test. `bb test` passed twice after the change (test-clojure 91.8 s both runs). The first full run failed once in `non-blocking-publish-pushes-one-advisory-prompt-to-a-settled-parent`: a race in the test, because `notify-detached!` writes its outcome before it deletes its spec file. The test now waits, bounded, for the deletion; removing the deletion from `notify-detached!` in the copy fails it.
 - Floor for the cli-test namespace after the conversions: the kept vars sum to 126.8 s, about 6.3 s of wall time on 20 cores at full use, and the slowest kept var takes 7.4 s (`measurement-success-needs-exit-zero-valid-evidence-and-expected-outputs`). Unit rows that read git state keep their git fixture cost.
+- 2026-12-06 subprocess environment (a4ecb128 preparation, e06ad3f): `call-env/process` and `call-env/which` start every child with the bound snapshot's environment and working directory and resolve its program on the snapshot `PATH`. The JVM resolves an argv program on its own `PATH`, so before this change an in-process test reached the real `herdr` and `git`, not its fixtures. All 21 start sites in 9 source files use the adapter; guard `herdr-orch.call-env-test/only-the-edge-starts-processes`. Mutation checks: a direct start in `herdr.clj` fails the guard; dropping the `PATH` resolution fails `a-child-process-runs-in-the-bound-snapshot`.
+- 2026-12-06 managed-modules conversion attempt (a4ecb128), not committed: the 25 unit rows moved to `herdr-orch.cli-unit-test`, with `call!` running `cli/run` (an extracted `-main` body) in the test thread under a bound snapshot. All 25 passed. Measured, ABAB, same 25 vars: subprocess 30.0 s and 30.2 s; in-process 40.4 s and 41.0 s. One var alone (`managed-modules-refuse-unknown-or-unsafe-state-before-any-mutation`): subprocess 13.1 s and 13.1 s, in-process 13.9 s and 13.3 s. That var starts 1134 `git` processes; the 28 `oh` calls are a small part of its time. The experiment files are in `.tmp/` (`cli_unit_test.experiment.clj`, `cli-run.patch`).
+- 2026-12-06 whole-namespace experiment (copies under `/tmp`, not committed): `cli-test/call!` ran `cli/run` in-process for every var, and the fixture transport of `herdr-orch.fixture-cli` was installed once per test process (`.tmp/cli_test.inproc-experiment.clj`, `.tmp/fixture_cli.experiment.clj`). Results for the 454 vars of `herdr-orch.cli-test`, wall time with user and system CPU:
+  - Subprocess `oh`, one test process (today): 65.4 s and 65.5 s; user 406 s, system 248 s.
+  - In-process, one test process: 101.6 s and 90.0 s; user 100 s, system 274 to 293 s. User CPU falls by 75 %, but wall time rises: one process starts every `git` and fake `herdr` child, and its process starts contend (system time). `-Xmx1g` did not change this (91.6 s), so heap size is not the cause.
+  - Subprocess `oh`, six test processes (`.tmp/shard.sh`, vars split round-robin): 43.7, 45.5, 48.0, 45.1 and 78.1 s (median 45.5 s).
+  - In-process, six test processes: 25.8, 26.1, 55.0, 26.0 and 27.1 s (median 26.1 s); user about 93 s, system about 225 s.
+  - Six processes gave the best result of 6, 10 and 20; the outliers (55.0 s, 78.1 s) doubled user CPU in both variants, and each had extra failures, which suggests timing-sensitive tests under load (not investigated).
+  - The in-process variant failed 7 or 8 assertions that pass as subprocesses: 6 in `usage-status-renders-one-line-for-a-status-bar`, 1 in `tab-placement-contract`, 1 in `scope-reports-undeclared-committed-and-dirty-paths`. The last one also fails in the `/tmp` copy of HEAD (its integration probe needs a git checkout), so it is an artefact of the copy.
+  - The other test-clojure namespaces run one after another and sum to about 30 s (the largest are `hc-test` 6.1 s, `hc-prompt-test` 5.7 s and `org-tasks.launcher-test` 4.4 s), so the 30 s target also needs those namespaces to run in parallel with cli-test.
 
 * Open questions
+** OPEN Change the plan from per-test conversion to an in-process call path plus test-process sharding?
+The plan converts 365 unit rows one by one and puts the in-process CLI seam last. The measurements in Implementation contradict its premise for git-heavy rows: an in-process test is not faster, because the remaining `git` and fake `herdr` children dominate, and one test process cannot start them fast enough. Two mechanisms, each without a change to any test body, gave the largest gain: run every `call!` in-process (user CPU 406 s to about 100 s), and run the tests in several test processes (the process starts then spread across processes). Together they took `herdr-orch.cli-test` from 65 s to a median of 26 s.
+Option A: keep the plan. Cost: weeks of per-test work; for the git-heavy rows the measured result is slower, not faster.
+Option B: replace the three conversion tasks with (1) the in-process `call!` for `herdr-orch.cli-test` (test-only, plus `cli/run` from `-main`, the fixture transport installed once per test process, and fixes for the 7 failing assertions), (2) sharding in `org-tasks.test-runner`: run the namespaces and the `cli-test` vars in several worker processes. Keep the pure-decision extractions only where a test can then drop its fixture processes. Cost: the decided order (seam last) changes, and a subprocess wiring test per command must remain, as the triage lists.
+Option C: sharding only. Cost: about 45 s for cli-test, above the 30 s target.
 ** DECIDED Do the 28 kept supervisor and process tests stay subprocess tests?
 :PROPERTIES:
 :DECIDED: [2026-12-06 Sun 18:04]
