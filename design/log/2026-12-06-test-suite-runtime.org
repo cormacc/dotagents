@@ -27,7 +27,7 @@ Baseline 2026-12-06, after the parallel test commands (commit 4325b02): `bb test
 
 ** Acceptance
 *** Core functionality
-- [ ] `bb test` takes at most the agreed target (proposed: 30 s) on this 20-core workstation, median of 3 runs with `OT_TEST_TIMING=1`.
+- [ ] `bb test` takes at most 30 s on this 20-core workstation, median of 3 runs with `OT_TEST_TIMING=1`.
 - [ ] `scripts/test-herdr-org-tasks.bb` and `scripts/test-herdr-orch-tree.bb` each take under 5 s.
 - [ ] Every `herdr-orch.cli-test` test is classified in the triage file (cli-test-triage.md in the record's same-stem folder) as keep (process needed), unit (contract moved, new test named) or delete (duplicate, contract named elsewhere).
 - [ ] Each command that keeps CLI behaviour has at least one subprocess test of its wiring: exit code, JSON envelope and one effect.
@@ -151,10 +151,13 @@ Acceptance criteria:
 :END:
 Acceptance criteria:
 - bb test runtime after the earlier tasks is recorded (median of 3).
-- If it is above the agreed target, the remaining subprocess cost is measured and the seam (one environment accessor, -main in-process) is planned as a new task; otherwise this task closes with the measurement.
+- The remaining subprocess cost is measured, and the seam is re-evaluated against it whatever the runtime: a new plan task if the seam pays, else the measurement and the reason are recorded.
 
 * Implementation
 
 * Open questions
-** OPEN What is the runtime target for `bb test`?
-Proposed: 30 s on this 20-core workstation. A lower target forces the in-process CLI seam.
+** DECIDED What is the runtime target for `bb test`?
+:PROPERTIES:
+:DECIDED: [2026-12-06 Sun 17:14]
+:END:
+Decision: 30 s on this 20-core workstation for now; plan task "Decide on an in-process CLI seam from the measured runtime" re-evaluates the seam whatever the measured result.
