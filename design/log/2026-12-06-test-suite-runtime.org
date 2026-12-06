@@ -168,13 +168,30 @@ Acceptance criteria:
 - git process count and summed time of the managed-modules tests recorded before (9,840 processes) and after.
 - bb test passes.
 
-** TODO Cache repository-invariant git queries within one oh call
+** STARTED Cut the process cost of the fake herdr fixture
+:PROPERTIES:
+:CUSTOM_ID: 2f1e3e9e-af0f-45d8-bfe6-450d497d19bb
+:CREATED: [2026-12-06 Sun 21:09]
+:STARTED: [2026-12-06 Sun 21:09]
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 21:09]
+- State "STARTED" from "TODO" [2026-12-06 Sun 21:09]
+:END:
+Acceptance criteria:
+- The fake herdr fixture starts fewer processes per call, with the same call log, state files and replies; no test contract changes.
+- Process starts and bb test-clojure CPU recorded before and after.
+- bb test passes.
+
+** CANCELLED Cache repository-invariant git queries within one oh call
+CLOSED: [2026-12-06 Sun 21:09]
 :PROPERTIES:
 :CUSTOM_ID: 98e8180a-0c30-426c-8fa2-a0a2880259da
 :CREATED: [2026-12-06 Sun 20:38]
 :END:
 :LOGBOOK:
 - Created [2026-12-06 Sun 20:38]
+- State "CANCELLED" from "TODO" [2026-12-06 Sun 21:09]
 :END:
 Acceptance criteria:
 - Within one oh call, queries whose answer cannot change during the call (for example rev-parse --show-toplevel, --git-common-dir, --absolute-git-dir) start one git process per repository.
@@ -333,7 +350,11 @@ Acceptance criteria:
 - 2026-12-06 cost of the `git` query cache (98e8180a), before any change: 500 `git rev-parse --show-toplevel` calls took 0.92 s (about 1.8 ms of CPU each); 500 `git ls-tree -r -z HEAD` calls in this repository 2.37 s. The cacheable `rev-parse` queries (`--show-toplevel`, `--git-common-dir`, `--git-path modules`, `--absolute-git-dir`: about 3,100 starts) therefore cost about 6 CPU-seconds of about 530 per `bb test`. Several of them are identity re-checks before a removal (`assert-same-repository!`, the recorded-checkout checks), which a cache would weaken.
 
 * Open questions
-** OPEN Cancel the git query cache task (98e8180a)?
+** DECIDED Cancel the git query cache task (98e8180a)?
+:PROPERTIES:
+:DECIDED: [2026-12-06 Sun 21:09]
+:END:
+Decision: option A, by user direction: cancelled; the measurement in Implementation is the reason. Next lever: the fake `herdr` fixture.
 Measured gain: about 6 of about 530 CPU-seconds (1 %), and some cached reads are safety re-checks. Option A: cancel it and record the measurement. Cost: none measured. Option B: do it for the non-safety reads only. Cost: a production change for under 1 % of the suite's CPU.
 ** DECIDED How should the plan reach the 30 s target?
 :PROPERTIES:
