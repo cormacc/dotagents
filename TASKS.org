@@ -13,7 +13,6 @@
 
 * Table of Contents                                       :TOC_2_gh:noexport:
 - [[#explorations][Explorations]]
-  - [[#re-evaluate-opus-uptake-of-pi-context-after-the-agentsmd-rule-after-2026-11-24][Re-evaluate Opus uptake of pi-context after the AGENTS.md rule (after 2026-11-24)]]
 - [[#improvements][Improvements]]
   - [[#claude-code-and-codex-userpromptsubmit-trait-adapters][Claude Code and Codex UserPromptSubmit trait adapters]]
   - [[#shared-babashka-bootstrap-helper-for-bb-dependent-skills][Shared babashka bootstrap helper for bb-dependent skills]]
@@ -22,9 +21,7 @@
   - [[#herdr-orch-show-the-current-delegation-tree-without-sidebar-changes][herdr-orch: show the current delegation tree without sidebar changes]]
   - [[#make-the-org-tasks-tui-aware-of-nested-task-roots][Make the org-tasks TUI aware of nested task roots]]
   - [[#migrate-the-atlassian-mcp-connection-and-jira-tooling-to-mcp-v2][Migrate the Atlassian MCP connection and jira tooling to MCP v2]]
-  - [[#herdr-orch-model-pools-oh-model-and-quota-routed-startup][herdr-orch: model pools, /oh model and quota-routed startup]]
 - [[#fixes][Fixes]]
-  - [[#diagnose-intermittent-herdr-app-quota-loading-stall][Diagnose intermittent herdr-app quota loading stall]]
 - [[#upstream-issues][Upstream issues]]
 - [[#chores][Chores]]
 - [[#agent-feedback][Agent feedback]]
