@@ -45,6 +45,9 @@ export function assertRuntime(expected: RuntimeExpectation, identity: RuntimeIde
 export interface TestCase {
   name: string;
   run: () => void | Promise<void>;
+  // A concurrent case owns its temporary root, fake provider and child processes, and changes
+  // no shared process state, so it may run beside the other concurrent cases of its suite.
+  concurrent?: boolean;
 }
 
 export interface SuiteResult {
@@ -53,16 +56,20 @@ export interface SuiteResult {
   failed: { name: string; error: string }[];
 }
 
+// The other cases run first, one at a time; then the concurrent cases run together. Most of an
+// end-to-end case's time is a Pi child process, so running them together saves wall time.
 export async function runSuite(suite: string, tests: TestCase[]): Promise<SuiteResult> {
   const result: SuiteResult = { suite, passed: 0, failed: [] };
-  for (const test of tests) {
+  const attempt = async (test: TestCase) => {
     try {
       await test.run();
       result.passed += 1;
     } catch (error) {
       result.failed.push({ name: test.name, error: error instanceof Error ? [error.message, ...(error.stack ?? "").split("\n").filter((l) => l.includes("/herdr-orch/")).slice(0, 3)].join("\n") : String(error) });
     }
-  }
+  };
+  for (const test of tests.filter((t) => !t.concurrent)) await attempt(test);
+  await Promise.all(tests.filter((t) => t.concurrent).map(attempt));
   return result;
 }
 

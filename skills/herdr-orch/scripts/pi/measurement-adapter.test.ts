@@ -39,6 +39,19 @@ interface RunOptions {
   discovered?: boolean;
 }
 
+function spawnText(command: string, args: string[], cwd: string, timeoutMs: number): Promise<{ status: number | null; stdout: string; stderr: string }> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { cwd, stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (d) => (stdout += d));
+    child.stderr.on("data", (d) => (stderr += d));
+    const timer = setTimeout(() => child.kill("SIGKILL"), timeoutMs);
+    child.once("error", (error) => { clearTimeout(timer); reject(error); });
+    child.once("close", (status) => { clearTimeout(timer); resolve({ status, stdout, stderr }); });
+  });
+}
+
 async function runSubject(options: RunOptions = {}): Promise<Run> {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "herdr-measure-")));
   const api = options.api ?? "anthropic-messages";
@@ -86,8 +99,9 @@ async function runSubject(options: RunOptions = {}): Promise<Run> {
     const assignmentFile = join(cfg, "assignment.txt");
     writeFileSync(assignmentFile, options.assignment ?? ASSIGNMENT);
     const evidence = join(root, "evidence");
-    const spec = spawnSync("bb", ["--config", join(repo, "bb.edn"), "--deps-root", repo, "-m", "herdr-orch.measurement", "launch-spec", join(cfg, "measurement.json"), "task-1", assignmentFile, evidence, here, "--provider", "fakeanth", "--model", "fake-model"],
-      { encoding: "utf8", cwd: repo, timeout: 60000 });
+    // Asynchronous, so that concurrent cases do not block each other on the helper.
+    const spec = await spawnText("bb", ["--config", join(repo, "bb.edn"), "--deps-root", repo, "-m", "herdr-orch.measurement", "launch-spec", join(cfg, "measurement.json"), "task-1", assignmentFile, evidence, here, "--provider", "fakeanth", "--model", "fake-model"],
+      repo, 60000);
     assert.equal(spec.status, 0, `launch helper failed: ${spec.stderr}${spec.stdout}`);
     const launch = JSON.parse(spec.stdout);
     // Same runtime as this process, regardless of what `pi` resolves to on PATH.
@@ -123,7 +137,7 @@ const textOfContent = (c: any): string => (typeof c === "string" ? c : c.map((b:
 const requestText = (run: Run) => JSON.stringify(run.requests);
 const LEAKS = ["DISCOVERED-PROJECT-CONTEXT", "DISCOVERED-HOME-CONTEXT", "DISCOVERED-SKILL", "DISCOVERED-TEMPLATE", "DISCOVERED-EXTENSION", "DISCOVERED-PROJECT-SKILL", "Current working directory"];
 
-export const tests: TestCase[] = [
+const cases: TestCase[] = [
   { name: "e2e: the subject sends the exact compiled treatment, assignment and tools", async run() {
     const run = await runSubject({ system: "SYSTEM TEXT", skills: ["SKILL ONE", "SKILL TWO"], tools: ["read"], discovered: true });
     assert.equal(run.code, 0, run.stderr + run.stdout);
@@ -258,3 +272,6 @@ export const tests: TestCase[] = [
     assert.equal(existsSync(join(here, "evidence")), false);
   } },
 ];
+
+// Each end-to-end case owns its temporary root, fake provider and subject process.
+export const tests: TestCase[] = cases.map((test) => (test.name.startsWith("e2e") ? { ...test, concurrent: true } : test));

@@ -35,10 +35,13 @@ function verify(headers: any[], expected: string) {
   assert.equal(headers[0]["x-api-key"], undefined);
 }
 
-export const tests: TestCase[] = [{ name: "installed fresh/fork/measurement loaders resolve native named accounts before CLI selection and send the chosen credential", async run() {
+const cases: TestCase[] = [{ name: "installed fresh/fork/measurement loaders resolve native named accounts before CLI selection and send the chosen credential", async run() {
   const root = mkdtempSync(join(repo, ".tmp/account-launch-"));
   try {
-    for (const layout of ["repository", "package"]) for (const mode of ["fresh", "fork", "measurement"]) {
+    // Each layout and mode owns its directory and fake upstream, so the six run concurrently.
+    const combinations = ["repository", "package"].flatMap((layout) => ["fresh", "fork", "measurement"].map((mode) => [layout, mode]));
+    // allSettled: the root is removed only after every combination has ended.
+    const outcomes = await Promise.allSettled(combinations.map(async ([layout, mode]) => {
       const dir = join(root, layout, mode), agent = join(dir, "agent");
       mkdirSync(agent, { recursive: true });
       const adapters = layout === "repository" ? here : join(dir, "bare/skills/herdr-orch/scripts/pi");
@@ -153,7 +156,9 @@ export const tests: TestCase[] = [{ name: "installed fresh/fork/measurement load
         assert.equal(existsSync(marker), false, "isolated adapters never activate unrelated configured extensions");
         process.stdout.write(`ACCOUNT_LAUNCH ${layout}/${mode} native OAuth account verified; absent registration and actual wrong-account launch rejected\n`);
       } finally { await fake.close(); }
-    }
+    }));
+    const failure = outcomes.find((o): o is PromiseRejectedResult => o.status === "rejected");
+    if (failure) throw failure.reason;
   } finally { rmSync(root, { recursive: true, force: true }); }
 } }, { name: "offline inventory refreshes each expired OAuth account through Pi auth storage and omits only a failed refresh", async run() {
   const root = mkdtempSync(join(repo, ".tmp/account-refresh-"));
@@ -222,3 +227,6 @@ export default (pi) => {
     rmSync(root, { recursive: true, force: true });
   }
 } }];
+
+// Both cases own their temporary roots, fake upstreams and Pi child processes.
+export const tests: TestCase[] = cases.map((test) => ({ ...test, concurrent: true }));
