@@ -8,6 +8,8 @@ source ../test/support/locked-tools.sh
 CODE=0
 echo "# Running unit tests..."
 run_tsx ./unit_test.test.ts || CODE=1
+echo "# Running review-notes tests..."
+run_tsx ./review-notes.test.ts || CODE=1
 echo "# Running transport regression tests..."
 run_tsx ./emacsclient-regression.test.ts || CODE=1
 echo "# Running read tool unit tests..."

@@ -310,6 +310,34 @@ Combine reading and evaluation for complex workflows:
 3. Execute elisp to perform edits
 4. Query the result to verify changes
 
+## Review notes file
+
+The `/review` workflow passes notes from Emacs (`elisp/pi-review.el`) to pi through an Org file. Emacs writes it; `review-notes.ts` parses it and builds the prompt. The file has three keywords, then one heading for each note:
+
+```org
+#+PI_REVIEW_ROOT: /abs/path/to/repo
+#+PI_REVIEW_SCOPE: git-diff
+#+PI_REVIEW_STATUS: pending
+
+* FIX src/app.ts:12 (added)
+Rename this variable.
+* DISCUSS src/app.ts:30-34 (deleted)
+Why did this check go?
+* FIX docs/plan.org:7
+* DISCUSS src/app.ts
+Should this file be split?
+* FIX REVIEW
+Add a regression test.
+```
+
+- `#+PI_REVIEW_ROOT:`: the repository root, as an absolute path.
+- `#+PI_REVIEW_SCOPE:`: `git-diff`, `last-commit`, `branch`, or `file:<path>`.
+- `#+PI_REVIEW_STATUS:`: `pending` while the review is open; Emacs writes `done` on finish and `cancelled` on cancel or when the notes buffer is killed unfinished. Pi waits for `done` or `cancelled`. An unknown value counts as not finished.
+- `* FIX|DISCUSS <location>`: one note. The location is `<path>:<N>` or `<path>:<N>-<M>` for lines, optionally followed by ` (added)` (new-file line numbers) or ` (deleted)` (old-file line numbers) in a diff, `<path>` for a file note, or `REVIEW` for the one review-wide note. Paths are relative to the root.
+- Note body: the lines below the heading, up to the next heading. Line breaks are kept. A body line that starts with `*` or `,*` is written with one extra leading comma, as in Org source blocks.
+
+Keywords count only before the first heading. A heading of another form, or one whose location does not parse, is not a note. The prompt lists review-wide notes, then file notes by path, then line notes by path and line. FIX-only, DISCUSS-only and mixed note sets each get their own preamble; in a mixed set each DISCUSS item is marked `[DISCUSS: no edits]`.
+
 ## Development
 
 ### Running Tests
@@ -324,6 +352,7 @@ nix-build ../.. -A extensions.emacsclient
 Test suites:
 
 - **Unit tests** (`unit_test.test.ts`): Test pure functions
+- **Review-notes tests** (`review-notes.test.ts`): Test the notes-file parser and the prompt builder
 - **Emacs integration tests** (`emacs-integration.test.ts`): Test emacsclient
   interaction
 - **Pi integration tests** (`pi-integration.test.ts`): Test extension API
@@ -336,6 +365,7 @@ Test suites:
 - `index.ts`: Tool registration and Pi API integration
 - `emacsclient.ts`: Low-level emacsclient invocation
 - `elisp.ts`: Elisp code generation and output parsing
+- `review-notes.ts`: Review notes file parser and `/review` prompt builder
 - `*.test.ts`: Test suites
 
 ## Troubleshooting

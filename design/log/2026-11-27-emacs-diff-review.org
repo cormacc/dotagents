@@ -92,13 +92,17 @@ Give pi a review loop in Emacs: walk the agent's diff in Magit, or any file such
 - [[archive:b9d2a8f2-4380-492f-a8bc-9644afcba9c3][Emacs tabs in Herdr]] (precursor for the Herdr frame host).
 
 * Plan
-** TODO Review-notes contract and prompt builder
+** DONE Review-notes contract and prompt builder
+CLOSED: [2026-12-06 Sun 02:13]
 :PROPERTIES:
 :CUSTOM_ID: b80ae6b4-3e66-4c34-8700-81e12dad89b1
 :CREATED: [2026-11-27 Fri 09:21]
+:STARTED: [2026-12-06 Sun 02:12]
 :END:
 :LOGBOOK:
 - Created [2026-11-27 Fri 09:21]
+- State "STARTED" from "TODO" [2026-12-06 Sun 02:12]
+- State "DONE" from "STARTED" [2026-12-06 Sun 02:13]
 :END:
 Acceptance criteria:
 - The notes-file format is documented in =pi/extensions/emacsclient/README.md=: =#+PI_REVIEW_ROOT:=, =#+PI_REVIEW_SCOPE:= and =#+PI_REVIEW_STATUS:= keywords, then headings =* FIX|DISCUSS <location>= or =* FIX|DISCUSS REVIEW= with the body below.
