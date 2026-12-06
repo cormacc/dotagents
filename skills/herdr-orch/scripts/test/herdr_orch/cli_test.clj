@@ -144,12 +144,23 @@
 ;; transport installed once. One test process then starts only the git and fake-herdr
 ;; children, not a babashka process per call. A test that states a command's process
 ;; wiring (exit code, envelope and one effect), or that needs a real `oh` process (signals,
-;; locks between processes, the process exit), runs its body through `as-process`.
-(def ^:dynamic *process-calls* false)
+;; locks between processes, the process exit), runs its body through `as-process`. Inside it,
+;; the first call of each command (its first two arguments, such as `task publish`) starts a
+;; real `oh` process and later calls of that command run in-process: the wiring is stated once
+;; per command, and a babashka start costs about as much as a whole in-process call.
+(def ^:dynamic *process-calls* nil)
 (defn as-process
-  "Call `f` with every `call!` and `call-in!` starting a real `oh` subprocess."
+  "Call `f`; the first `call!` or `call-in!` of each command in it starts a real `oh`
+  subprocess."
   [f]
-  (binding [*process-calls* true] (f)))
+  (binding [*process-calls* (atom #{})] (f)))
+(defn- process-call?
+  "True, and the command recorded, when this call is the first of its command in `as-process`."
+  [argv]
+  (when-let [seen *process-calls*]
+    (let [command (vec (take 2 argv))
+          [before _] (swap-vals! seen conj command)]
+      (not (contains? before command)))))
 (defn- call-process [dir env argv]
   @(process/process (into (fixture-command env) argv) {:out :string :err :string :env env :dir dir}))
 (defn- call-in-process
@@ -163,7 +174,7 @@
             #(cli/run (vec argv))))]
     {:exit exit :out (str out printed "\n") :err (str err)}))
 (defn- run-call [dir env argv]
-  (if *process-calls* (call-process dir env argv) (call-in-process dir env argv)))
+  (if (process-call? argv) (call-process dir env argv) (call-in-process dir env argv)))
 (defn call! [env & argv] (run-call (or (get env "ORCH_ASSIGNMENT_ROOT") root) env argv))
 ;; Explicit-`:dir` variant for the worktree tests that must exercise the subprocess's own
 ;; source cwd apart from `ORCH_ASSIGNMENT_ROOT` (task f49a63f5's criterion), rather than
