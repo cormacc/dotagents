@@ -159,6 +159,8 @@ skills/org-tasks/scripts/
     lifecycle.clj               # status/priority transition + cycle orders
     doctor.clj scan.clj         # health checks; summary scans
     insert.clj section.clj      # task insertion; section reads
+    session.clj                 # #+SESSION: syntax, current-session resolution, header writer;
+                                #   also loaded by the session-recall skill's reader
     output.clj styling.clj      # envelope/exit; palette-256 + bling helpers
     editor.clj                  # $EDITOR/emacsclient resolution for TUI edit keys
   test/org_tasks/               # unit + integration tests (commands/ mirrors src)

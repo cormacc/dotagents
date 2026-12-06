@@ -5,6 +5,7 @@
             [org-tasks.cli :as cli]
             [org-tasks.output :as out]
             [org-tasks.parser :as parser]
+            [org-tasks.session :as session]
             [org-tasks.styling :as styling]))
 
 
@@ -40,8 +41,15 @@
      :err  (str err)
      :exit (or @exit 0)}))
 
+(def ^:dynamic *session-env*
+  "Environment that `ot` session resolution sees during `run-cli!`. Empty by
+  default so a test never picks up the session of the agent that runs it."
+  {})
+
 (defn run-cli! [& args]
-  (capture #(apply cli/-main args)))
+  (binding [session/*getenv* (fn [k] (get *session-env* k))
+            session/*hostname* (constantly "testhost")]
+    (capture #(apply cli/-main args))))
 
 (defn parse-json-result [out-str]
   (-> out-str json/parse-string clojure.walk/keywordize-keys :result))

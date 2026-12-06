@@ -1,5 +1,5 @@
 (ns org-tasks.commands.record
-  "`ot` record path / record create command handlers."
+  "`ot` record path / record create / record session command handlers."
   (:require [babashka.fs :as fs]
             [babashka.process :as process]
             [clojure.string :as str]
@@ -9,9 +9,10 @@
             [org-tasks.output :as out]
             [org-tasks.parser :as parser]
             [org-tasks.paths :as paths]
+            [org-tasks.session :as session]
             [org-tasks.tree :as tree]
             [org-tasks.commands.util :refer [positional-arg load-context
-                                             resolve-required-id]]))
+                                             resolve-required-id guard!]]))
 
 ;; ── ot record path / create ──────────────────────────────────────
 
@@ -169,15 +170,88 @@
                (str (fs/relativize (fs/parent source) abs)))]
     {:path path :raw (str "[[" (when-not (= path plan-link) "file:") path "]]")}))
 
+(defn- write-session-line!
+  "Add `current-session` to the record at `abs`. Return true when the record
+  did not already name the session. Write nothing when `dry-run?`."
+  [abs current-session dry-run?]
+  (let [content (or (loader/safe-slurp abs) "")
+        updated (session/add-session-line content current-session)
+        added? (not= content updated)]
+    (when (and added? (not dry-run?))
+      (when-not (= content (or (loader/safe-slurp abs) ""))
+        (throw (ex-info (str "File changed on disk since it was loaded: " abs)
+                        {:code :conflict :file (str abs)})))
+      (loader/atomic-write abs updated))
+    added?))
+
+(defn- invalid-session-error
+  "A `validation` error when `current-session` would write a value that
+  does not fit the `#+SESSION:` syntax, else nil."
+  [current-session]
+  (when-let [bad (and current-session (seq (session/invalid-components current-session)))]
+    {:code "validation"
+     :message (str "Invalid #+SESSION: "
+                   (str/join ", " (map (fn [k] (str (name k) " " (pr-str (get current-session k))))
+                                       bad))
+                   "; expected pi:<session-id> <host> [YYYY-MM-DD Day HH:MM]")}))
+
+(defn- missing-id-error [command]
+  {:code "argument-error" :message (str "ot record " command " requires a task id.")})
+
+(declare ^:private record-session*)
+
+(defn record-session-cmd
+  "Append the current agent session to the change-record that a task imports."
+  [{:keys [opts] :as result}]
+  (let [id (positional-arg result :id)]
+    (if (str/blank? id)
+      (out/emit-error opts (missing-id-error "session"))
+      (record-session* opts id))))
+
+(defn- record-session* [opts id]
+  (let [{:keys [project-root tasks]} (load-context opts)
+        target (resolve-required-id tasks id opts)
+        full-id (parser/get-task-id target)
+        abs (when (:import-path target)
+              (links/resolve-task-link-target project-root target (:import-path target)))
+        current-session (session/current-session opts)]
+    (cond
+      (nil? (:import-path target))
+      (out/emit-error opts {:code "no-record"
+                            :message (str "Task " full-id " has no #+IMPORT: change-record.")})
+
+      (or (nil? abs) (not (fs/exists? abs)))
+      (out/emit-error opts {:code "validation"
+                            :message (str "Change-record does not resolve to an existing project file: "
+                                          (:import-path target))})
+
+      (nil? current-session)
+      (out/emit-error opts {:code "no-session"
+                            :message "No session known: set PI_SESSION_ID or pass --session <id>."})
+
+      (invalid-session-error current-session)
+      (out/emit-error opts (invalid-session-error current-session))
+
+      :else
+      (let [value (session/format-value current-session)
+            added? (guard! opts #(write-session-line! abs current-session (:dry-run opts)))]
+        (out/emit-result opts {:taskId full-id
+                               :recordPath (str abs)
+                               :session value
+                               :added added?
+                               :text/lines [(str (if added? "Added #+SESSION: " "Already present: ")
+                                                 value " → " abs)]})))))
+
 (defn record-create-cmd [{:keys [opts] :as result}]
   (let [{:keys [project-root tasks files]} (load-context opts)
         id   (positional-arg result :id)
         mode (or (:mode opts) :proactive)]
     (cond
       (or (nil? id) (str/blank? id))
-      (out/emit-error opts
-                      {:code "argument-error"
-                       :message "ot record create requires a task id."})
+      (out/emit-error opts (missing-id-error "create"))
+
+      (invalid-session-error (session/current-session opts))
+      (out/emit-error opts (invalid-session-error (session/current-session opts)))
       :else
       (let [target (resolve-required-id tasks id opts)
             full-id (parser/get-task-id target)
@@ -207,7 +281,9 @@
                     setup-path  (or (paths/resolve-project-path project-root project-root "TASKS.setup.org")
                                     (str (fs/path project-root "TASKS.setup.org")))
                     setup-file-rel (str (fs/relativize target-dir setup-path))
-                    content     (scaffold-plan-content target setup-file-rel (:plan-block migration))
+                    current-session (session/current-session opts)
+                    content     (cond-> (scaffold-plan-content target setup-file-rel (:plan-block migration))
+                                  current-session (session/add-session-line current-session))
                     record-link (record-import project-root (:tasks files) target abs)
                     import-raw (:raw record-link)
                     import-path (:path record-link)
@@ -228,6 +304,10 @@
                   (when-not existed?
                     (loader/atomic-write abs content))
                   (loader/save-source-roots project-root tree-new))
+                (let [session-added (and current-session
+                                         (if existed?
+                                           (guard! opts #(write-session-line! abs current-session (:dry-run opts)))
+                                           true))]
                 (out/emit-result
                   opts
                   {:taskId full-id
@@ -236,5 +316,7 @@
                    :created (not existed?)
                    :absorbedSubtasks (boolean absorbed?)
                    :scope scope
+                   :session (some-> current-session session/format-value)
+                   :sessionAdded (boolean session-added)
                    :text/lines
-                   [(str (if existed? "Updated #+IMPORT → " "Scaffolded ") abs)]})))))))))
+                   [(str (if existed? "Updated #+IMPORT → " "Scaffolded ") abs)]}))))))))))

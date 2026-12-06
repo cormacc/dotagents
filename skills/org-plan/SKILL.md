@@ -61,6 +61,10 @@ Plans are written for engineers with project context. Optimise for signal densit
 
 Read [references/change-record-format.md](references/change-record-format.md) before creating or restructuring a record. It owns required and optional sections, section order, the skeleton, and format examples. Keep drafting and closure policy here; do not copy section definitions into prompts or adapters.
 
+### Session references
+
+Each session that edits a record adds one `#+SESSION:` line to it: run `ot record session <task-id>` once in that session, before or after the first edit. The command does nothing when the record already names the session. The lines are the index from the record into the session logs, which keep detail that the record condenses or prunes. The logs stay on the host that ran each session; the lines do not copy them. Syntax: [references/change-record-format.md#Session keyword](references/change-record-format.md#session-keyword).
+
 ## Drafting practices
 
 These are process notes, not new sections. They feed the section content above.
@@ -310,6 +314,8 @@ Prune:
 6. Remove planning-flavoured Implementation subsections and condense useful content into outcomes, `** Gotchas`, or `** Decisions`.
 7. Cut change narration. Closure should shrink a record, not grow it: if `** Shipped` or `* Implementation` gained prose describing the *process* of delivery, reduce it to the end state a future reader needs. Prefer deleting a bullet to condensing it -- for a single-audience project, anything reconstructible from the commit or diff is not worth a line.
 8. Check that each Gotcha is a project-side surprise. Move library-level facts to the relevant skill/reference, or create follow-up work to do so. Then apply the durability test to each Gotcha: keep it only when a future implementer working from the current tree would still repeat the mistake. When a check, spec, comment or skill already states it, quote that artifact and delete the Gotcha. Prefer a check, then a contract document or comment, then a Gotcha. Route agent-process lessons to [../self-improvement/SKILL.md#Cheapest fix](../self-improvement/SKILL.md#cheapest-fix).
+
+Keep every `#+SESSION:` line. Pruning removes detail from the record, and these lines name where that detail remains.
 
 `* Intent` itself is not pruned -- it stays as the durable record of what this work was *for*. If Intent and Summary's effort line both still apply, the record passes the closure bar.
 

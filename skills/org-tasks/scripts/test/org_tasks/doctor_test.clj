@@ -833,3 +833,34 @@
       (is (str/includes? (:message finding) "Needs attention"))
       (is (str/includes? (:message finding) "2 unchecked criteria")))
     (is (str/includes? report "done-with-unchecked-criteria"))))
+
+(defn- record-tasks [header]
+  (let [content (str header "\n"
+                     "* Plan\n"
+                     "** TODO Work\n"
+                     ":PROPERTIES:\n"
+                     ":CUSTOM_ID: 33333333-2222-4333-8444-555555555555\n"
+                     ":END:\n")]
+    (:tasks (parser/parse-tasks content {:source-path "/repo/design/log/s.org"
+                                         :source-content content}))))
+
+(deftest session-value-malformed-is-reported
+  (let [findings (doctor/run-doctor
+                  {:tasks (record-tasks "#+SESSION: 01a248b6 xps15 2026-12-06")
+                   :selected-id nil})
+        f (first (filter #(= :session-value-malformed (:code %)) findings))]
+    (is (= 1 (count-of findings :session-value-malformed)))
+    (is (= :warn (:severity f)))
+    (is (str/includes? (:message f) "01a248b6 xps15 2026-12-06"))))
+
+(deftest session-value-well-formed-no-finding-even-without-log
+  ;; The session log is not on this host (or any test host); syntax is the
+  ;; only check.
+  (let [findings (doctor/run-doctor
+                  {:tasks (record-tasks (str "#+SESSION: pi:01a248b6-852f-7188-9662-71c5220aa688 xps15 [2026-12-06 Sun 00:17]\n"
+                                             "#+SESSION: pi:other-id strix [2026-12-07 Mon 09:05]"))
+                   :selected-id nil})]
+    (is (zero? (count-of findings :session-value-malformed)))
+    (is (= 1 (count-of (doctor/run-doctor {:tasks (record-tasks "#+SESSION: pi:x h [bad]")
+                                          :selected-id nil})
+                       :session-value-malformed)))))

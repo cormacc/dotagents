@@ -80,6 +80,7 @@ ot scan --scope all --max-body-chars 500 --format json
 ot record path <id>
 ot record create <id>
 ot record create <id> --mode retrospective
+ot record session <id>   # add the current pi session to the record as #+SESSION:
 ot issue list|urls <id>
 ot issue add|remove <id> <token>
 ot blocker list <id>
@@ -224,6 +225,20 @@ ID-accepting commands accept full `:CUSTOM_ID:` values or any unique prefix of a
 
 `--mode retrospective` also computes the `git log` scope from `:STARTED:`/`CLOSED:` and returns it in the JSON result for the prompting layer to use.
 
+When a session is known, `ot record create` also writes a `#+SESSION:` line for it, through the same writer as `ot record session`. When no session is known it writes no line and still exits 0.
+
+## Session references
+
+`ot record session <id>` adds one `#+SESSION: pi:<session-id> <host> [<start>]` line to the change-record that the task imports. The syntax and its purpose are in org-plan [../../org-plan/references/change-record-format.md#Session keyword](../../org-plan/references/change-record-format.md#session-keyword).
+
+- Defaults :: the session ID comes from `PI_SESSION_ID`; the host is the short system host name; the start time comes from the `PI_SESSION_FILE` name (pi names the file with its UTC start time), converted to local time, or the current time when that name does not carry a start for the session ID.
+- Overrides :: `--session <id>`, `--host <name>` and `--at <timestamp>`. `--at` takes an org timestamp body such as `2026-12-06 Sun 00:17`, with or without brackets. `ot record create` takes the same options.
+- Position :: after the last `#+SESSION:` line, or after the last header keyword when the record has none.
+- Idempotence :: when the record already names the session ID, the command leaves the file byte-identical and reports `added: false`.
+- Errors :: `argument-error` without `<id>`, `no-record` when the task has no `#+IMPORT:`, `validation` when the import does not resolve to an existing file or when the session ID, host or start time does not fit the `#+SESSION:` syntax (nothing is written; `ot record create` checks the same before it writes), and `no-session` when no session ID is known.
+
+`ot` writes and checks the syntax of a reference. It never reads session logs, and a log that is absent from the current host is not an error.
+
 ## Spec keyword and checks
 
 `#+SPEC:` is a single keyword naming relevant specification documents, used in two contexts (disambiguated by file) and always carrying its value as a bare `[[proj:PATH]]` org link (repo-root relative, so the path is directly navigable in Emacs from TASKS.org and from records):
@@ -247,6 +262,7 @@ Use `#+NO_SPEC: true` when the project has no durable contract layer, the task i
 - `done-with-unchecked-criteria` -- one warn-level finding for each `DONE` task with one or more exact `- [ ] criterion` lines. The message includes the task summary and count. `CANCELLED` and open tasks do not produce this finding.
 - `spec-untouched` -- a `#+SPEC:` path declared in a record has not been touched in the current git working tree/index, and -- for a record whose importing task is `DONE`/`CANCELLED` -- was not changed by any commit that touched the record either. The committed-history basis applies only to closed records, so a completed record stops warning once its spec work lands, while an open record must still show that work in the working tree. A nudge, not a gate; it cannot infer omitted specs that were never declared.
 - `spec-value-malformed` -- a `#+SPEC:` value is not a bare `[[proj:PATH]]` link: a plain path, the labelled `[[proj:PATH][label]]` form, or a path that is absolute, escapes the repo root (`..`), or is whitespace-padded.
+- `session-value-malformed` -- a `#+SESSION:` value in a change-record does not match `pi:<session-id> <host> [<start>]`. Advisory; a session log that is absent from the current host is not a finding. Like the other change-record checks, it reads only records that hold at least one parsed task.
 - `spec-path-dangling` -- a `#+SPEC:` link in TASKS.org points at a path that does not resolve on disk (file or folder).
 - `inline-path-dangling` -- a single-token Markdown-backtick or Org-verbatim repo-relative path citation in a change-record has an existing first path segment but does not resolve on disk. The check ignores URLs, absolute paths, globs/placeholders, basename-only tokens, source/example blocks, and illustrative roots; it is advisory and existence-only.
 - `spec-citation-untested` -- an `** Acceptance` criterion cites `spec:` (see org-plan [../../org-plan/SKILL.md#Spec/test citation on acceptance criteria](../../org-plan/SKILL.md#spectest-citation-on-acceptance-criteria)) but no `test:` or `cmd:` evidence, and is not under `*** Anti-criteria` (which is its own evidence). A nudge only; a criterion with no citation at all produces no finding.

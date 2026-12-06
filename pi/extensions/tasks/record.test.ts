@@ -7,6 +7,11 @@ import { buildChangeRecordPrompt } from "./agent.ts";
 import { otCreateTask, otRecordCreate, otRecordPath, runOtResult } from "./ot.ts";
 
 async function main() {
+  // `ot record create` writes a #+SESSION: line when a pi session is known.
+  // The child `ot` processes inherit this environment, so a run inside pi
+  // must not leak the running session into the byte-identity checks.
+  delete process.env.PI_SESSION_ID;
+  delete process.env.PI_SESSION_FILE;
   const scratch = mkdtempSync(join(fileURLToPath(new URL("../../../.tmp/", import.meta.url)), "record-ext-"));
   const root = join(scratch, "project");
   mkdirSync(root);
@@ -53,6 +58,16 @@ async function main() {
     const attached = await otRecordCreate(existing.id, "notes/existing.org", "proactive", { root });
     assert.equal(attached.absorbedSubtasks, false);
     assert.equal(readFileSync(attached.recordPath, "utf8"), "* Intent\nExisting bytes.\n");
+    process.env.PI_SESSION_ID = "record-test-session";
+    try {
+      await otRecordCreate(existing.id, "notes/existing.org", "proactive", { root });
+      await otRecordCreate(existing.id, "notes/existing.org", "proactive", { root });
+    } finally {
+      delete process.env.PI_SESSION_ID;
+    }
+    const withSession = readFileSync(attached.recordPath, "utf8");
+    assert.equal((withSession.match(/^#\+SESSION: pi:record-test-session /gm) ?? []).length, 1);
+    assert.ok(withSession.endsWith("* Intent\nExisting bytes.\n"));
     assert.ok(readFileSync(join(root, "TASKS.org"), "utf8").includes(kept.id));
 
     await assert.rejects(otRecordCreate(existing.id, "../outside.org", "proactive", { root }), /path-outside-project/);

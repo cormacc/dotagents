@@ -65,6 +65,7 @@ ot scan --scope all --max-body-chars 500 --format json
 ot record path <id>
 ot record create <id>
 ot record create <id> --mode retrospective
+ot record session <id>  # add the current session as #+SESSION:
 ot issue list|urls <id>
 ot issue add|remove <id> <token>
 ot blocker list <id>

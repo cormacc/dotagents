@@ -38,7 +38,7 @@ This document defines the JSON / EDN contract for `ot --format json|edn` and its
 }
 ```
 
-- `code` is a stable kebab-case identifier (`section-not-found`, `unknown-task`, `ambiguous-id`, `path-outside-project`, `duplicate-linked-issue`, `validation`, `invalid-status`, `out-of-root`, `unreadable`, `git-unavailable`, `empty-summary`, `conflict`, `unterminated-drawer`, `confirmation-required`, `top-level-root`, `inbound-blockers`).
+- `code` is a stable kebab-case identifier (`section-not-found`, `unknown-task`, `ambiguous-id`, `path-outside-project`, `duplicate-linked-issue`, `validation`, `invalid-status`, `out-of-root`, `unreadable`, `git-unavailable`, `empty-summary`, `conflict`, `unterminated-drawer`, `confirmation-required`, `top-level-root`, `inbound-blockers`, `no-record`, `no-session`).
 - `message` is a single-line human-readable summary.
 - `file` and `line` are populated when locatable; otherwise `null`.
 - `details` may carry command-specific extra context.
@@ -462,7 +462,7 @@ Restores only an archive-resolved exact UUID or unique prefix. It refuses unknow
 }
 ```
 
-`selected-not-found` is read-only guidance: it names `ot select --clear-stale`, which atomically repairs only an unresolved local pointer. `done-with-unchecked-criteria` is a warn-level, read-only finding for each `DONE` task with exact `- [ ] criterion` lines. Its message includes the task summary and unchecked-criterion count. `CANCELLED` and open tasks do not produce this finding. `inline-path-dangling` is an advisory doctor finding for a missing constrained inline file citation in a change-record. Its `location.file` and `location.line` identify the first occurrence of each distinct candidate. Valid or excluded token forms produce no finding.
+`selected-not-found` is read-only guidance: it names `ot select --clear-stale`, which atomically repairs only an unresolved local pointer. `done-with-unchecked-criteria` is a warn-level, read-only finding for each `DONE` task with exact `- [ ] criterion` lines. Its message includes the task summary and unchecked-criterion count. `CANCELLED` and open tasks do not produce this finding. `inline-path-dangling` is an advisory doctor finding for a missing constrained inline file citation in a change-record. Its `location.file` and `location.line` identify the first occurrence of each distinct candidate. Valid or excluded token forms produce no finding. `session-value-malformed` is an advisory finding for a change-record `#+SESSION:` value that does not match `pi:<session-id> <host> [<start>]`; doctor checks syntax only and never reads session logs. Like the other change-record checks, it reads only records that hold at least one parsed task, so a record with an empty `* Plan` is not checked.
 
 `spec-untouched` and `spec-stale` use working-tree/index paths. For a record whose importing task is `DONE` or `CANCELLED`, paths changed in commits touching that record also count as spec-maintenance evidence, including initial and merge commits. Open records remain working-tree-only. History is scoped per record and does not change the linked-code trigger for `spec-stale`.
 
@@ -513,6 +513,8 @@ Errors: `out-of-root`, `unreadable`. Not-found is a non-error result with `"foun
   "importRaw":        "[[plan:foo.org]]",
   "created":          true,
   "absorbedSubtasks": true,
+  "session":          "pi:<session-id> <host> [<start>] | null",
+  "sessionAdded":     true,
   "scope": {
     "since":          "2026-05-18 Mon 08:30 | null",
     "until":          "2026-05-18 Mon 13:30 | null",
@@ -521,7 +523,20 @@ Errors: `out-of-root`, `unreadable`. Not-found is a non-error result with `"foun
 }
 ```
 
-`absorbedSubtasks` is true when a newly-created record absorbed existing child task trees from the parent into its `* Plan` section. The parent keeps the `#+IMPORT:` link and loses those local children so each UUID has one canonical writable location. Migrated child imports are rebased as source-relative `file:` links to preserve their resolved targets. An unresolved child import fails with `validation` before the record or parent is written. Existing record files are not modified for migration; their parent's local subtasks stay in place. `--path` can name a nested or non-default location: the emitted import must resolve to that exact file, using a `plan:` link when the source template resolves it or a source-relative `file:` link otherwise. Without `--path`, an existing task import selects the record, so repeated creation reuses it. `scope.commits` is populated only for `--mode retrospective` (via `git log`). Errors: `unknown-task`, `path-outside-project`, `validation`, `git-unavailable`.
+`absorbedSubtasks` is true when a newly-created record absorbed existing child task trees from the parent into its `* Plan` section. The parent keeps the `#+IMPORT:` link and loses those local children so each UUID has one canonical writable location. Migrated child imports are rebased as source-relative `file:` links to preserve their resolved targets. An unresolved child import fails with `validation` before the record or parent is written. Existing record files are not modified for migration; their parent's local subtasks stay in place. `--path` can name a nested or non-default location: the emitted import must resolve to that exact file, using a `plan:` link when the source template resolves it or a source-relative `file:` link otherwise. Without `--path`, an existing task import selects the record, so repeated creation reuses it. `scope.commits` is populated only for `--mode retrospective` (via `git log`). `session` is the `#+SESSION:` value for the known session, or `null` when no session is known (no `--session` and no `PI_SESSION_ID`); `sessionAdded` is true when the command wrote that line (with `--dry-run`, would write it), and false when the record already named the session or no session is known. The command takes `--session`, `--host` and `--at` as `ot record session` does, and refuses with `validation`, before it writes anything, when the known session would give a value outside the `#+SESSION:` syntax. Errors: `argument-error` (no `<id>`), `unknown-task`, `path-outside-project`, `validation`, `git-unavailable`, `conflict`.
+
+### `ot record session <id>`
+
+```json
+"result": {
+  "taskId":     "uuid",
+  "recordPath": "/repo/design/log/foo.org",
+  "session":    "pi:01a248b6-852f-7188-9662-71c5220aa688 xps15 [2026-12-06 Sun 00:17]",
+  "added":      true
+}
+```
+
+Adds a `#+SESSION:` line for the resolved session to the record that the task imports: after the last `#+SESSION:` line, or after the last header keyword. `added` is false, and the file is byte-identical, when the record already names the session ID. Defaults: `PI_SESSION_ID`; the short system host name; the start time from the `PI_SESSION_FILE` name in local time, else the current time. `--session`, `--host` and `--at` override them. `--dry-run` reports `added` without writing. Errors: `argument-error` (no `<id>`), `unknown-task`, `ambiguous-id`, `no-record` (the task has no `#+IMPORT:`), `validation` (the import does not resolve to an existing file, or the session ID, host or start time does not fit the `#+SESSION:` syntax; nothing is written), `no-session` (no session ID known), `conflict`.
 
 ### `ot record path <id>`
 

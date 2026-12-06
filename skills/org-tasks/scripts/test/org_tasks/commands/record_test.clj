@@ -4,6 +4,7 @@
             [clojure.test :refer [deftest is testing]]
             [org-tasks.commands.test-util :refer :all]
             [org-tasks.parser :as parser]
+            [org-tasks.parser.timestamps]
             [org-tasks.styling :as styling]))
 
 (defn- bootstrap-record-graph! [root]
@@ -244,3 +245,184 @@
           (is (false? (:absorbedSubtasks result)))
           (is (= "* Intent\nExisting record.\n" (slurp abs)))
           (is (str/includes? (slurp (str (fs/path root "TASKS.org"))) "*** TODO Child A1")))))))
+
+;; ── record session ────────────────────────────────────
+
+(def ^:private session-id "01a248b6-852f-7188-9662-71c5220aa688")
+
+(defn- create-record! [root id path]
+  (fs/create-dirs (str (fs/path root "design" "log")))
+  (run-cli! "--root" root "--format" "json" "record" "create" id "--path" path))
+
+(deftest record-session-appends-after-last-header-keyword
+  (with-temp-dir
+    (fn [root]
+      (bootstrap-graph! root)
+      (let [id "11111111-2222-4333-8444-555555555551"
+            path "design/log/2026-05-18-feature.org"
+            abs (str (fs/path root path))]
+        (create-record! root id path)
+        (is (not (str/includes? (slurp abs) "#+SESSION:")))
+        (let [{:keys [out exit]}
+              (run-cli! "--root" root "--format" "json" "record" "session" id
+                        "--session" session-id "--host" "xps15" "--at" "2026-12-06 Sun 00:17")
+              r (parse-json-result out)
+              lines (str/split-lines (slurp abs))]
+          (is (zero? exit))
+          (is (true? (:added r)))
+          (is (= (str "pi:" session-id " xps15 [2026-12-06 Sun 00:17]") (:session r)))
+          (is (= "#+SESSION: pi:01a248b6-852f-7188-9662-71c5220aa688 xps15 [2026-12-06 Sun 00:17]"
+                 (nth lines (inc (.indexOf lines "#+SETUPFILE: ../../TASKS.setup.org"))))))))))
+
+(deftest record-session-is-idempotent-per-id
+  (with-temp-dir
+    (fn [root]
+      (bootstrap-graph! root)
+      (let [id "11111111-2222-4333-8444-555555555551"
+            path "design/log/2026-05-18-feature.org"
+            abs (str (fs/path root path))
+            args ["--root" root "--format" "json" "record" "session" id
+                  "--session" session-id "--host" "xps15" "--at" "2026-12-06 Sun 00:17"]]
+        (create-record! root id path)
+        (apply run-cli! args)
+        (let [before (slurp abs)
+              {:keys [out exit]} (apply run-cli! (concat args ["--host" "other"]))]
+          (is (zero? exit))
+          (is (false? (:added (parse-json-result out))))
+          (is (= before (slurp abs))))))))
+
+(deftest record-session-groups-references-in-start-order
+  (with-temp-dir
+    (fn [root]
+      (bootstrap-graph! root)
+      (let [id "11111111-2222-4333-8444-555555555551"
+            path "design/log/2026-05-18-feature.org"
+            abs (str (fs/path root path))]
+        (create-record! root id path)
+        (spit abs (str/replace (slurp abs) "#+SETUPFILE: ../../TASKS.setup.org\n"
+                               "#+SETUPFILE: ../../TASKS.setup.org\n#+SESSION: pi:first h [2026-01-01 Thu 10:00]\n#+SPEC: [[proj:README.md]]\n"))
+        (run-cli! "--root" root "record" "session" id "--session" "second" "--at" "2026-01-02 Fri 10:00")
+        (let [lines (str/split-lines (slurp abs))
+              i (.indexOf lines "#+SESSION: pi:first h [2026-01-01 Thu 10:00]")]
+          (is (= "#+SESSION: pi:second testhost [2026-01-02 Fri 10:00]" (nth lines (inc i))))
+          (is (= "#+SPEC: [[proj:README.md]]" (nth lines (+ 2 i)))))))))
+
+(deftest record-session-defaults-from-pi-environment
+  (with-temp-dir
+    (fn [root]
+      (bootstrap-graph! root)
+      (let [id "11111111-2222-4333-8444-555555555551"
+            path "design/log/2026-05-18-feature.org"
+            abs (str (fs/path root path))]
+        (create-record! root id path)
+        (binding [*session-env* {"PI_SESSION_ID" session-id
+                                 "PI_SESSION_FILE" (str "/x/2026-12-06T00-17-30-927Z_" session-id ".jsonl")}]
+          (let [{:keys [out exit]} (run-cli! "--root" root "--format" "json" "record" "session" id)
+                expected-start (org-tasks.parser.timestamps/format-org-timestamp
+                                (java.time.LocalDateTime/ofInstant
+                                 (java.time.Instant/parse "2026-12-06T00:17:30.927Z")
+                                 (java.time.ZoneId/systemDefault)))]
+            (is (zero? exit))
+            (is (= (str "pi:" session-id " testhost [" expected-start "]")
+                   (:session (parse-json-result out))))))))))
+
+(deftest record-session-errors
+  (with-temp-dir
+    (fn [root]
+      (bootstrap-graph! root)
+      (let [id "11111111-2222-4333-8444-555555555551"]
+        (testing "a task without a record"
+          (let [{:keys [err exit]} (run-cli! "--root" root "--format" "json" "record" "session" id
+                                             "--session" session-id)]
+            (is (= 1 exit))
+            (is (= "no-record" (:code (parse-json-error err))))))
+        (testing "no known session"
+          (create-record! root id "design/log/f.org")
+          (let [{:keys [err exit]} (run-cli! "--root" root "--format" "json" "record" "session" id)]
+            (is (= 1 exit))
+            (is (= "no-session" (:code (parse-json-error err))))))))))
+
+(deftest record-create-writes-session-when-known
+  (with-temp-dir
+    (fn [root]
+      (bootstrap-graph! root)
+      (let [id "11111111-2222-4333-8444-555555555551"
+            abs (str (fs/path root "design/log/f.org"))]
+        (binding [*session-env* {"PI_SESSION_ID" session-id}]
+          (let [{:keys [out exit]} (create-record! root id "design/log/f.org")
+                r (parse-json-result out)]
+            (is (zero? exit))
+            (is (true? (:sessionAdded r)))
+            (is (str/includes? (slurp abs) (str "#+SESSION: pi:" session-id " testhost [")))))))))
+
+(deftest record-create-without-session-writes-no-line
+  (with-temp-dir
+    (fn [root]
+      (bootstrap-graph! root)
+      (let [id "11111111-2222-4333-8444-555555555551"
+            abs (str (fs/path root "design/log/f.org"))
+            {:keys [out exit]} (create-record! root id "design/log/f.org")
+            r (parse-json-result out)]
+        (is (zero? exit))
+        (is (nil? (:session r)))
+        (is (false? (:sessionAdded r)))
+        (is (not (str/includes? (slurp abs) "#+SESSION:")))))))
+
+(deftest record-create-adds-session-to-existing-record-once
+  (with-temp-dir
+    (fn [root]
+      (bootstrap-graph! root)
+      (let [id "11111111-2222-4333-8444-555555555551"
+            path "design/log/existing.org"
+            abs (str (fs/path root path))]
+        (fs/create-dirs (fs/parent abs))
+        (spit abs "#+TITLE: Existing\n\n* Intent\nExisting bytes.\n")
+        (binding [*session-env* {"PI_SESSION_ID" session-id}]
+          (let [first-run (parse-json-result (:out (create-record! root id path)))
+                after-first (slurp abs)
+                second-run (parse-json-result (:out (create-record! root id path)))]
+            (is (false? (:created first-run)))
+            (is (true? (:sessionAdded first-run)))
+            (is (= 1 (count (re-seq #"(?m)^#\+SESSION: " after-first))))
+            (is (str/starts-with? after-first (str "#+TITLE: Existing\n#+SESSION: pi:" session-id " testhost [")))
+            (is (false? (:sessionAdded second-run)))
+            (is (= after-first (slurp abs)))))))))
+
+(deftest record-session-rejects-values-outside-the-syntax
+  (with-temp-dir
+    (fn [root]
+      (bootstrap-graph! root)
+      (let [id "11111111-2222-4333-8444-555555555551"
+            path "design/log/f.org"
+            abs (str (fs/path root path))]
+        (create-record! root id path)
+        (let [before (slurp abs)]
+          (doseq [[label args] [["start without a day name" ["--session" "s1" "--at" "2026-12-06 00:17"]]
+                                ["host with a space" ["--session" "s1" "--host" "my host"]]
+                                ["session ID with a slash" ["--session" "bad/id"]]
+                                ["session ID with a space" ["--session" "x y"]]]]
+            (testing label
+              (let [{:keys [err exit]} (apply run-cli! "--root" root "--format" "json"
+                                              "record" "session" id args)]
+                (is (= 1 exit))
+                (is (= "validation" (:code (parse-json-error err))))
+                (is (= before (slurp abs))))))
+          (testing "control: a valid value is written"
+            (is (zero? (:exit (run-cli! "--root" root "record" "session" id
+                                        "--session" "s1" "--at" "2026-12-06 Sun 00:17")))))
+          (testing "record create rejects a bad session before writing anything"
+            (let [{:keys [err exit]} (run-cli! "--root" root "--format" "json" "record" "create"
+                                               "22229999-2222-4333-8444-555555555552"
+                                               "--path" "design/log/g.org" "--session" "s2" "--host" "my host")]
+              (is (= 1 exit))
+              (is (= "validation" (:code (parse-json-error err))))
+              (is (not (fs/exists? (fs/path root "design/log/g.org")))))))))))
+
+(deftest record-session-requires-an-id
+  (with-temp-dir
+    (fn [root]
+      (bootstrap-graph! root)
+      (let [{:keys [err exit]} (run-cli! "--root" root "--format" "json" "record" "session"
+                                         "--session" "s1")]
+        (is (= 1 exit))
+        (is (= "argument-error" (:code (parse-json-error err))))))))

@@ -166,13 +166,23 @@
   {:prune-blockers {:desc "Remove inbound task blockers that resolve into the deleted subtree"
                     :coerce :boolean}})
 
+(def ^:private session-spec
+  {:session {:desc "Session ID to reference (default: PI_SESSION_ID)"
+             :ref "<id>"}
+   :host {:desc "Host name for the reference (default: short system host name)"
+          :ref "<name>"}
+   :at {:desc "Session start as an org timestamp body (default: from PI_SESSION_FILE, else now)"
+        :ref "<timestamp>"}})
+
 (def ^:private record-spec
-  {:path {:desc "Override the change-record path"
-          :ref  "<path>"}
-   :mode (merge {:desc "proactive | retrospective"
-                 :ref  "<mode>"
-                 :default :proactive}
-                (enum-opt "mode" [:proactive :retrospective]))})
+  (merge
+   {:path {:desc "Override the change-record path"
+           :ref  "<path>"}
+    :mode (merge {:desc "proactive | retrospective"
+                  :ref  "<mode>"
+                  :default :proactive}
+                 (enum-opt "mode" [:proactive :retrospective]))}
+   session-spec))
 
 (def ^:private uuid-spec
   {:count {:desc "Number of UUIDv4 values to generate"
@@ -283,6 +293,9 @@
    {:cmds ["record" "path"]      :fn record/record-path-cmd
     :spec {} :args->opts [:id]
     :summary ["<id>" "Suggest a change-record path"]}
+   {:cmds ["record" "session"]   :fn record/record-session-cmd
+    :spec session-spec :args->opts [:id]
+    :summary ["<id>" "Add the current session to the task's change-record as #+SESSION:"]}
    {:cmds ["issue" "list"]       :fn links/issue-list-cmd
     :spec {} :args->opts [:id]
     :summary ["<id>" "List :LINKED_ISSUES: tokens"]}

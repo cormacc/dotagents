@@ -32,11 +32,13 @@
     :spec-path-dangling
     :inline-path-dangling
     :spec-citation-untested
-    :spec-stale"
+    :spec-stale
+    :session-value-malformed"
   (:require [clojure.string :as str]
             [org-tasks.parser :as parser]
             [org-tasks.parser.lines :as lines]
             [org-tasks.section :as section]
+            [org-tasks.session :as session]
             [org-tasks.tree :as tree]))
 
 (def ^:private closed-statuses #{"DONE" "CANCELLED"})
@@ -520,6 +522,21 @@
               :else [])))
         raw-values)))))
 
+(defn- check-session-values
+  "Report change-record `#+SESSION:` values that do not match
+  `pi:<id> <host> [<start>]`. Syntax only: a session log that is absent from
+  this host is not a finding."
+  [{:keys [tasks record-exclude-paths]}]
+  (vec
+   (for [[src content] (record-content-index tasks record-exclude-paths)
+         raw (parser/get-file-keywords content "SESSION")
+         :when (nil? (session/parse-value raw))]
+     {:code :session-value-malformed
+      :severity :warn
+      :message (str "#+SESSION value " (pr-str (str/trim raw))
+                    " does not match pi:<session-id> <host> [<start>]")
+      :location {:file src}})))
+
 ;; ── Main checks ───────────────────────────────────────────────────
 
 (defn- check-link-templates-input [{:keys [protocol-files]}]
@@ -701,7 +718,8 @@
    check-selected-id
    check-all-tasks
    check-import-children-saveable
-   check-patterned-sibling-ids])
+   check-patterned-sibling-ids
+   check-session-values])
 
 (defn run-doctor
   "Top-level doctor entry point. `input` keys:
@@ -759,7 +777,8 @@
    :missing-record-section :empty-validation-section
    :spec-untouched :spec-value-malformed :spec-path-dangling :inline-path-dangling
    :spec-link-invalid
-   :spec-citation-untested :spec-stale])
+   :spec-citation-untested :spec-stale
+   :session-value-malformed])
 
 (defn format-findings-report [findings]
   (if (empty? findings)

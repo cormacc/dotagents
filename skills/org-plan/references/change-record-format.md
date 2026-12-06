@@ -74,6 +74,7 @@ Decision: retain `:BLOCKED-BY:`; no `:WAITS_FOR:` field.
 #+PARENT: [[task:01234567-89ab-4def-8123-456789abcdef][Descriptive parent task]]
 #+SETUPFILE: ../../TASKS.setup.org
 #+STATUS: Draft
+#+SESSION: pi:019af3c2-5b7e-7d41-9c2a-3f0e8d6b1a24 workstation [2026-04-25 Sat 09:12]
 #+SPEC: [[proj:design/specs/example-domain.org]]
 
 * Intent
@@ -187,6 +188,21 @@ Use repeated `#+SPEC:` declarations when work is expected to change durable beha
 ```
 
 Opt out with `#+NO_SPEC: true`. See org-plan [../SKILL.md#Spec planning](../SKILL.md#spec-planning) for when to declare vs opt out, and org-tasks [../../org-tasks/references/ot-cli.md#Spec keyword and checks](../../org-tasks/references/ot-cli.md#spec-keyword-and-checks) for the canonical `ot doctor` findings (`spec-untouched`, `spec-value-malformed`, `spec-path-dangling`).
+
+## Session keyword
+
+`#+SESSION:` names one agent session that edited the record. It is the index from the record into the lossless session log, for detail that the record does not hold. Repeat it, one line for each session:
+
+```org
+#+SESSION: pi:019af3c2-5b7e-7d41-9c2a-3f0e8d6b1a24 workstation [2026-04-25 Sat 09:12]
+```
+
+- Value syntax :: `pi:<session-id> <host> [<start>]`. `pi:` marks a pi session ID. `<host>` is the short host name of the machine that ran the session. `<start>` is the session start as an inactive org timestamp in local time, `[YYYY-MM-DD Day HH:MM]`.
+- Position :: in the header, before `* Intent`, with the `#+SESSION:` lines together in start order. The writer adds a line after the last `#+SESSION:` line, or after the last header keyword when the record has none.
+- Writer :: `ot record session <task-id>` appends the current session and does nothing when the record already names it; `ot record create` writes the line when a session is known. See org-tasks [../../org-tasks/references/ot-cli.md#Session references](../../org-tasks/references/ot-cli.md#session-references).
+- The session log stays on the host that ran the session. The reference does not copy, check in or sync the log. On another host the reference still dates the work, and the host name tells the reader where the log is.
+- `ot` refuses to write a value outside this syntax. `ot doctor` reports a malformed value, for example one written by hand, as the advisory `session-value-malformed`; it reads only records that hold at least one plan task. A session log that is absent from the current host is not a finding.
+- The `session-recall` skill finds and reads the referenced sessions.
 
 ## `#+STATUS:` lifecycle
 
