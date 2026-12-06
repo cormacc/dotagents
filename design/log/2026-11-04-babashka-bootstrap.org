@@ -2,7 +2,7 @@
 #+DATE: 2026-11-04 Wed
 #+PARENT: [[task:41ca2ed9-9eff-47e0-b0ca-294e20f6c334][Shared babashka bootstrap helper for bb-dependent skills]]
 #+SETUPFILE: ../../TASKS.setup.org
-#+STATUS: Draft
+#+STATUS: Accepted
 #+SPEC: [[proj:skills/org-tasks/SKILL.md]]
 #+SPEC: [[proj:skills/herdr-orch/scripts/docs/contract.md]]
 
@@ -12,7 +12,7 @@ Make the Babashka-dependent skill launchers usable on a machine without `bb`, wi
 * Summary
 *Level:* MVP · *Tests:* thorough · *Docs:* README
 
-Design is blocked on distribution and installation-policy decisions. No launcher or user environment has changed.
+Decided 2026-12-06: no bootstrap helper. The three `bb` launchers print the upstream Babashka installation URL and exit 127 when `bb` is not on PATH; see Open questions for the reasons. The planned helper tasks are cancelled.
 
 ** Scope
 *** In scope
@@ -54,13 +54,15 @@ Proposed criteria; not yet approved.
 - Concurrent installers can corrupt a cache entry; stage downloads separately and publish atomically.
 
 * Plan
-** TODO Confirm bootstrap distribution and installation policy
+** DONE Confirm bootstrap distribution and installation policy
+CLOSED: [2026-12-06 Sun 14:17]
 :PROPERTIES:
 :CUSTOM_ID: ce938f70-e677-4e81-bdb1-9b1ef33c33c4
 :CREATED: [2026-11-04 Wed 00:34]
 :END:
 :LOGBOOK:
 - Created [2026-11-04 Wed 00:34]
+- State "DONE" from "TODO" [2026-12-06 Sun 14:17]
 :END:
 Acceptance criteria:
 - The helper distribution supports standalone skill-subtree installs.
@@ -69,14 +71,15 @@ Acceptance criteria:
 - The missing-ot policy selects checkout invocation or bbin.
 Human input is required for the OPEN decisions in this record.
 
-** TODO Implement the approved bootstrap helper and launcher contract
+** CANCELLED Implement the approved bootstrap helper and launcher contract
+CLOSED: [2026-12-06 Sun 14:17]
 :PROPERTIES:
 :CUSTOM_ID: 7a473a6f-a6a0-4886-91c9-7a781e5d78c9
 :CREATED: [2026-11-04 Wed 00:38]
-:BLOCKED-BY: task:ce938f70-e677-4e81-bdb1-9b1ef33c33c4
 :END:
 :LOGBOOK:
 - Created [2026-11-04 Wed 00:38]
+- State "CANCELLED" from "TODO" [2026-12-06 Sun 14:17]
 :END:
 Acceptance criteria:
 - The approved pin is verified before atomic cache publication.
@@ -88,13 +91,26 @@ Acceptance criteria:
 * Implementation
 - Inspected the three checked-out bash launchers. Each invokes `bb`; each supports a repository `bb.edn` path and a standalone source-classpath path. `oh` exports its resolved launcher path as `HERDR_ORCH_BIN`.
 - The `ot` launcher documents bbin as a general-use installation option; it also supports direct checkout invocation. The missing-`ot` policy remains a separate explicit choice.
+- 2026-12-06: `ot`, `oh` and `traits` check `command -v bb` after `set -euo pipefail` and print the hint; `org-tasks.launcher-test/launchers-name-the-babashka-install-when-bb-is-missing` covers all three with `PATH=/nonexistent` and a positive control with `bb` present.
 
 * Open questions
-** OPEN How should standalone skills receive the shared helper?
-Choose a bundled versioned helper, a separately installed shared runtime, or a distribution change that always supplies the full checkout. The implementation must not assume a sibling skill exists.
-** OPEN Where may the bootstrap install its verified binary?
-Select a cache location and decide whether launchers call that location directly or require an explicit PATH update.
-** OPEN Which Babashka release and checksum source should be trusted?
-No download pin or platform matrix is selected in this draft.
-** OPEN Should missing `ot` use the checkout launcher or an explicit bbin install?
-Direct invocation avoids a second installation mechanism; bbin provides a general-use executable but adds a prerequisite.
+** DECIDED How should standalone skills receive the shared helper?
+:PROPERTIES:
+:DECIDED: [2026-12-06 Sun 14:17]
+:END:
+Decision: no shared helper. Each of `ot`, `oh` and `traits` checks for `bb` and, when it is missing, prints the Babashka installation URL (https://github.com/babashka/babashka#installation) and exits 127. Reasons: `npm pack` drops symlinks (probe on 2026-12-06: a symlinked file was absent from the tarball while its regular sibling was present), so a symlinked shared helper reaches only full checkouts, which need no helper; and the upstream installer script already gives `--dir`, `--version`, `--checksum` and platform selection, so an own download helper would duplicate it.
+** DECIDED Where may the bootstrap install its verified binary?
+:PROPERTIES:
+:DECIDED: [2026-12-06 Sun 14:17]
+:END:
+Decision: superseded: no bootstrap download; the user picks an upstream install method.
+** DECIDED Which Babashka release and checksum source should be trusted?
+:PROPERTIES:
+:DECIDED: [2026-12-06 Sun 14:17]
+:END:
+Decision: superseded: no pin; the hint links the upstream documentation.
+** DECIDED Should missing `ot` use the checkout launcher or an explicit bbin install?
+:PROPERTIES:
+:DECIDED: [2026-12-06 Sun 14:17]
+:END:
+Decision: superseded: unchanged; the `ot` launcher keeps documenting both, and bbin needs `bb` first.

@@ -55,3 +55,17 @@
             (is (str/includes? (:out help) "--context-file"))
             (is (= 2 (:exit invalid)))
             (is (str/includes? (:err invalid) "argument-error"))))))))
+
+(deftest launchers-name-the-babashka-install-when-bb-is-missing
+  ;; Covers the three bb launchers, which share this check.
+  (let [bash (str (fs/which "bash"))]
+    (doseq [[name bin] [["ot" repo-bin]
+                        ["oh" (str (fs/path root "skills" "herdr-orch" "scripts" "oh"))]
+                        ["traits" (str (fs/path root "skills" "herdr-orch" "scripts" "traits"))]]]
+      (let [missing @(process/process [bash bin "--help"]
+                                      {:out :string :err :string :env {"PATH" "/nonexistent"}})
+            present @(process/process [bin "--help"] {:out :string :err :string})]
+        (is (zero? (:exit present)) (str "positive control: " name " runs with bb on PATH"))
+        (is (= 127 (:exit missing)) name)
+        (is (str/includes? (:err missing) (str name ": Babashka (bb) is not on PATH.")) (:err missing))
+        (is (str/includes? (:err missing) "https://github.com/babashka/babashka#installation"))))))

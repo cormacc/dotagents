@@ -64,13 +64,15 @@ Outcome (2026-12-06, scratch .tmp/pi-context-eval-2026-12-06/ agg.txt and sample
 :END:
 Add Claude Code and Codex `UserPromptSubmit` adapters for interactive trait context injection, as the Pi traits extension does for Pi. Preserve project-trust boundaries when resolving project traits. Moved from the closed task 9f667467 (herdr plugin wrapper for herdr-orch).
 
-** TODO [#B] Shared babashka bootstrap helper for bb-dependent skills :herdr_orch:org_tasks:
+** DONE [#B] Shared babashka bootstrap helper for bb-dependent skills :herdr_orch:org_tasks:
+CLOSED: [2026-12-06 Sun 14:17]
 :PROPERTIES:
 :CUSTOM_ID: 41ca2ed9-9eff-47e0-b0ca-294e20f6c334
 :CREATED: [2026-08-16 Sun 11:57]
 :END:
 :LOGBOOK:
 - Created [2026-08-16 Sun 11:57]
+- State "DONE" from "TODO" [2026-12-06 Sun 14:17]
 :END:
 #+IMPORT: [[plan:2026-11-04-babashka-bootstrap.org]]
 Design and ship a shared skill-level helper that bootstraps a local Babashka copy when `bb` is absent. Both `org-tasks` (`ot`) and `herdr-orch` (`oh`, `traits`) depend on `bb`, so the helper belongs at skill level, not inside the Herdr plugin. Open design questions: where the helper lives, how both skills consume it, download and checksum policy, PATH placement, and the update story. Include the `ot` executable in the bootstrap decision: when `ot` is absent, define whether to install it with bbin or invoke the checked-out launcher. The helper must not assume an absolute user-local `ot` path. Raised during planning of the herdr plugin wrapper ([[plan:2026-08-16-herdr-plugin-wrapper-for-herdr-orch.org]]); that change ships an install hint only.
