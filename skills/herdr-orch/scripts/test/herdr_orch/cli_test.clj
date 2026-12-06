@@ -4547,6 +4547,12 @@
             (pos? n) (do (Thread/sleep 50) (recur (dec n)))
             :else (throw (ex-info "detached push never wrote its outcome" {:path path :outcome outcome}))))))
 (def ^:private non-pi-parent {"FAKE_PARENT_AGENT" "claude"})
+;; The detached process writes its outcome before it deletes its spec and log, so a check
+;; made as soon as the outcome appears can still see them: wait, bounded, for the deletion.
+(defn- push-spec-files [entry]
+  (loop [n 100]
+    (let [files (filter #(str/includes? (str %) ".push-spec.") (fs/list-dir (fs/parent (:result entry))))]
+      (if (and (seq files) (pos? n)) (do (Thread/sleep 50) (recur (dec n))) files))))
 
 ;; A Pi parent runs the extension watcher, so the item reaches it without a push. The skip
 ;; precedes the session gate, so an unobservable session changes nothing for a Pi parent.
@@ -4599,7 +4605,7 @@
       ;; The operator toast is retained alongside the push.
       (is (some? (:notification res)) status)
       ;; The spec file and its log are consumed by the detached process.
-      (is (empty? (filter #(str/includes? (str %) ".push-spec.") (fs/list-dir (fs/parent (:result entry))))) status))))
+      (is (empty? (push-spec-files entry)) status))))
 
 (deftest blocking-publish-never-probes-or-pushes-to-the-parent
   (let [{:keys [env log dir]} (fake-env non-pi-parent)

@@ -2,7 +2,8 @@
   "Read-only subscription collection with harness-owned credentials.
 
   Only fresh, resolved account and exact model bounds grant routing credit."
-  (:require [babashka.fs :as fs]
+  (:require [herdr-orch.call-env :as call-env]
+            [babashka.fs :as fs]
             [babashka.http-client :as http]
             [cheshire.core :as json]
             [clojure.string :as str]
@@ -196,8 +197,8 @@
       (catch Exception e (unknown (failure-reason e))))))
 
 (defn- default-cache-dir []
-  (fs/path (or (not-empty (System/getenv "XDG_CACHE_HOME"))
-               (fs/path (or (not-empty (System/getenv "HOME")) (System/getProperty "user.home")) ".cache"))
+  (fs/path (or (not-empty (call-env/getenv "XDG_CACHE_HOME"))
+               (fs/path (call-env/home) ".cache"))
            "herdr-orch/quota-v1"))
 (def ^:private failure-reasons
   #{"unsupported-provider" "missing-credentials" "expired-credentials" "invalid-credentials"

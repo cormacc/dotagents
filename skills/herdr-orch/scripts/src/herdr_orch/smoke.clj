@@ -1,6 +1,7 @@
 (ns herdr-orch.smoke
   "Explicitly billable delegation smoke. Tests must stub the entire CLI launch boundary."
-  (:require [babashka.fs :as fs]
+  (:require [herdr-orch.call-env :as call-env]
+            [babashka.fs :as fs]
             [cheshire.core :as json]
             [clojure.string :as str]
             [herdr-orch.core :as core]
@@ -8,7 +9,7 @@
             [herdr-orch.ledger :as ledger]))
 
 (defn required! [name]
-  (let [value (System/getenv name)]
+  (let [value (call-env/getenv name)]
     (when (str/blank? value) (throw (ex-info "live smoke is guarded; require HERDR_ENV=1, ORCH_LIVE_SMOKE=1, and ORCH_LIVE_SMOKE_MODEL" {:missing name}))) value))
 (defn complete! [result]
   (when-not (= "COMPLETE" (:status result)) (throw (ex-info "live smoke child did not publish COMPLETE" {:result result}))) result)
@@ -551,12 +552,12 @@
                            :persistence-errors (:persistence-errors @*context-evidence*)
                            :failure (failure-data e)} e)))))))
 
-(defn -main [& args]
+(defn- -main* [& args]
   (try
     (when-not (= "1" (required! "HERDR_ENV")) (throw (ex-info "live smoke requires HERDR_ENV=1" {})))
     (when-not (= "1" (required! "ORCH_LIVE_SMOKE")) (throw (ex-info "live smoke requires ORCH_LIVE_SMOKE=1" {})))
     (let [model (required! "ORCH_LIVE_SMOKE_MODEL")
-          kind (some-> (System/getenv "ORCH_LIVE_SMOKE_KIND") str/trim not-empty)]
+          kind (some-> (call-env/getenv "ORCH_LIVE_SMOKE_KIND") str/trim not-empty)]
       (case (first args)
         nil (with-personas kind #(run! model kind))
         "context-modes" (do
@@ -566,3 +567,5 @@
     (catch Exception e
       (println (core/json-envelope false {:message (.getMessage e) :data (ex-data e)}))
       (System/exit 1))))
+(defn -main [& args]
+  (call-env/with-snapshot #(apply -main* args)))

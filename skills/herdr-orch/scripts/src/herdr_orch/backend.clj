@@ -3,7 +3,8 @@
   (:require [babashka.fs :as fs]
             [babashka.process :as process]
             [cheshire.core :as json]
-            [clojure.string :as str])
+            [clojure.string :as str]
+            [herdr-orch.call-env :as call-env])
   (:import [java.lang ProcessHandle]))
 
 (defn- decode [text]
@@ -21,37 +22,37 @@
   (let [{:keys [exit out]} @(process/process ["ps" "-o" "ppid=" "-p" (str pid)] {:out :string :err :string})]
     (when (zero? exit) (some-> out str/trim not-empty parse-long))))
 
-(defn- process-ancestry []
-  (if-let [fixture (not-empty (System/getenv "FAKE_ANCESTOR_PIDS"))]
+(defn- process-ancestry [{:keys [fake-ancestor-pids]}]
+  (if-let [fixture fake-ancestor-pids]
     (mapv #(Long/parseLong %) (str/split fixture #","))
     (loop [pid (.pid (ProcessHandle/current)) ancestry []]
       (if (or (nil? pid) (zero? pid) (some #{pid} ancestry))
         ancestry
         (recur (parent-pid pid) (conj ancestry pid))))))
 
-(defn- herdr-candidate []
-  (when-let [pane (not-empty (System/getenv "HERDR_PANE_ID"))]
+(defn- herdr-candidate [{pane :herdr-pane}]
+  (when-let [pane pane]
     (when-let [pid (get-in (command-value ["herdr" "pane" "process-info" "--pane" pane]) [:result :process_info :shell_pid])]
       {:backend :herdr :pid (long pid)})))
 
-(defn- hc-candidate []
-  (when-let [terminal (not-empty (System/getenv "HC_TERMINAL_ID"))]
+(defn- hc-candidate [{terminal :hc-terminal}]
+  (when-let [terminal terminal]
     (when-not (fs/which "hc")
       (throw (ex-info "backend-mismatch: hc is not on PATH; install herdr-core" {:backend :hc})))
     (let [terminal-data (command-value ["hc" "get" terminal])]
       (when-let [pid (or (:pid terminal-data) (get-in terminal-data [:terminal :pid]))]
         {:backend :hc :pid (long pid)}))))
 
-(defn- detect-host! []
+(defn- detect-host! [{:keys [hc-terminal herdr-env?] :as host}]
   ;; Herdr's established environment is unambiguous until an hc terminal variable appears.
   ;; Only the competing case needs process probes, which keeps local, offline commands pure.
-  (if-not (not-empty (System/getenv "HC_TERMINAL_ID"))
-    (when (= "1" (System/getenv "HERDR_ENV")) {:backend :herdr})
-    (let [ancestry (process-ancestry)
-          hc (hc-candidate)
+  (if-not hc-terminal
+    (when herdr-env? {:backend :herdr})
+    (let [ancestry (process-ancestry host)
+          hc (hc-candidate host)
           _ (when-not hc
               (throw (ex-info "backend-mismatch: unable to resolve HC_TERMINAL_ID" {:backend :hc})))
-          candidates (keep identity [(herdr-candidate) hc])
+          candidates (keep identity [(herdr-candidate host) hc])
           matches (keep (fn [candidate]
                         (when-let [depth (first (keep-indexed #(when (= (:pid candidate) %2) %1) ancestry))]
                           (assoc candidate :depth depth))) candidates)]
@@ -61,18 +62,22 @@
         (throw (ex-info "backend-mismatch: terminal variables do not identify a caller ancestor"
                         {:candidates (vec candidates) :ancestry ancestry}))))))
 
+(defn- host-settings [] (:host (call-env/settings)))
+;; The detected host of one call; `call-env/*snapshot*` holds the same call's environment.
 (def ^:dynamic *context* nil)
-(defn detect! [] (if *context* @*context* (detect-host!)))
+(defn detect! [] (if *context* @*context* (detect-host! (host-settings))))
 (defn call-context [f]
   ;; One CLI call has immutable ancestry and environment, but separate calls may differ.
-  (binding [*context* (or *context* (delay (detect-host!)))] (f)))
+  (call-env/with-snapshot
+   (fn [] (binding [*context* (or *context* (delay (detect-host! (host-settings))))] (f)))))
 
 (defn preflight! []
   (when-let [{:keys [backend]} (detect!)]
+   (let [{:keys [herdr-env? hc-terminal]} (host-settings)]
     (case backend
-      :herdr (when-not (= "1" (System/getenv "HERDR_ENV"))
+      :herdr (when-not herdr-env?
                (throw (ex-info "backend-mismatch: Herdr caller requires HERDR_ENV=1" {:backend backend})))
-      :hc (when-not (not-empty (System/getenv "HC_TERMINAL_ID"))
+      :hc (when-not hc-terminal
             (throw (ex-info "backend-mismatch: hc caller requires HC_TERMINAL_ID" {:backend backend})))
-      nil))
+      nil)))
   true)

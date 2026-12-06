@@ -1,6 +1,7 @@
 (ns herdr-orch.runtime
   "Terminal needs for delegation; raw TUI control is a separate, guarded escape hatch."
-  (:require [herdr-orch.backend :as backend]
+  (:require [herdr-orch.call-env :as call-env]
+            [herdr-orch.backend :as backend]
             [herdr-orch.herdr :as herdr]
             [herdr-orch.hc :as hc]))
 
@@ -34,8 +35,8 @@
   (identity! [this] (identity! this {}))
   (identity! [_ {:keys [local?]}]
     (if local?
-      {:parent-pane (not-empty (System/getenv "HERDR_PANE_ID"))}
-      (let [agent (herdr/agent! (System/getenv "HERDR_PANE_ID"))]
+      {:parent-pane (not-empty (call-env/getenv "HERDR_PANE_ID"))}
+      (let [agent (herdr/agent! (call-env/getenv "HERDR_PANE_ID"))]
         {:parent-session (or (get-in agent [:agent_session :value]) (:pane_id agent))
          :parent-kind (:agent agent) :parent-pane (:pane_id agent)
          :parent-session-kind (get-in agent [:agent_session :kind])})))

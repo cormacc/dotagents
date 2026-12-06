@@ -7,7 +7,8 @@
   (herdr-orch.supervisor) reuses these functions rather than rebuilding argv, stdin, resource
   or resource selection. The Pi-side adapter (scripts/pi/measurement-adapter.ts) controls
   the subject's context and records its requests."
-  (:require [babashka.fs :as fs]
+  (:require [herdr-orch.call-env :as call-env]
+            [babashka.fs :as fs]
             [cheshire.core :as json]
             [clojure.string :as str]
             [herdr-orch.core :as core]))
@@ -239,9 +240,11 @@
   "Debug and test entry: `launch-spec CONFIG TASK ASSIGNMENT-FILE EVIDENCE-DIR ADAPTER-DIR [MODEL-ARG]...`
   prints the launch spec as JSON."
   [& [op config task assignment-file evidence-dir adapter-dir & model-args]]
+  (call-env/with-snapshot
+   (fn []
   (case op
     "launch-spec" (println (json/generate-string
                             (launch-spec {:resolved (read-config config) :task task :assignment (slurp assignment-file)
                                           :evidence-dir evidence-dir :adapter-dir adapter-dir
-                                          :model-args (vec model-args) :effort-args [] :parent-env (into {} (System/getenv))})))
-    (fail "unknown measurement command" {:command op})))
+                                          :model-args (vec model-args) :effort-args [] :parent-env (call-env/env-map)})))
+    (fail "unknown measurement command" {:command op})))))

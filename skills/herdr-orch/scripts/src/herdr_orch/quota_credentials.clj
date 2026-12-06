@@ -3,7 +3,8 @@
 
   Results are private collector inputs, never public evidence or cache payloads.
   No read starts a process, performs HTTP, refreshes or writes credentials."
-  (:require [babashka.fs :as fs]
+  (:require [herdr-orch.call-env :as call-env]
+            [babashka.fs :as fs]
             [cheshire.core :as json]
             [clojure.string :as str]
             [herdr-orch.core :as core])
@@ -26,9 +27,9 @@
 (defn environment
   "Return the current process environment and host platform for credential selection."
   []
-  {:env (into {} (System/getenv)) :os (System/getProperty "os.name")
-   :home (or (not-empty (System/getenv "HOME")) (System/getProperty "user.home"))
-   :cwd (str (fs/cwd)) :now-ms (System/currentTimeMillis)})
+  {:env (call-env/env-map) :os (System/getProperty "os.name")
+   :home (call-env/home)
+   :cwd (str (fs/absolutize (call-env/cwd))) :now-ms (System/currentTimeMillis)})
 
 (defn- absolute [path cwd]
   (str (fs/normalize (if (fs/absolute? path) (fs/path path) (fs/path cwd path)))))

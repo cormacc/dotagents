@@ -1,5 +1,6 @@
 (ns herdr-orch.ledger
-  (:require [babashka.fs :as fs]
+  (:require [herdr-orch.call-env :as call-env]
+            [babashka.fs :as fs]
             [babashka.process :as process]
             [cheshire.core :as json]
             [clojure.string :as str])
@@ -17,9 +18,9 @@
         (throw (ex-info "ORCH_ASSIGNMENT_ROOT must name an existing directory" {:value value :resolved (str path)})))
       (str (fs/canonicalize path)))))
 (defn assignment-root []
-  (or (resolve-override (System/getenv "ORCH_ASSIGNMENT_ROOT"))
+  (or (resolve-override (call-env/getenv "ORCH_ASSIGNMENT_ROOT"))
       (let [{:keys [exit out]} @(process/process ["git" "rev-parse" "--show-toplevel"] {:out :string :err :string})]
-        (if (zero? exit) (str/trim out) (str (fs/absolutize "."))))))
+        (if (zero? exit) (str/trim out) (str (fs/absolutize (call-env/cwd)))))))
 (defn directory [] (fs/path (assignment-root) ".tmp" "herdr-orch" "ledger"))
 (defn ensure! [] (fs/create-dirs (directory)) (directory))
 (defn assignment-path [task] (fs/path (ensure!) (str task ".json")))

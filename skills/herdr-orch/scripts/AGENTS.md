@@ -4,6 +4,10 @@ Use this file for maintainer workflows. User-facing CLI examples belong in `READ
 
 For agent-facing CLI design or review, read [CLI design guidance](../../skill-creator/references/cli-design.md). It links the unchanged AXI reference and states local JSON, channel and workflow exceptions.
 
+## Environment and working directory
+
+Read the process environment and the working directory only through `herdr-orch.call-env`. Its `snapshot!` is the only reader of `System/getenv`, `user.dir` and `user.home`; each entry point binds one snapshot with `call-env/with-snapshot` (the CLI does it in `backend/call-context`), and `call-env/env->settings` turns a snapshot into host, parent, settings and path values. A decision function takes those values as arguments, so a unit test calls it without an environment. `herdr-orch.call-env-test/only-the-edge-reads-the-process-environment` fails on a direct read anywhere else in `src/`.
+
 ## Tests
 
 Run the complete repository suite from the repository root or this scripts directory:

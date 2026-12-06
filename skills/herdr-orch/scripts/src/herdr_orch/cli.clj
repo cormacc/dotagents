@@ -6,6 +6,7 @@
             [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
+            [herdr-orch.call-env :as call-env]
             [herdr-orch.core :as core]
             [herdr-orch.routing :as routing]
             [herdr-orch.runtime :as herdr]
@@ -27,28 +28,24 @@
 (defn usage-error [message data]
   (throw (ex-info message (assoc data :error-kind :usage))))
 (defn now [] (str (java.time.Instant/now)))
-;; Zero is truthy in Clojure and `Thread/sleep` rejects negatives, so only a
-;; strictly positive parse overrides the default. Every millisecond and count knob below
-;; shares this non-positive/unparseable/blank -> default discipline.
-(defn- parse-positive [raw default]
-  (let [n (some-> raw str/trim not-empty parse-long)]
-    (if (and n (pos? n)) n default)))
-(defn parse-poll-interval [raw] (parse-positive raw 1000))
-(defn poll-interval-ms [] (parse-poll-interval (System/getenv "ORCH_POLL_INTERVAL_MS")))
+;; The knobs below parse in `call-env/env->settings`; these names keep the parsers
+;; and defaults callable from the CLI namespace.
+(def ^:private parse-positive call-env/parse-positive)
+(defn parse-poll-interval [raw] (parse-positive raw call-env/default-poll-interval-ms))
+(defn- knob [k] (get-in (call-env/settings) [:settings k]))
+(defn poll-interval-ms [] (knob :poll-interval-ms))
 ;; Bounds the settle wait before the advisory parent push only.
 (def default-notify-timeout-ms 30000)
 (defn parse-notify-timeout [raw] (parse-positive raw default-notify-timeout-ms))
 ;; Throttle floor for WAITING result items.
-(def default-waiting-interval-min-ms 60000)
+(def default-waiting-interval-min-ms call-env/default-waiting-interval-min-ms)
 (defn parse-waiting-interval-min [raw] (parse-positive raw default-waiting-interval-min-ms))
-(defn waiting-interval-min-ms []
-  (parse-waiting-interval-min (System/getenv "ORCH_WAITING_INTERVAL_MIN_MS")))
+(defn waiting-interval-min-ms [] (knob :waiting-interval-min-ms))
 ;; Each stream snapshot reads at most this many immutable item files and this many bytes per
 ;; file. Over-limit streams refuse rather than treating an unseen terminal as unsealed.
-(def default-max-stream-items 1000)
+(def default-max-stream-items call-env/default-max-stream-items)
 (defn parse-max-stream-items [raw] (parse-positive raw default-max-stream-items))
-(defn max-stream-items []
-  (parse-max-stream-items (System/getenv "ORCH_MAX_STREAM_ITEMS")))
+(defn max-stream-items [] (knob :max-stream-items))
 ;; Fixed, not an env knob: an over-limit envelope refuses, and no operator has ever
 ;; needed a different ceiling. Make it configurable when one does.
 (def max-envelope-bytes 65536)
@@ -60,9 +57,9 @@
 ;; notify wait (the parent, mid-collect, never settles idle/done), so a parent acting the
 ;; instant its collect returns still meets a `working` child, and a budget at or below
 ;; 30 000 ms would miss it.
-(def default-settle-close-ms 45000)
+(def default-settle-close-ms call-env/default-settle-close-ms)
 (defn parse-settle-close [raw] (parse-positive raw default-settle-close-ms))
-(defn settle-close-ms [] (parse-settle-close (System/getenv "ORCH_SETTLE_CLOSE_MS")))
+(defn settle-close-ms [] (knob :settle-close-ms))
 ;; Single source of truth for delegation value-less flags. The raw tab/workspace create and
 ;; pane split `--focus` operator flag is scoped to those commands by `boolean-flags-for`; both
 ;; argv consumers use the same resolved set so no value-less flag swallows the next element.
@@ -102,12 +99,10 @@
   (if (fs/directory? dir)
     (mapv #(str (fs/strip-ext (fs/file-name %))) (fs/glob dir "*.md" {:follow-links true}))
     []))
-;; `$HOME` wins over `user.home`, which Babashka resolves from the passwd entry and never
-;; from the environment. Honouring `$HOME` is the POSIX expectation, and it is what keeps a
-;; subprocess test hermetic: without it a real `~/.agents/subagents/config.edn` on the
-;; developer's machine leaks into every fake-env spawn, which is how the harness
-;; `:extra-args` override was first observed contaminating the suite.
-(defn home-directory [] (or (not-empty (System/getenv "HOME")) (System/getProperty "user.home")))
+;; `$HOME` wins over `user.home` (see `call-env/home`): it is what keeps a subprocess test
+;; hermetic, which is how the harness `:extra-args` override was first observed
+;; contaminating the suite.
+(defn home-directory [] (call-env/home))
 (declare launcher-bin)
 (defn skill-directory []
   (fs/parent (fs/parent (fs/path (launcher-bin)))))
@@ -221,7 +216,7 @@
     composition))
 (defn child-name [persona task] (str persona "-" (subs task 0 8)))
 (defn launcher-bin []
-  (or (System/getenv "HERDR_ORCH_BIN")
+  (or (get-in (call-env/settings) [:paths :orch-bin])
       (let [candidate (fs/path (ledger/assignment-root) "skills" "herdr-orch" "scripts" "oh")]
         (when (fs/exists? candidate) (str (fs/absolutize candidate))))
       (fail "could not resolve oh launcher" {})))
@@ -255,21 +250,28 @@
 ;; Only pi's variables are read, and only when the parent actually is pi: claude and codex
 ;; expose no verified equivalent, and an unrelated PI_MODEL left in the shell of a
 ;; claude/codex root would otherwise be inherited as if it were that root's model.
-(defn parent-model [parent-kind]
-  (or (System/getenv "HERDR_ORCH_MODEL")
+(defn parent-model-of
+  "The inherited model of a parent of `parent-kind`, from the :parent values of
+  `call-env/env->settings`."
+  [{:keys [model pi-model pi-provider]} parent-kind]
+  (or model
       (when (= "pi" parent-kind)
-        (when-let [model (System/getenv "PI_MODEL")]
-          (if-let [provider (System/getenv "PI_PROVIDER")] (str provider "/" model) model)))))
+        (when-let [model pi-model]
+          (if-let [provider pi-provider] (str provider "/" model) model)))))
+(defn- parent-values [] (:parent (call-env/settings)))
+(defn parent-model [parent-kind] (parent-model-of (parent-values) parent-kind))
 ;; Mirrors `parent-model`'s mechanism and pi-only root fallback exactly: `oh` injects
 ;; HERDR_ORCH_EFFORT into every child it spawns (always, since effort always resolves to
 ;; a level), so a child spawning a grandchild reads back the level it was itself started
 ;; with. At the root, only pi exposes a verified equivalent (`PI_REASONING_LEVEL`, set by
 ;; pi 0.87.1's bash tool); claude and codex expose none, so a stray value left in a
 ;; claude/codex root's shell must not be read as that root's level.
-(defn parent-effort [parent-kind]
-  (or (System/getenv "HERDR_ORCH_EFFORT")
-      (when (= "pi" parent-kind)
-        (System/getenv "PI_REASONING_LEVEL"))))
+(defn parent-effort-of
+  "The inherited effort of a parent of `parent-kind`, from the :parent values of
+  `call-env/env->settings`."
+  [{:keys [effort pi-reasoning-level]} parent-kind]
+  (or effort (when (= "pi" parent-kind) pi-reasoning-level)))
+(defn parent-effort [parent-kind] (parent-effort-of (parent-values) parent-kind))
 (defn parent-identity []
   (let [identity (herdr/identity! (herdr/selected!))]
     (assoc identity
@@ -378,7 +380,7 @@
     (let [launcher (fs/path (fs/parent skill) "scripts" "ot")]
       (when (fs/exists? launcher) (str (fs/parent launcher))))))
 (defn child-path []
-  (let [path (System/getenv "PATH")]
+  (let [path (get-in (call-env/settings) [:paths :path])]
     (when-let [dir (ot-launcher-directory)]
       (if (str/blank? path) dir (str dir ":" path)))))
 (defn retro-policy [persona opts frontmatter]
@@ -470,9 +472,9 @@
 ;; launches, with the display token `anonymous` when the launch has no role, so an absent
 ;; role never makes a delegated process look root-owned. HERDR_ORCH_ANONYMOUS marks that
 ;; absence; a roster persona that is literally named `anonymous` does not carry it.
-(defn own-persona [] (System/getenv "HERDR_ORCH_PERSONA"))
-(defn own-role-absent? [] (some? (System/getenv "HERDR_ORCH_ANONYMOUS")))
-(defn own-task [] (System/getenv "HERDR_ORCH_TASK"))
+(defn own-persona [] (:persona (parent-values)))
+(defn own-role-absent? [] (:anonymous? (parent-values)))
+(defn own-task [] (:task (parent-values)))
 (defn worktree-target-option [opts] (one opts :worktree))
 (defn scope-option [opts]
   (when (contains? opts :scope)
@@ -510,7 +512,7 @@
       (when (and flag (not= "none" flag))
         (fail "below-root spawns cannot grant capability: only `--spawns none` is permitted"
               {:own-persona own :target persona :spawns flag})))
-    (let [allowed (core/parse-spawns (System/getenv "HERDR_ORCH_SPAWNS"))]
+    (let [allowed (core/parse-spawns (:spawns (parent-values)))]
       (when-not (some #{persona} allowed)
         (fail "spawn refused: target persona is not in this agent's HERDR_ORCH_SPAWNS allow-list"
               {:own-persona own :target persona :allowed allowed})))))
@@ -1064,7 +1066,7 @@
                             (nil? (:closed-at %))
                             (not (:sealed? (stream-state %))))
                       (newest-rounds (ledger/entries))))))
-(defn source-cwd [] (System/getProperty "user.dir"))
+(defn source-cwd [] (call-env/cwd))
 
 (defn- with-file-lock [path f]
   (fs/create-dirs (fs/parent path))
@@ -1303,8 +1305,8 @@
     (zero? exit)))
 
 (defn- fetch-module! [repository url sha]
-  (let [ssh (or (System/getenv "GIT_SSH_COMMAND")
-                (some-> (System/getenv "GIT_SSH") shell-quote)
+  (let [ssh (or (call-env/getenv "GIT_SSH_COMMAND")
+                (some-> (call-env/getenv "GIT_SSH") shell-quote)
                 (git-option repository "config" "--get" "core.sshCommand") "ssh")
         {:keys [exit err]} @(process/process ["git" "fetch" "--no-recurse-submodules" "--" url sha]
                                             {:dir repository :out :string :err :string
@@ -1738,7 +1740,7 @@
 ;; its process group nor the root's pane identity reaches it. Detachment is verified from
 ;; /proc (session and group led by the supervisor itself) rather than assumed from the command.
 (defn- start-supervisor! [run-file evidence-dir]
-  (let [env (-> (into {} (remove (fn [[k _]] (or (str/starts-with? k "HERDR_") (str/starts-with? k "ORCH_")))) (System/getenv))
+  (let [env (-> (into {} (remove (fn [[k _]] (or (str/starts-with? k "HERDR_") (str/starts-with? k "ORCH_")))) (call-env/env-map))
                 (assoc "ORCH_ASSIGNMENT_ROOT" (ledger/assignment-root)))
         proc (process/process (into ["setsid"] (supervisor-command "supervise" run-file))
                               {:env env :dir evidence-dir :in (io/file "/dev/null")
@@ -2013,7 +2015,7 @@
 ;; child's rounds and every entry records it, so a mistyped uuid can only ever name another
 ;; round of the caller's own child, never a sibling's assignment.
 (defn task-identity [opts]
-  (let [env #(System/getenv %)]
+  (let [env call-env/getenv]
     {:child (or (env "HERDR_ORCH_CHILD") (fail "missing HERDR_ORCH_CHILD" {}))
      :task (or (one opts :task) (env "HERDR_ORCH_TASK") (fail "missing HERDR_ORCH_TASK" {}))}))
 ;; Forward declarations for the ledger rules `publish!` shares with `close --settled`
@@ -2300,7 +2302,7 @@
                            " task=" task " error=" (.getMessage e)))
        (catch Exception _ nil)))
 (defn- publish-round! [opts child task]
-  (let [env #(System/getenv %)
+  (let [env call-env/getenv
         entry (try (ledger/read! task) (catch Exception _ nil))
         _ (when (and (one opts :task) (nil? entry))
             (fail "--task names no ledger entry" {:task task :child child}))
@@ -4115,7 +4117,7 @@
                    (usage-error "--env must be KEY=VALUE" {:value value}))
                  [key val])))
         values))
-(defn current-cwd [] (System/getProperty "user.dir"))
+(defn current-cwd [] (call-env/cwd))
 (defn raw-pane! [op opts positional]
   (case op
     ;; An explicit `--pane` is the split's source *and* the pane whose geometry infers an
@@ -4630,7 +4632,7 @@
 ;; except help refuses it before any code falls back to the root or focused-pane identity.
 (def subject-env "HERDR_ORCH_SUBJECT")
 (defn- refuse-subject! [group op]
-  (when-let [task (System/getenv subject-env)]
+  (when-let [task (call-env/getenv subject-env)]
     (fail "refused: a measurement subject cannot run orchestration commands"
           {:command (str/join " " (remove nil? [group op])) :subject-task task})))
 (defn execute [argv]

@@ -4,13 +4,14 @@
   The adapter extensions under scripts/pi/ own the logic that needs Pi's own session API. This
   namespace only starts `pi` with the adapter, hands it a request file, and reads the result
   file back: Pi keeps stdout for itself when stdin is not a terminal, so nothing travels there."
-  (:require [babashka.fs :as fs]
+  (:require [herdr-orch.call-env :as call-env]
+            [babashka.fs :as fs]
             [babashka.process :as process]
             [cheshire.core :as json]
             [herdr-orch.ledger :as ledger])
   (:import [java.util UUID]))
 
-(defn pi-bin [] (or (not-empty (System/getenv "HERDR_ORCH_PI_BIN")) "pi"))
+(defn pi-bin [] (or (not-empty (call-env/getenv "HERDR_ORCH_PI_BIN")) "pi"))
 (def timeout-ms 90000)
 
 (defn run-op!

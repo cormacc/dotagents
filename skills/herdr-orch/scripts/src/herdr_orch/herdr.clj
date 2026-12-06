@@ -1,6 +1,7 @@
 (ns herdr-orch.herdr
   "Safe argv adapter for Herdr 0.9.1. No command text is passed to a shell."
-  (:require [babashka.process :as process]
+  (:require [herdr-orch.call-env :as call-env]
+            [babashka.process :as process]
             [cheshire.core :as json]
             [clojure.string :as str]
             [herdr-orch.core :as core]))
@@ -67,7 +68,7 @@
 ;; `herdr api schema` was rejected as a replacement: it describes the socket API, not CLI
 ;; flags, so mapping one onto the other would add machinery rather than remove it.
 (defn preflight! []
-  (when-not (= "1" (System/getenv "HERDR_ENV")) (throw (ex-info "oh requires HERDR_ENV=1; run inside a Herdr pane" {:kind :environment})))
+  (when-not (= "1" (call-env/getenv "HERDR_ENV")) (throw (ex-info "oh requires HERDR_ENV=1; run inside a Herdr pane" {:kind :environment})))
   ;; Each endpoint is judged against the floor on its own; a client and server that differ
   ;; but both clear it pass, because Herdr's own protocol check governs their pairing.
   (let [actual (versions)]
@@ -83,20 +84,20 @@
 (defn caller-rect!
   ([] (caller-rect! nil))
   ([source]
-   (let [pane (or source (System/getenv "HERDR_PANE_ID")) layout (value! ["pane" "layout" "--pane" pane])
+   (let [pane (or source (call-env/getenv "HERDR_PANE_ID")) layout (value! ["pane" "layout" "--pane" pane])
          panes (get-in layout [:result :layout :panes]) match (some #(when (= pane (:pane_id %)) %) panes)]
      (or (:rect match) (throw (ex-info "source pane absent from Herdr layout" {:pane pane :panes panes}))))))
 ;; `:focus` is a raw-passthrough option only. Delegation (`spawn!`) never passes it, so the
 ;; default `--no-focus` is what every delegated split gets (contract.md section 'Placement').
 (defn split! [{:keys [pane direction cwd env focus]}]
-  (let [pane (or pane (System/getenv "HERDR_PANE_ID"))]
+  (let [pane (or pane (call-env/getenv "HERDR_PANE_ID"))]
     (get-in (value! (into ["pane" "split" "--pane" pane "--direction" direction "--cwd" cwd (if focus "--focus" "--no-focus")]
                           (env-args env))) [:result :pane])))
 ;; The child pane is `.result.root_pane`, not `.result.pane` (tab creation also returns
 ;; `.result.tab`); `--label` here sets the *tab's* label, distinct from the pane label
 ;; the existing rename! flow applies afterward.
 (defn tab-create! [{:keys [cwd label env focus workspace]}]
-  (let [result (get-in (value! (into (cond-> ["tab" "create" "--workspace" (or workspace (System/getenv "HERDR_WORKSPACE_ID")) "--cwd" cwd]
+  (let [result (get-in (value! (into (cond-> ["tab" "create" "--workspace" (or workspace (call-env/getenv "HERDR_WORKSPACE_ID")) "--cwd" cwd]
                                       label (into ["--label" label])
                                       focus (conj "--focus")
                                       (not focus) (conj "--no-focus"))
@@ -140,7 +141,7 @@
 ;; The caller's tab gets the lowest free `orch-<n>` in its workspace when nobody named
 ;; it. Only the tab: the herdr-orch sidebar plugin names root agents itself.
 (defn name-root-tab! []
-  (let [{:keys [tab_id workspace_id]} (pane! (System/getenv "HERDR_PANE_ID"))
+  (let [{:keys [tab_id workspace_id]} (pane! (call-env/getenv "HERDR_PANE_ID"))
         tabs (tab-list! workspace_id)
         mine (some #(when (= tab_id (:tab_id %)) %) tabs)]
     (cond

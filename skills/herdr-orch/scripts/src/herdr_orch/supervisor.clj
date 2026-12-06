@@ -9,7 +9,8 @@
 
   `monitor` prints a run's recorded events, tool activity, errors and execution state. It
   reads evidence files only, so closing it or typing into it changes nothing in the run."
-  (:require [babashka.fs :as fs]
+  (:require [herdr-orch.call-env :as call-env]
+            [babashka.fs :as fs]
             [babashka.process :as process]
             [cheshire.core :as json]
             [clojure.java.io :as io]
@@ -58,7 +59,7 @@
 
 (defn- run-subject! [{:keys [task argv work-root manifest-path adapter-evidence-dir hard-timeout-ms expected-outputs evidence-dir]} self]
   (let [file #(io/file (str (fs/path evidence-dir %)))
-        env (assoc (measurement/subject-env (into {} (System/getenv)) task) "HERDR_ORCH_MEASUREMENT_MANIFEST" manifest-path)
+        env (assoc (measurement/subject-env (call-env/env-map) task) "HERDR_ORCH_MEASUREMENT_MANIFEST" manifest-path)
         proc (process/process argv {:dir work-root :env env :in (io/file "/dev/null") :out (file "subject.stdout") :err (file "subject.stderr")})
         subject (measurement/process-identity (.pid ^Process (:proc proc)))
         _ (write-json! (fs/path evidence-dir "subject.json") subject)
@@ -156,9 +157,11 @@
         (let [[_ tail] (new-lines evidence-dir offsets)] (doseq [line tail] (println line)) (flush))
         (do (Thread/sleep 500) (recur offsets state))))))
 
-(defn -main [& [op path]]
+(defn- -main* [op path]
   (case op
     "supervise" (System/exit (supervise! path))
     "monitor" (monitor! path)
     (do (binding [*out* *err*] (println "usage: herdr-orch.supervisor supervise RUN-FILE | monitor EVIDENCE-DIR"))
         (System/exit 64))))
+(defn -main [& [op path]]
+  (call-env/with-snapshot #(-main* op path)))

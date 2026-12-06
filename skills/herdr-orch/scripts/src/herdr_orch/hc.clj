@@ -1,6 +1,7 @@
 (ns herdr-orch.hc
   "Local herdr-core adapter for the delegation runtime."
-  (:require [babashka.fs :as fs]
+  (:require [herdr-orch.call-env :as call-env]
+            [babashka.fs :as fs]
             [babashka.process :as process]
             [cheshire.core :as json]
             [clojure.string :as str]
@@ -52,8 +53,8 @@
     (if (= "pi" kind)
       ;; A tool subprocess can attest only its own Pi session, never a remote parent.
       ;; No cached terminal label is a fresh observation of that parent's session.
-      (when (= (:address terminal) (System/getenv "HC_TERMINAL_ID"))
-        (when-let [path (not-empty (System/getenv "PI_SESSION_FILE"))]
+      (when (= (:address terminal) (call-env/getenv "HC_TERMINAL_ID"))
+        (when-let [path (not-empty (call-env/getenv "PI_SESSION_FILE"))]
           {:agent kind :kind "path" :source "PI_SESSION_FILE" :value path}))
       {:agent kind :kind "id" :source "hc" :value (str (:address terminal) ":" (:created_ms terminal))})))
 (defn- process-witness [terminal] [(:created_ms terminal) (:pid terminal)])
@@ -69,7 +70,7 @@
 (defn identity!
   ([] (identity! {}))
   ([{:keys [local?]}]
-   (let [address (not-empty (System/getenv "HC_TERMINAL_ID"))]
+   (let [address (not-empty (call-env/getenv "HC_TERMINAL_ID"))]
      (if local?
        {:parent-pane address}
        (let [terminal (terminal! address) agent (agent-info terminal)
@@ -81,14 +82,14 @@
          {:parent-pane (:address terminal) :parent-kind kind
           :parent-session (:value parent-session) :parent-session-kind (:kind parent-session)})))))
 (defn preflight! []
-  (local! (System/getenv "HC_TERMINAL_ID"))
+  (local! (call-env/getenv "HC_TERMINAL_ID"))
   (identity!)
   true)
 (defn place! [{:keys [target label mode] :as request}]
   (if target
     (do (invoke! ["label" (local! target) (str "oh.label=" label)])
         (assoc (agent-info (terminal! target)) :label label))
-    (let [parent (terminal! (System/getenv "HC_TERMINAL_ID"))
+    (let [parent (terminal! (call-env/getenv "HC_TERMINAL_ID"))
           space (get-in parent [:labels :herdr.space])
           tab (get-in parent [:labels :herdr.tab])]
       (when-not (and (seq space) (seq tab) (= :tab mode))
@@ -101,7 +102,7 @@
    (:text (invoke! (cond-> ["read" (local! target) "--json"]
                     (not= "visible" source) (into ["--lines" (str (or lines 2000))]))))))
 (defn close! [target]
-  (when (= target (System/getenv "HC_TERMINAL_ID"))
+  (when (= target (call-env/getenv "HC_TERMINAL_ID"))
     (throw (failure "caller_terminal" "Refusing to close the terminal the caller is running in." {:target target})))
   (invoke! ["kill" (local! target)]))
 (defn- ready! [address kind timeout]
@@ -159,7 +160,7 @@
   give the caller's terminal the same `oh.label` when it has none, so space lists that
   name agents by that label show it."
   []
-  (let [address (local! (System/getenv "HC_TERMINAL_ID"))
+  (let [address (local! (call-env/getenv "HC_TERMINAL_ID"))
         {:keys [tab space]} (or (app-tab-of address)
                                 (throw (failure "tab_not_found" "herdr-app shows no tab for the caller" {:target address})))]
     (if-not (core/unnamed-tab? (:name tab))
