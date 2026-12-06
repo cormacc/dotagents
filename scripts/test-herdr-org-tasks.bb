@@ -571,7 +571,7 @@
   (is (= 0.5 (host/move-ratio 8 5)) "a short target keeps half")
   (is (= 0.95 (host/move-ratio 400 5))))
 
-(deftest concurrent-ensure-actions-reuse-one-host-pane
+(deftest ^:parallel concurrent-ensure-actions-reuse-one-host-pane
   (temporary
    (fn [dir]
      (host/atomic! (fs/path dir "host.json") (assoc (snapshot [a]) :focused_tab_id tab))
@@ -587,7 +587,7 @@
          (is (= 2 (count (:panes (host/read-json (fs/path dir "host.json"))))))
          (finally (doseq [proc processes] (p/destroy-tree proc))))))))
 
-(deftest concurrent-processes-serialize
+(deftest ^:parallel concurrent-processes-serialize
   (temporary
    (fn [dir]
      (let [lock (str (fs/path dir "lock"))
@@ -619,7 +619,7 @@
           (is (host/timeout? e)))
         (is @killed)))))
 
-(deftest process-death-releases-open-lock
+(deftest ^:parallel process-death-releases-open-lock
   (temporary
    (fn [dir]
      (let [lock (str (fs/path dir "lock")) ready (str (fs/path dir "ready"))
@@ -787,7 +787,7 @@
             (when (and result (zero? (:exit result)))
               (read-string (last (str/split-lines (:out result))))))))))
 
-(deftest supervisor-survives-host-request-timeouts
+(deftest ^:parallel supervisor-survives-host-request-timeouts
   ;; A short Herdr stall must not end the pane: the supervisor retries and
   ;; still follows the next focus change.
   (temporary
@@ -795,7 +795,7 @@
      (let [out (run-supervisor-probe dir 3 {"PROBE_TIMEOUTS" "3,4"})]
        (is (= [(str dir "/a") (str dir "/b")] (:directories out)))))))
 
-(deftest supervisor-follows-the-focused-agent-and-publishes-hints
+(deftest ^:parallel supervisor-follows-the-focused-agent-and-publishes-hints
   (temporary
    (fn [dir]
      (let [out (run-supervisor-probe dir 2 {})]
@@ -812,7 +812,7 @@
            "the exit record names the ended ot child")
        (is (inst? (java.util.Date/from (java.time.Instant/parse (:exitedAt (:exit-record out))))))))))
 
-(deftest supervisor-survives-a-source-pane-that-closes-mid-sample
+(deftest ^:parallel supervisor-survives-a-source-pane-that-closes-mid-sample
   ;; A pane can close between the snapshot and its process-info request.
   ;; That sample is skipped; the supervisor keeps running.
   (temporary
@@ -823,7 +823,7 @@
        ;; moves to B at the third snapshot.
        (is (= [(str dir "/b")] (:directories out)) "the next sample publishes")))))
 
-(deftest supervisor-closes-its-pane-when-alone-in-the-tab
+(deftest ^:parallel supervisor-closes-its-pane-when-alone-in-the-tab
   ;; Herdr closes a tab with its last pane. A compact pane left alone, after
   ;; an agent's pane closes, must close too, so the finished tab goes.
   (temporary
@@ -835,7 +835,7 @@
        (is (= [(str dir "/a")] (:directories out)) "control: the pane worked before it was alone")
        (is (= "closed-alone" (:reason (:exit-record out))))))))
 
-(deftest supervisor-moves-its-pane-to-the-focused-tab
+(deftest ^:parallel supervisor-moves-its-pane-to-the-focused-tab
   (temporary
    (fn [dir]
      (let [out (run-supervisor-probe dir 3 {"PROBE_FOCUS_TAB_AT" "5"})
@@ -850,7 +850,7 @@
        ;; the moved pane kept its terminal.
        (is (nil? (:error out)))))))
 
-(deftest supervisor-follows-a-new-pane-id-after-a-move-across-workspaces
+(deftest ^:parallel supervisor-follows-a-new-pane-id-after-a-move-across-workspaces
   (temporary
    (fn [dir]
      (let [out (run-supervisor-probe dir 3 {"PROBE_FOCUS_TAB_AT" "5" "PROBE_MOVE_ID" "w2:tasks"})]
@@ -859,7 +859,7 @@
        (is (= (str dir "/c") (last (:directories out))) "later samples find the pane by its new ID")
        (is (nil? (:error out)))))))
 
-(deftest supervisor-samples-on-events-not-on-a-short-poll
+(deftest ^:parallel supervisor-samples-on-events-not-on-a-short-poll
   ;; With the fallback poll far away, only events cause samples.
   (temporary
    (fn [dir]
@@ -868,7 +868,7 @@
        (is (= [(str dir "/a") (str dir "/b")] (:directories out)) "the focus event publishes B")
        (is (<= (:snapshots out) 3) (str "few snapshots in 3 s: " (:snapshots out)))))))
 
-(deftest supervisor-publishes-a-silent-folder-change-after-the-hold
+(deftest ^:parallel supervisor-publishes-a-silent-folder-change-after-the-hold
   ;; A `cd` without a title change emits no event. The fallback sample finds
   ;; it, and the next sample, at the end of the hold, publishes it.
   (temporary
@@ -880,7 +880,7 @@
        ;; next fallback sample, at 5 s, is after the run ends.
        (is (<= (:snapshots out) 5) (str "one hold sample, not one per 250 ms: " (:snapshots out)))))))
 
-(deftest supervisor-ignores-title-changes-in-other-tabs
+(deftest ^:parallel supervisor-ignores-title-changes-in-other-tabs
   (temporary
    (fn [dir]
      (let [noise (vec (repeat 20 {:after 50 :event "pane_updated" :data {:pane {:tab_id tab2}}}))
@@ -889,7 +889,7 @@
        ;; One snapshot at startup finds the own pane; the second is the first sample.
        (is (= 2 (:snapshots out)) "no sample after the first")))))
 
-(deftest supervisor-groups-rapid-tab-switches-into-one-move
+(deftest ^:parallel supervisor-groups-rapid-tab-switches-into-one-move
   (temporary
    (fn [dir]
      (let [switches (vec (for [i (range 10)]
@@ -901,7 +901,7 @@
        (is (= 1 (count (:moves out))) (str "one move for eleven switches: " (:moves out)))
        (is (= tab2 (:tab (:index out))) "in the last focused tab")))))
 
-(deftest supervisor-exits-when-the-event-stream-ends
+(deftest ^:parallel supervisor-exits-when-the-event-stream-ends
   (temporary
    (fn [dir]
      (let [started (System/currentTimeMillis)
@@ -913,7 +913,7 @@
               (dissoc (:exit-record out) :exitedAt))
            "the exit record keeps the exception")))))
 
-(deftest supervisor-records-a-signal-as-its-exit-reason
+(deftest ^:parallel supervisor-records-a-signal-as-its-exit-reason
   ;; Herdr ends the process with a signal, not an exception, when it closes
   ;; the pane.
   (temporary
@@ -945,5 +945,20 @@
        (fs/set-posix-file-permissions home-ot "rw-r--r--")
        (is (= checkout-ot (host/resolve-ot (str home) (str plugin-root))) "a non-executable home ot is skipped")))))
 
-(let [{:keys [fail error]} (run-tests)]
-  (System/exit (if (zero? (+ fail error)) 0 1)))
+;; The ^:parallel tests spend their time waiting on their own child processes and
+;; temporary directories, so they run at once, after the rest: a test that redefines a
+;; shared var, such as `p/process`, must not run beside them. Each prints its report
+;; output whole when it ends.
+(let [vars (->> (ns-interns 'user) vals (filter (comp :test meta)) (sort-by (comp :line meta)))
+      {parallel true serial false} (group-by (comp boolean :parallel meta) vars)]
+  (binding [clojure.test/*report-counters* (ref clojure.test/*initial-report-counters*)]
+    (clojure.test/do-report {:type :begin-test-ns :ns (the-ns 'user)})
+    (run! clojure.test/test-var serial)
+    (doseq [f (mapv (fn [v] (future (let [out (java.io.StringWriter.)]
+                                      (binding [clojure.test/*test-out* out] (clojure.test/test-var v))
+                                      (str out))))
+                    parallel)]
+      (print @f) (flush))
+    (let [{:keys [fail error] :as counts} @clojure.test/*report-counters*]
+      (clojure.test/do-report (assoc counts :type :summary))
+      (System/exit (if (zero? (+ fail error)) 0 1)))))

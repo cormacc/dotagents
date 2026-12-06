@@ -668,5 +668,22 @@
     (is (zero? exit) (str out err))
     (is (re-find #"Ran [1-9]\d* tests" out) "positive control: the plugin tests ran")))
 
-(let [{:keys [fail error]} (run-tests)]
-  (System/exit (if (zero? (+ fail error)) 0 1)))
+;; Each test owns its temporary tree, socket and child processes, and redefines no shared
+;; var, so the tests run at once on a bounded pool; most of their time is waiting on child
+;; processes and the slow-report sleeps. Each prints its report output whole when it ends.
+(let [vars (->> (ns-interns 'user) vals (filter (comp :test meta)) (sort-by (comp :line meta)))
+      pool (java.util.concurrent.Executors/newFixedThreadPool (.availableProcessors (Runtime/getRuntime)))]
+  (binding [clojure.test/*report-counters* (ref clojure.test/*initial-report-counters*)]
+    (clojure.test/do-report {:type :begin-test-ns :ns (the-ns 'user)})
+    (let [counters clojure.test/*report-counters*
+          run (fn [v] (let [out (java.io.StringWriter.)]
+                        (binding [clojure.test/*report-counters* counters clojure.test/*test-out* out]
+                          (clojure.test/test-var v))
+                        (str out)))]
+      (try
+        (doseq [f (.invokeAll pool (mapv (fn [v] ^Callable (fn [] (run v))) vars))]
+          (print (.get ^java.util.concurrent.Future f)) (flush))
+        (finally (.shutdown pool))))
+    (let [{:keys [fail error] :as counts} @clojure.test/*report-counters*]
+      (clojure.test/do-report (assoc counts :type :summary))
+      (System/exit (if (zero? (+ fail error)) 0 1)))))
