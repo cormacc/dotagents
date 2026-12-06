@@ -171,3 +171,12 @@ Seen 2026-12-06: herdr-app on macOS, connected remotely to the Linux host xps15.
 
 * Chores
 * Agent feedback
+** TODO ot archive leaves the task's entry in the TASKS.org table of contents :org_tasks:ot:bug:
+:PROPERTIES:
+:CUSTOM_ID: ae61696c-9896-4ab4-bfce-97fc5ef49f28
+:CREATED: [2026-12-06 Sun 23:56]
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 23:56]
+:END:
+`ot archive <id>` moves the subtree to TASKS.archive.org but leaves its link in the `* Table of Contents  :TOC_2_gh:noexport:` heading of TASKS.org. The link then points at a heading that no longer exists, and someone must remove it by hand. Evidence: fd92d8d removed two such entries by hand; on 2026-12-06 archiving 3091d510 left its TOC link at TASKS.org:22, removed by hand in 7ec2a79. Expected: ot archive removes the archived task (and its descendants) from a TOC_* heading in the source file, and ot unarchive adds it back or leaves regeneration to toc-org. Decide whether ot should regenerate the whole TOC or only remove matching links; check how ot create and ot move treat the TOC for consistency.
