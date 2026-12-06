@@ -6794,3 +6794,32 @@ CLOSED: [2026-12-06 Sun 17:45]
 :END:
 #+IMPORT: [[plan:2026-12-06-session-recall-refinements.org]]
 Link change-records to the local agent session logs (session ID and timestamp) and give agents a route to search and read those logs verbatim. Basis: https://hatchery.build/blog/the-bitter-lesson-for-agent-memory
+
+** DONE Cut the repository test suite runtime drastically :skill:herdr_orch:skill:org_tasks:
+CLOSED: [2026-12-06 Sun 21:57]
+:PROPERTIES:
+:CUSTOM_ID: 24b51eba-9ab9-42b2-8426-5169ca243d9d
+:CREATED: [2026-11-27 Fri 17:51]
+:STARTED: [2026-12-06 Sun 02:36]
+:ARCHIVED: [2026-12-06 Sun 21:57]
+:ARCHIVE_OLPATH: Agent feedback
+:END:
+:LOGBOOK:
+- Created [2026-11-27 Fri 17:51]
+- State "STARTED" from "TODO" [2026-12-06 Sun 02:36]
+- State "DONE" from "STARTED" [2026-12-06 Sun 21:57]
+:END:
+#+IMPORT: [[plan:2026-12-06-test-suite-runtime.org]]
+bb test takes 3 to 6 minutes, and herdr-orch.cli-test alone about two minutes. At that speed the suite does not work as a unit test suite: agents cannot run it per change, so they either wait or skip it. Find where the time goes (per-namespace and per-var timings, process spawns, sleeps, fake Herdr round trips, git fixture setup) and make the default suite fast enough to run after each change; move slow integration cases to a separate opt-in task. Related: 1123305c (single-var selection), 72344444 (env scrub).
+
+Origin:
+- cwd: /home/cormacc/dotfiles/agents
+- git: git@github.com:cormacc/dotagents.git @ main
+- timestamp: [2026-11-27 Fri 17:51]
+- sender: human (wide retro follow-up)
+
+Evidence:
+User direction after the 2026-11-27 wide retro: the suite is far too slow to be useful as a unit test suite. The retro found 2-6 minute runs repeated across about 11 sessions in one week.
+
+Progress 2026-12-06 (branch backlog-autonomous-2026-12-06): `OT_TEST_TIMING=N` added to the test runner (namespace wall times and N slowest vars). Baseline namespace wall times: herdr-orch.cli-test 64.3 s (already parallel), herdr-orch.hc-test 44.4 s (serial), herdr-orch.traits-test 7.4 s, herdr-orch.hc-prompt-test 5.7 s, every other namespace under 4 s. hc-test and traits-test now run their vars in parallel: hc-test 44.8 s -> 6.7 s (3 runs: 6.72, 6.68, 6.79 s; one serial control 44.8 s, `bb test-clojure herdr-orch.hc-test` wall time), traits-test about 2.3 s. `bb test-clojure` took 92 s after the change; full `bb test` 199 s, so about 107 s is in the non-Clojure suites, which were not profiled. Remaining Clojure cost is cli-test: its slowest var takes 15.5 s and 40 vars take more than 3.8 s each, mostly in subprocess and git fixture work. Open decision: which slow cli-test cases and script suites move to an opt-in integration task.
+Update 2026-12-06 (later): `bb test` runs its 26 commands in parallel (commit 4325b02): 202 s -> 90 s and 94 s; `bb test-clojure` (about 93 s) is the critical path. User direction: no opt-in split yet; first remove or speed up tests, preferring unit tests that state the design contract over tests that add maintenance. Measurements: herdr-orch.cli-test has 454 tests and about 700 `oh` subprocess calls (`call!`, `call-in!`, `start!`); one call costs about 300 ms uncontended (`bb` start and herdr-orch load about 135 ms, then work and nested fake-herdr processes); summed var time is 746 s on 20 cores, so the namespace is CPU-bound. 277 tests make 1-2 calls, mostly to check one refusal or one result shape. Heaviest themes by summed time: managed-modules 28 tests 117 s, worktree-remove 25 tests 37 s, collect-any 17 tests 24 s, close-abandon 7 tests 23 s. Script suites: test-herdr-org-tasks.bb 35 s, of which 10 supervisor tests run real-time probes of 2.3-3.8 s each; test-herdr-orch-tree.bb 16 s, of which two timing tests take 6.4 s and 3.2 s; test-pi-adapters 24 s runs the installed Pi.
