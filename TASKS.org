@@ -134,19 +134,6 @@ Follow-up from [[archive:b9d2a8f2-4380-492f-a8bc-9644afcba9c3][Emacs tabs in Her
 skills/design-source/scripts/figma-cdp.mjs is Node host code (CDP transport, input, argument parsing, download polling); every function that runs in the Figma page is in figma-page-snippets.mjs. The repository prefers Babashka for automation, and bb 1.13 has babashka.http-client.websocket built in: a probe on 2026-11-27 sent a CDP Runtime.evaluate to a Figma tab and received the result. Decide whether to port the host to bb and keep the snippets module as JavaScript that the bb host reads and sends as source text. Weigh: one scripting language across the repository against a working, dependency-free Node host; how bb would read the snippet sources (e.g. run node once to list them, or parse the module); keeping the snippet isolation test. A port must repeat the live checks against a Figma tab: select, props, deep click, single and multiple export, search with select-results, comments.
 
 * Fixes
-** STARTED Chromium live OOPIF test fails on macOS without a 127.0.0.2 loopback alias :ext:chromium:
-:PROPERTIES:
-:CUSTOM_ID: c63432ce-f066-4ba3-891c-3724deeeeb16
-:CREATED: [2026-12-04 Fri 20:12]
-:STARTED: [2026-12-06 Sun 02:06]
-:HANDOFF: Fix on branch backlog-autonomous-2026-12-06: the swap navigation uses oopif-swap.test mapped by --host-resolver-rules to 127.0.0.1. Verified on Linux (5 of 5 runs passed the swap step). Next: run CHROMIUM=... bash pi/extensions/chromium/test.sh on macOS, then mark DONE.
-:END:
-:LOGBOOK:
-- Created [2026-12-04 Fri 20:12]
-- State "STARTED" from "TODO" [2026-12-06 Sun 02:06]
-:END:
-The cross-origin iframe test in pi/extensions/chromium/browser.test.ts navigates to 127.0.0.2, which macOS does not route without an lo0 alias, so CHROMIUM=... bash pi/extensions/chromium/test.sh fails there. Seen before and after the chrome://inspect attach and viewport change (design/log/2026-11-28-chromium-cdp-updates.org).
-
 ** TODO Chromium live test: browser_pick in the cross-origin frame sometimes returns null :ext:chromium:
 :PROPERTIES:
 :CUSTOM_ID: 890d9630-7cc0-4eb3-976c-302afc802078
