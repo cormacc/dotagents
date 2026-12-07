@@ -133,6 +133,40 @@ Follow-up from [[archive:b9d2a8f2-4380-492f-a8bc-9644afcba9c3][Emacs tabs in Her
 :END:
 skills/design-source/scripts/figma-cdp.mjs is Node host code (CDP transport, input, argument parsing, download polling); every function that runs in the Figma page is in figma-page-snippets.mjs. The repository prefers Babashka for automation, and bb 1.13 has babashka.http-client.websocket built in: a probe on 2026-11-27 sent a CDP Runtime.evaluate to a Figma tab and received the result. Decide whether to port the host to bb and keep the snippets module as JavaScript that the bb host reads and sends as source text. Weigh: one scripting language across the repository against a working, dependency-free Node host; how bb would read the snippet sources (e.g. run node once to list them, or parse the module); keeping the snippet isolation test. A port must repeat the live checks against a Figma tab: select, props, deep click, single and multiple export, search with select-results, comments.
 
+** STARTED Tidy the single agent profile and adopt deferred tool exposure, measured with a replay harness :pi:
+:PROPERTIES:
+:CUSTOM_ID: 42aea94a-20fe-4fb4-9af7-4978d9a189e5
+:CREATED: [2026-12-06 Sun 23:14]
+:STARTED: [2026-12-07 Mon 00:01]
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 23:14]
+- State "STARTED" from "TODO" [2026-12-07 Mon 00:01]
+:END:
+#+IMPORT: [[plan:2026-12-06-lean-frontier-profile.org]]
+Evaluate and adopt the Freehand findings (arXiv 2612.02442) for frontier models, with an A/B measurement. Keep boundary rules and keep the current profile for small and local models.
+
+** TODO [#D] Per-model or per-tier profile extensions :pi:
+:PROPERTIES:
+:CUSTOM_ID: edad9f74-cf2b-47b8-9fe0-f2c0ff6d9d19
+:CREATED: [2026-12-06 Sun 23:26]
+:BLOCKED-BY: task:0a1f5823-43d4-4a52-8864-d5da0d5db91a
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 23:26]
+:END:
+Follow-up to [[task:42aea94a-20fe-4fb4-9af7-4978d9a189e5][Tidy the single agent profile and adopt deferred tool exposure]]. Start only when the local inference infrastructure leaves maintenance. Question: does a per-model or per-tier profile (rules, tools, or the meter) improve on the tidied single profile? Reuse the replay harness in [[plan:2026-12-06-lean-frontier-profile.org]], with a local-model arm (`lemonade/Qwen3.8-27B-GGUF-Q4_K_M`, at least 2 ABAB rounds). Mechanism if needed: a `before_agent_start` handler that edits `systemPromptOptions.sections` and `selectedTools` by model (Pi 1.8.0 `docs/extensions.md`); first confirm that the sections hold the `AGENTS.md` text as a separate, editable entry. `/model` must switch the profile at the next run, and an unknown model must get the default profile.
+
+** TODO [#C] Experiment: does the meter replace the 150k compaction rule? :pi:
+:PROPERTIES:
+:CUSTOM_ID: d5aadd08-7218-4c6c-a7d2-77bf0d09552e
+:CREATED: [2026-12-07 Mon 15:22]
+:END:
+:LOGBOOK:
+- Created [2026-12-07 Mon 15:22]
+:END:
+Test whether a model-visible meter (`pi/extensions/meter/`) makes Opus 5.5 manage its own context without the 150k compaction rule in `home/AGENTS.md` section Context management. Evidence for the rule: commit `e64b53b` (Opus compacted 4 times in 26 sessions without it). Needs replay tasks long enough to pass 150k context; the replay set in [[plan:2026-12-06-lean-frontier-profile.org]] peaks well below that. Arms: rule without meter (current) against meter without rule; measure compactions, context-edit calls, peak context and pass rate.
+
 * Fixes
 ** TODO Chromium live test: browser_pick in the cross-origin frame sometimes returns null :ext:chromium:
 :PROPERTIES:

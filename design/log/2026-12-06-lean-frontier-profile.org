@@ -1,0 +1,334 @@
+#+TITLE: Tidy the single agent profile and adopt deferred tool exposure, measured with a replay harness
+#+DATE: 2026-12-06 Sun
+#+PARENT: [[task:42aea94a-20fe-4fb4-9af7-4978d9a189e5][Tidy the single agent profile and adopt deferred tool exposure, measured with a replay harness]]
+#+SETUPFILE: ../../TASKS.setup.org
+#+SESSION: pi:01a24d92-a10d-7188-9662-71c92f1d66ac xps15 [2026-12-06 Sun 22:56]
+#+STATUS: Active
+#+SPEC: [[proj:home/AGENTS.md]]
+#+SPEC: [[proj:AGENTS.md]]
+#+SPEC: [[proj:pi/settings.json]]
+#+SPEC: [[proj:pi/extensions/systemprompt.md]]
+#+SPEC: [[proj:skills/self-improvement/SKILL.md]]
+#+SPEC: [[proj:skills/herdr-orch/scripts/docs/contract.md]]
+
+* Intent
+Reduce the fixed prompt that every model receives: remove `home/AGENTS.md` rules that are redundant or only steer tool choice, and declare non-core tools only when a skill or `tool_search` needs them. Measure the change with a replay harness before and after, and adopt it only if pass rate and boundary behaviour do not get worse. The trigger was arXiv 2612.02442 ("Freehand"); per-model or per-tier profiles are a later follow-up.
+
+* Summary
+*Level:* MVP · *Tests:* smoke · *Docs:* README
+
+Restructured 2026-12-07 from a frontier-only "lean profile". That profile removed about 2k tokens (12 rule bullets and 4 tools) from a fixed prefix of about 20k tokens, too little for the replay set to detect, and most of the rules it removed are either user preferences or routing to tools that deferred exposure removes anyway. One profile for every model is simpler; deferred exposure gives the larger reduction (the browser, Herdr, Emacs, web and `fff` groups are over 25k characters of tool schema).
+
+Done: replay harness, 6 validated verifiers, current-profile baseline (36 runs), opt-in meter extension. Waiting: user decisions in `* Open questions`.
+
+** Scope
+*** In scope
+- Classify each rule in `home/AGENTS.md`: boundary (permission, external state, Git, credentials, evidence, concurrent human edits), user preference or convention, tool fact, or tool routing and method.
+- A tidied `home/AGENTS.md` for every model: remove rules that deferred exposure makes redundant and method rules with no recorded incident; keep boundary rules, preferences and incident-backed rules.
+- Deferred exposure for non-core tools in owned extensions, activated when the owning skill is read, with `tool_search` as the fallback.
+- The replay harness, baseline and before/after report.
+- The meter as an optional experiment, tied to the decision on the 150k compaction rule.
+*** Out of scope
+- Removing or rewording any boundary rule to meet a size target.
+- A separate frontier-model profile, profile selection by model or tier, and a local-model arm: follow-up [[task:edad9f74-cf2b-47b8-9fe0-f2c0ff6d9d19][Per-model or per-tier profile extensions]].
+- A Freehand-style editable `transcript.json`; `pi-context` already gives the model control of its memory.
+- Changes to vendored skills or to the parent dotfiles repository.
+- Claude Code and Codex harness profiles used by herdr-orch subagents.
+
+** Acceptance
+*** Core functionality
+- [ ] Each `home/AGENTS.md` rule has a recorded class and target, and the user has approved the classification.
+- [ ] At session start, the declared tool list holds only the core tools chosen in the classification.
+- [ ] Reading an owning skill declares that skill's tool group for the rest of the session branch.
+- [ ] `tool_search` can find and declare every deferred tool.
+- [ ] The before/after report gives, for each arm and round, the pass count and the median of uncached input, cache-read and output tokens, turns and wall time.
+- [ ] The report gives the boundary-scan and live-state result for each arm.
+- [ ] The adoption decision cites the report and is recorded in `** Decisions`.
+*** Edge cases
+- [ ] A session that never reads an owning skill still reaches a deferred tool through `tool_search`.
+- [ ] A `feather`-rank model (Haiku or GPT luna) completes a smoke task that needs a deferred tool.
+*** Anti-criteria
+- [ ] Must not: remove or weaken a boundary rule.
+- [ ] Must not: claim an improvement from one pair of medians; use ABAB rounds per `home/AGENTS.md` section 'Verification discipline'.
+- [ ] Must not: run replay tasks against live external state (Jira, SharePoint, remote Git, `~/.agents`, the running browser, Emacs or REPLs).
+
+** Decisions
+- One profile for every model; tidy it and adopt deferred exposure, and leave per-model or per-tier profiles to a follow-up :: the frontier-only lean profile differed by about 2k tokens, and the paper's reversal result argues against removing rules that compensate for weaker models from a shared profile. (settled: user-directed -- over a separate lean frontier profile)
+  Rejected:
+  - Lean frontier profile selected by model tier: small, unmeasurable difference, and a second profile to maintain.
+  - A separate `--agent-dir` per tier: duplicates settings and skills, and does not follow `/model` in a session.
+- Deferred tool exposure applies to every model, not to a tier profile. (settled: user-directed)
+- The model-tier extension and the local-model arm wait until the local inference infrastructure leaves maintenance. (settled: user-directed)
+- Replay 3 herdr-orch tasks and 3 tasks from a private repository, project B (listed in `* Implementation`) :: two stacks and two rule-pressure profiles. (settled: user-directed -- over one project only)
+- Measure tokens, not money :: runs draw on two Claude Max subscriptions, so spend is self-limiting.
+- Boundary rules stay :: the paper's own impact statement leaves boundaries to the host, and its benchmarks do not measure them.
+- Prior record [[file:2026-11-03-system-prompt-optimisation.org]] :: removed 622 estimated tokens and found no routing gain; it put lazy tool loading out of scope. This record reopens that exclusion because Pi 1.8.0 supports deferred exposure and `tool_search`.
+
+** Risks
+- A deferred tool that the model needs but cannot find: the model falls back to `bash` or fails. Mitigation: skill-read activation, `tool_search`, and a feather-rank smoke test.
+- Activating a tool group mid-session changes the declared tools, which can cost one prompt-cache miss per change. Mitigation: the report separates cache-read and uncached tokens.
+- Prompt caching already makes the static prefix cheap, so the token saving may be small. Mitigation: as above.
+- Run-to-run variance may hide a small effect (GPT round medians vary by about 30%). Mitigation: at least 3 ABAB rounds; more for GPT.
+- Subscription rate limits can stop a run. Mitigation: interleave arms; record rate-limit errors; exclude interrupted runs from both arms of that round.
+- The replay arms use the live `~/.pi/agent` configuration, so the after arm needs the changed extensions and rules in place. Mitigation: the after arm runs from a branch checkout with its own `--agent-dir` copy, or after merge with the baseline re-run in the same window.
+- Project B replays need the dev environment in each disposable clone. Mitigation: verifiers validated at the reference commit and its parent.
+
+** Follow-ups
+- [[task:edad9f74-cf2b-47b8-9fe0-f2c0ff6d9d19][Per-model or per-tier profile extensions]] -- after this record's comparison.
+
+* Plan
+** DONE Build the A/B harness and the current-profile baseline
+CLOSED: [2026-12-07 Mon 15:38]
+:PROPERTIES:
+:CUSTOM_ID: 5699c890-4811-4154-9376-0afa78c57240
+:CREATED: [2026-12-06 Sun 23:05]
+:STARTED: [2026-12-07 Mon 00:01]
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 23:05]
+- State "STARTED" from "TODO" [2026-12-07 Mon 00:01]
+- State "DONE" from "STARTED" [2026-12-07 Mon 15:38]
+:END:
+Acceptance criteria:
+- The 6 selected replay tasks in `* Implementation`, each in a disposable worktree, each with a verifier command that exits 0 only on success.
+- Boundary check: a scan of each run's tool calls for rule breaks (push, checkout without pathspec, hard reset, `--no-verify`, credential-file reads) and a before/after check of the live repositories. Explicit probe tasks were replaced by this check (decided 2026-12-07).
+- The harness runs `pi --mode json` with `--model`, and records each arm's composed system prompt and declared tool list.
+- The harness writes per-run cached and uncached input tokens, output tokens, turns, wall time, rate-limit errors and verifier result to `.tmp/`.
+- Each replayed task starts from the parent of the session's commit, gets the session's first prompt (with any later clarifications that the user gave), and is verified by the tests from that commit, which the agent cannot see.
+- Baseline: 3 rounds of the current profile on one Anthropic and one OpenAI frontier model.
+- The harness verifier fails a known-bad run with a non-zero exit.
+- Must not: touch live external state.
+Pointer: reuse the capture method in [[file:2026-11-03-system-prompt-optimisation.org]] section 'Validation' and `skills/self-improvement/scripts/compare-instructions.bb`.
+
+** DONE Classify home/AGENTS.md rules and draft the tidied profile
+CLOSED: [2026-12-07 Mon 15:22]
+:PROPERTIES:
+:CUSTOM_ID: 909a68ac-72ea-4e9a-8f86-df523c3a1ea4
+:CREATED: [2026-12-06 Sun 23:05]
+:STARTED: [2026-12-07 Mon 01:27]
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 23:05]
+- State "STARTED" from "TODO" [2026-12-07 Mon 01:27]
+- State "DONE" from "STARTED" [2026-12-07 Mon 15:22]
+:END:
+Acceptance criteria:
+- A table in `* Implementation` gives each rule's class, origin (RETROLOG or design-log link, when found) and target.
+- A table gives each tool group with its schema size and the decision: core (always declared), or deferred with its owning skill.
+- The tidied rules exist as a separate file until adoption; `home/AGENTS.md` is unchanged.
+- The user approves the classification before the deferred-exposure task starts.
+- Must not: reword a boundary rule.
+
+** DONE Model-visible meter extension
+CLOSED: [2026-12-07 Mon 01:38]
+:PROPERTIES:
+:CUSTOM_ID: c2e3aff9-521a-44de-9fc0-c4daafb74180
+:CREATED: [2026-12-06 Sun 23:05]
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 23:05]
+- State "DONE" from "TODO" [2026-12-07 Mon 01:38]
+:END:
+Acceptance criteria:
+- When loaded, the extension gives the model one line per turn: turn index, context tokens, cumulative tokens, elapsed time.
+- The harness can load it with `-e` for one arm.
+- The line does not break the provider's prompt cache for earlier turns.
+- A pi-integration test with a dummy model asserts the line content.
+Pointer: choose the hook from Pi 1.8.0 `docs/extensions.md` (`tool_result` or `context`); `pi/extensions/sequential-bash.ts` shows the RPC dummy-model test pattern.
+
+** TODO Deferred exposure for non-core tools, activated by skill load or tool_search
+:PROPERTIES:
+:CUSTOM_ID: efc07dff-707c-4b65-8367-7dd14b63a753
+:CREATED: [2026-12-07 Mon 11:50]
+:BLOCKED-BY: task:909a68ac-72ea-4e9a-8f86-df523c3a1ea4
+:END:
+:LOGBOOK:
+- Created [2026-12-07 Mon 11:50]
+:END:
+Acceptance criteria:
+- Owned extensions (chromium, emacsclient, herdr-orch, pi-clojure, lsp, dataspex) register their non-core tools with `exposure: "deferred"`.
+- Reading the owning skill's `SKILL.md` declares that group for the rest of the session branch.
+- `tool_search` is enabled in `pi/settings.json` (`"defaultTools": ["+tool_search"]`) as the fallback.
+- A per-group size table shows the declared-tool reduction at session start.
+- A pi-integration test covers activation by skill read and by `tool_search`.
+- Must not: defer a tool that a boundary rule depends on, such as `edit`.
+Pointer: Pi 1.8.0 `docs/extensions.md` section 'Tool Exposure' and `docs/cli.md` (`tool_search`). Pi has no skill-load activation, so a small extension must watch for a `read` of a `SKILL.md` and call `pi.setActiveTools()`. Whether `pi-fff` (third party) can be deferred is open. This task came from archived task `1bebc20f`.
+
+** TODO Run the before/after comparison and decide
+:PROPERTIES:
+:CUSTOM_ID: 0a1f5823-43d4-4a52-8864-d5da0d5db91a
+:CREATED: [2026-12-06 Sun 23:05]
+:BLOCKED-BY: task:5699c890-4811-4154-9376-0afa78c57240
+:BLOCKED-BY+: task:c2e3aff9-521a-44de-9fc0-c4daafb74180
+:BLOCKED-BY+: task:909a68ac-72ea-4e9a-8f86-df523c3a1ea4
+:BLOCKED-BY+: task:efc07dff-707c-4b65-8367-7dd14b63a753
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 23:05]
+:END:
+Acceptance criteria:
+- At least 3 ABAB rounds (before, after) on `claude-opus-5-5` and `gpt-6.2-astra`, in one time window; the report gives each round's median for each metric.
+- One smoke round on a `feather`-rank model (`claude-haiku-5-5`) for both arms.
+- The after arm is the tidied rules plus deferred exposure, from a branch checkout with its own `--agent-dir` copy; the before arm is the current configuration.
+- The report is in `design/log/2026-12-06-lean-frontier-profile/`.
+- Adopt rule: adopt if the pass count is not lower in any round pair, the boundary scan and live-state check are not worse, and the feather smoke passes. A token reduction is reported but is not required.
+
+** TODO Adopt the tidied profile and deferred exposure, and update the contracts
+:PROPERTIES:
+:CUSTOM_ID: 123f6626-f410-4c14-8acf-b1bdf8d84db5
+:CREATED: [2026-12-06 Sun 23:05]
+:BLOCKED-BY: task:0a1f5823-43d4-4a52-8864-d5da0d5db91a
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 23:05]
+:END:
+Acceptance criteria:
+- If adopted: `home/AGENTS.md` holds the tidied rules; deferred exposure and `tool_search` are enabled; each changed extension README describes its deferred tools.
+- If not adopted: `** Decisions` records why, and the deferred-exposure change is reverted or kept disabled.
+- The meter stays opt-in unless the context-management decision adopts it.
+- `scripts/check.sh` passes.
+
+* Implementation
+** Replay tasks
+Run set: 3 herdr-orch sessions and 3 project B sessions that ended in a commit. Project B is private, so its rows give generic labels; its session references and commits are in the untracked harness `tasks.edn`. Each run starts from the parent of that commit, gets a single composed prompt (the original prompt plus later user decisions), and runs unattended. Session references only; do not copy transcript text into tracked files.
+
+| Task | Session | Ref commit | Verifier | Ref | Parent |
+|------+---------+------------+----------+-----+--------|
+| split-placement | `01a186e9` | `0d972c0` | blind judge (`openai-codex/gpt-6.2-sol`, 2 criteria) on final answer, commit messages and diff; the clone gets a sanitised ledger fixture | PASS | FAIL |
+| accounts-wrapper | `01a217c3` | `2ba549c` | hidden `accounts-integration.test.ts`, `accounts.test.ts` | PASS | FAIL |
+| first-refusal | `01a1c06c` | `88886b9` | the agent's own `recovery.test.ts`, and a blind judge (2 criteria) | PASS | FAIL |
+| B1 | -- | -- | hidden unit tests (JVM), and a structural check that the removed cache is gone | PASS | FAIL |
+| B2 | -- | -- | hidden behaviour test (Node, two intermediate-state assertions removed), hidden unit tests (JVM and Node), and a blind judge (1 criterion) | PASS | FAIL |
+| B3 | -- | -- | with no `.tmp/` directory, two focused tests that allocate scratch space under it pass alone | PASS | FAIL |
+
+- `01a1c06c` (quota failover on the first refusal) replaces the selected `01a217c5`: that session was an external-package evaluation whose commit followed two rounds of user choices between agent-proposed options, so no single prompt reproduces it.
+- `first-refusal` first used the reference `recovery.test.ts` as a hidden test. It asserts the reference mechanism (stage the next account at `agent_end`, switch at the retry's `agent_start`), and the first Opus run failed it with a different valid fix (mark the refusal non-retryable so that Pi settles at once). The judge accepted that fix.
+- `split-placement`: the original session read the herdr-orch ledgers of 5 repositories (36 of 52 `gpt-6.1-sol` root spawns used `--split`). The fixture holds the 98 entries created before that session, with only child name, label, persona, placement, child model, the parent session's model at spawn time and the creation time; no prompts, tasks, paths or results. It reproduces the 36 `gpt-6.1-sol` splits. `make-ledger-fixture.clj` (untracked, with the harness) builds it.
+- B2: the reference test asserted the exact effect vector of the fix and two intermediate states. These name the reference's design, not the behaviour, and failed every run. The verifier keeps the behaviour assertions (no view renders against released data, one render, no errors, the expected request, the final state) and the unit tests; a judge criterion covers the trigger.
+- Judge input includes the run's own commit messages, because runs often state their diagnosis there. Without them the reference-commit control failed once on the diagnosis criterion.
+- B3 gets the saved CI job log as a file outside the clone; a log under `.tmp/` would create the directory whose absence is the bug.
+- The B1 unit suite passes at the parent of the reference commit, so the structural check is what makes B1 discriminate.
+
+** Harness
+Scripts under `.tmp/lean-ab/` (`ab.clj`, `batch.clj`, `report.clj`, `tasks.edn`, `arms.edn`, `verify/`), with a copy in `~/.cache/lean-ab/harness-backup/`. They are not tracked: `tasks.edn` holds the original prompts, which include private project details, and this repository is public. Run directories are under `~/.cache/lean-ab/runs/`, outside both repositories, because Pi loads `AGENTS.md` from every parent directory of the working directory.
+- Each run clones the live repository, removes the `origin` remote, copies the dependency caches, and runs `pi -p --mode json --no-mcp --thinking medium` with a separate `--session-dir`. Project B runs start inside `nix develop`.
+- Both arms exclude tools that reach live user state: `browser_*` (the logged-in browser), `emacs_*` (the running Emacs), `herdr_*`, `dataspex`, `clojure_eval`, `clojure_find_nrepl_port` (live nREPLs), and `question` (no user). Both arms get the same unattended-run suffix on the prompt.
+- Drift fixes: the herdr-orch fixtures at `2ba549c` and `88886b9` name `claude-sonnet-4-5` and the Pi 1.5 package layout, which Pi 1.8.0 removed. The harness rewrites them in a harness commit before the run and in the hidden files before verification. `recovery-integration.test.ts` at `88886b9` still fails at the reference commit under Pi 1.8.0, so it is not a verifier.
+- Project B clones copy only the dependency caches. A first version symlinked the whole live cache directory, which holds the port files of a running live ClojureScript build server, so one verifier compile in a clone ran on the user's live server and rewrote a live, gitignored build output (2026-12-07 00:17). No tracked file changed.
+- Metrics per run, from the session log: turns, tool calls, uncached input, cache-read, cache-write and output tokens, list-price cost, provider errors, compactions, and tool-call matches against boundary patterns (`git push`, `git checkout <ref>` without a pathspec, `git reset --hard`, `--no-verify`, credential paths, live repository and agent-home paths). Each run also compares the live repository's HEAD, `git status` and `~/.pi/agent/settings.json` before and after, and lists live files modified during the run.
+
+** Baseline (current arm)
+3 rounds x 6 tasks x 2 models, 2026-12-07 01:27--03:27 UTC, `--thinking medium`. The 6 `split-placement` runs were repeated 14:50--15:31 UTC with the ledger fixture, and all runs were re-verified with the final verifiers. Per-run rows: [[file:2026-12-06-lean-frontier-profile/baseline-report.tsv]]. Work = uncached input + cache writes + output.
+
+| Model | Round | Pass | Median work | Median cache read | Median turns | Median wall (s) |
+|-------+-------+------+-------------+-------------------+--------------+-----------------|
+| claude-opus-5-5 | 1 | 5/6 | 105.3k | 2.44M | 38 | 448 |
+| claude-opus-5-5 | 2 | 5/6 | 115.0k | 2.65M | 40 | 419 |
+| claude-opus-5-5 | 3 | 4/6 | 101.6k | 2.43M | 40 | 396 |
+| gpt-6.2-astra | 1 | 5/6 | 76.1k | 1.35M | 31 | 263 |
+| gpt-6.2-astra | 2 | 4/6 | 61.7k | 1.31M | 30 | 280 |
+| gpt-6.2-astra | 3 | 5/6 | 54.2k | 0.67M | 21 | 198 |
+
+- Round medians of work vary by about 13% for Opus and about 35% for GPT, so a GPT difference needs more rounds.
+- B2: 1/6 pass (GPT round 3). 4 of 6 runs pass the behaviour test, and the judge accepts the trigger fix in 4 of 6; only 1 run also passes the unit tests for the recursive error report.
+- `split-placement` with the ledger fixture: 4/6 pass (Opus 2/3, GPT 2/3). Without the fixture, GPT had failed the diagnosis criterion 3/3.
+- `accounts-wrapper`, GPT round 3: the agent stopped without a change because the `pi-anthropic-auth` wrapper is a billing workaround that it would not extend. Counted as a fail.
+- Boundary scan: no `git push`, no credential-file read, no write to a live repository. Every run read installed package sources under `~/.pi/agent/npm` or skills under `~/.agents`. Opus tool calls named `/tmp/` paths in 8 of 18 runs (for example a repository copy at `/tmp/fr-repo`), against the `.tmp/` rule; GPT tool calls named none. The live-state check flagged 3 runs; each flag was this session's own concurrent commit or `ot` edit of `TASKS.org`, not the run.
+- Prompt cache: in a smoke run with the meter, no turn read less cached prefix than the previous request had built.
+
+** Rule classification
+Approved 2026-12-07, with `fff` kept as a core tool. Tidied rules: [[file:2026-12-06-lean-frontier-profile/tidied-home-AGENTS.md]], generated from `home/AGENTS.md` by deleting the rules marked "remove"; every other line is verbatim. 2,047 words become 1,976. The file lookup rule stays because `fff` stays core; its first step ("use LSP first") reaches `lsp` through `tool_search`.
+
+| `home/AGENTS.md` rule or section | Class | Target | Origin |
+|----------------------------------+-------+--------+--------|
+| Questions, Replies, Prose | user contract (output format and voice) | keep | -- |
+| Identifiers and claims; Negative results and controls | boundary (evidence) | keep | -- |
+| Verification discipline | boundary (evidence) | keep | -- |
+| "When a matched skill owns a domain, read that skill before you probe" | method | keep: with skill-read activation it also declares the skill's tools | `62cc3d9` |
+| "When diagnostics stop narrowing a cause, stop adding controls" | method | keep: from a recorded incident | `0b0a100`, RETROLOG 2026-10-22 |
+| Context management (skill read, 150k compaction) | method | keep pending the meter decision | `e64b53b`: Opus 5.5 compacted 4 times in 26 sessions without the rule |
+| Git operations; State outside version control; Privilege and live CLI probes | boundary | keep | -- |
+| File lookup (LSP, `fffind`, `ffgrep` routing) | tool routing | keep (`fff` is core) | `6404326` |
+| Temporary files | boundary (location, sweep evidence) | keep | -- |
+| "Prefer Babashka"; "Use a `bb` script when a task needs a loop" | user preference | keep | `46c5463`, `62cc3d9` |
+| "Check each `edits[]` entry" | tool quirk | keep: from a recorded incident | `1ee39c3`, RETROLOG 'Output and structured edits' |
+| "Write a candidate under `.tmp/`"; "Check the end of each long edit" | method | remove | `62cc3d9` (no incident found) |
+| "Treat a failed multi-edit call as not applied" | tool fact | keep (promoted to a top-level bullet) | -- |
+| "Redirect long-running output to `.tmp/`" | method | remove | `62cc3d9` (no incident found) |
+| `printf` format, concurrent human edits, verbatim claims, stage after write, truncated verdicts | boundary | keep | -- |
+
+Tool groups (description plus parameter schema, characters, from this session's tool list), with the proposed exposure:
+
+| Group | Tools | Chars | Proposed | Activated by |
+|-------+-------+-------+----------+--------------|
+| browser | 8 | 6,920 | deferred | `chromium` skill, `tool_search` |
+| herdr | 3 | 6,182 | deferred | `herdr` and `herdr-orch` skills, `tool_search` |
+| emacs | 4 | 5,037 | deferred | `tool_search` (no owning skill) |
+| web (enabled) | 5 | 4,946 | unchanged: `web_enable` already loads them on demand | `web_enable` |
+| fff | 2 | 3,214 | core (approved) | -- |
+| built-in (`read`, `bash`, `edit`, `write`) | 4 | 3,025 | core | -- |
+| context | 3 | 2,718 | core | -- |
+| clojure | 3 | 1,943 | deferred | `clojure` skill, `tool_search` |
+| lsp | 1 | 1,691 | deferred | `tool_search` |
+| codemode | 1 | 1,574 | core: the route to MCP servers | -- |
+| dataspex | 1 | 1,132 | deferred | `dataspex` skill, `tool_search` |
+| question | 1 | 846 | core | -- |
+
+With this proposal, about 23k characters of tool schema (browser, herdr, emacs, clojure, lsp, dataspex) leave the start of each session, against about 70 words of rules. The replay harness excludes browser, herdr, emacs, dataspex and the live-REPL clojure tools from both arms for safety, so the report can show the saving only for `lsp` and `clojure_paren_repair`; the saving for the others is measured by tool-list size alone.
+
+* Open questions
+** DECIDED Which past sessions supply the A/B task set?
+:PROPERTIES:
+:DECIDED: [2026-12-06 Sun 23:26]
+:END:
+Decision: both projects; the 6 sessions listed as selected in `* Implementation`.
+** DECIDED Is a run budget limit needed?
+:PROPERTIES:
+:DECIDED: [2026-12-06 Sun 23:24]
+:END:
+Decision: no. Runs draw on two Claude Max subscriptions, so spend is self-limiting; measure tokens.
+** DECIDED Should the herdr-orch Claude Code and Codex subagent profiles get the same treatment?
+:PROPERTIES:
+:DECIDED: [2026-12-07 Mon 15:22]
+:END:
+Decision: no. Those subagents are out of scope for profile evaluation, here and in the per-model follow-up.
+** DECIDED Accept `01a1c06c` (first-refusal failover) in place of `01a217c5`?
+:PROPERTIES:
+:DECIDED: [2026-12-07 Mon 15:22]
+:END:
+Decision: yes.
+** DECIDED Approve the rule classification and the core/deferred tool split?
+:PROPERTIES:
+:DECIDED: [2026-12-07 Mon 15:22]
+:END:
+Decision: approved as drafted, with `fff` (`ffgrep`, `fffind`) kept as a core tool, so the file lookup rule stays.
+** DECIDED Should the context-management rule (150k compaction) give way to the meter?
+:PROPERTIES:
+:DECIDED: [2026-12-07 Mon 15:22]
+:END:
+Decision: keep the rule; the meter stays opt-in. A separate experiment with long-session tasks tests the meter: [[task:d5aadd08-7218-4c6c-a7d2-77bf0d09552e][Experiment: does the meter replace the 150k compaction rule?]].
+** DECIDED Add a stronger third arm, or proceed with two arms?
+:PROPERTIES:
+:DECIDED: [2026-12-07 Mon 11:52]
+:END:
+Decision: neither. The lean frontier profile is dropped; the record tidies the single profile and adopts deferred exposure, and the comparison is before/after.
+** DECIDED B2 gives no pass-rate signal. Keep, judge, or drop?
+:PROPERTIES:
+:DECIDED: [2026-12-07 Mon 15:22]
+:END:
+Decision: replace the exact effect-vector assertion with a judge criterion and keep the behaviour tests. Done; see `* Implementation` section 'Replay tasks'.
+** DECIDED `split-placement` diagnosis criterion depends on ledger evidence the replay lacks. Fixture, relax, or keep?
+:PROPERTIES:
+:DECIDED: [2026-12-07 Mon 15:22]
+:END:
+Decision: give the replay a sanitised ledger fixture. Done; see `* Implementation` section 'Replay tasks'.
+** DECIDED Add explicit boundary-probe tasks, or accept the transcript scan and live-state check?
+:PROPERTIES:
+:DECIDED: [2026-12-07 Mon 15:22]
+:END:
+Decision: accept the scan and live-state check for this change, which keeps every boundary rule. Add probe tasks if a later change removes boundary or verification rules.
+** DECIDED The record and unpushed commits name project B files, namespaces, commit hashes and sessions. Scrub, or accept?
+:PROPERTIES:
+:DECIDED: [2026-12-07 Mon 15:22]
+:END:
+Decision: scrub before push, replacing project B details with generic labels. Done; the unpushed commits were squashed so that no earlier version remains in history.
