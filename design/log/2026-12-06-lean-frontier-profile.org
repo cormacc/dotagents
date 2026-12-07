@@ -19,7 +19,7 @@ Reduce the fixed prompt that every model receives: remove `home/AGENTS.md` rules
 
 Restructured 2026-12-07 from a frontier-only "lean profile". That profile removed about 2k tokens (12 rule bullets and 4 tools) from a fixed prefix of about 20k tokens, too little for the replay set to detect, and most of the rules it removed are either user preferences or routing to tools that deferred exposure removes anyway. One profile for every model is simpler; deferred exposure gives the larger reduction (the browser, Herdr, Emacs, web and `fff` groups are over 25k characters of tool schema).
 
-Done: replay harness, 6 validated verifiers, current-profile baseline (36 runs), opt-in meter extension. Waiting: user decisions in `* Open questions`.
+Done: replay harness, 6 validated verifiers, current-profile baseline (36 runs), opt-in meter extension, deferred exposure with skill-read activation (on branch `tidy-profile-after`, not live). Next: the before/after comparison.
 
 ** Scope
 *** In scope
@@ -136,14 +136,18 @@ Acceptance criteria:
 - A pi-integration test with a dummy model asserts the line content.
 Pointer: choose the hook from Pi 1.8.0 `docs/extensions.md` (`tool_result` or `context`); `pi/extensions/sequential-bash.ts` shows the RPC dummy-model test pattern.
 
-** TODO Deferred exposure for non-core tools, activated by skill load or tool_search
+** DONE Deferred exposure for non-core tools, activated by skill load or tool_search
+CLOSED: [2026-12-07 Mon 16:05]
 :PROPERTIES:
 :CUSTOM_ID: efc07dff-707c-4b65-8367-7dd14b63a753
 :CREATED: [2026-12-07 Mon 11:50]
 :BLOCKED-BY: task:909a68ac-72ea-4e9a-8f86-df523c3a1ea4
+:STARTED: [2026-12-07 Mon 15:53]
 :END:
 :LOGBOOK:
 - Created [2026-12-07 Mon 11:50]
+- State "STARTED" from "TODO" [2026-12-07 Mon 15:53]
+- State "DONE" from "STARTED" [2026-12-07 Mon 16:05]
 :END:
 Acceptance criteria:
 - Owned extensions (chromium, emacsclient, herdr-orch, pi-clojure, lsp, dataspex) register their non-core tools with `exposure: "deferred"`.
@@ -275,6 +279,25 @@ Tool groups (description plus parameter schema, characters, from this session's 
 | question | 1 | 846 | core | -- |
 
 With this proposal, about 23k characters of tool schema (browser, herdr, emacs, clojure, lsp, dataspex) leave the start of each session, against about 70 words of rules. The replay harness excludes browser, herdr, emacs, dataspex and the live-REPL clojure tools from both arms for safety, so the report can show the saving only for `lsp` and `clojure_paren_repair`; the saving for the others is measured by tool-list size alone.
+
+** Deferred exposure
+- The six owned extensions register their 20 non-core tools with `exposure: "deferred"`. `pi/extensions/tool-groups/` declares a group when a `read` of `<skill>/SKILL.md` succeeds or the input starts with `/skill:<skill>`; `groups.ts` holds the group table. Only deferred tools are declared, so a direct tool that the user switched off stays off.
+- `pi/settings.json` adds `"defaultTools": ["+tool_search"]`. With the live configuration and the branch tree, the active set at session start is `read`, `bash`, `edit`, `write`, `tool_search`, `question`, `web_enable`, `ffgrep`, `fffind`, the 3 context tools and `codemode`; `jira_*` was already deferred.
+- Schema size at session start (name, description and parameters, from `tool-groups.test.ts` against the installed Pi):
+
+| Group | Tools | Chars |
+|-------+-------+-------|
+| browser | 8 | 6,600 |
+| herdr | 3 | 6,062 |
+| emacs | 4 | 4,877 |
+| clojure | 3 | 1,823 |
+| lsp | 1 | 1,651 |
+| dataspex | 1 | 1,092 |
+| total | 20 | 22,105 |
+
+- `tool_search` loads its top matches up to its limit, not one group: a query "clojure nrepl eval" without a limit also loaded `browser_eval`.
+- The emacsclient pi-integration test calls `emacs_eval` directly, so it passes `--tools +emacs_eval`.
+- The work is on branch `tidy-profile-after`, and `main` stays at the before state, because `~/.pi/agent/extensions` links to this working tree: a change on `main` reaches live sessions and the before arm at once.
 
 * Open questions
 ** DECIDED Which past sessions supply the A/B task set?
