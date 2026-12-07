@@ -144,6 +144,8 @@ skills/design-source/scripts/figma-cdp.mjs is Node host code (CDP transport, inp
 :END:
 pi/extensions/chromium/browser.test.ts (test 'real CDP: cross-origin iframe routing...') asserts picked.details.result.id === 'pick-me' after childFrame.click('#pick-me'). On Linux with nix chromium, 2 of 7 runs on 2026-12-06 got null, including one run at the unchanged base commit, so the fault predates the 127.0.0.2 change (c63432ce). Probable cause: the click lands before the picker overlay attaches its listener, or the overlay intercepts the click. Find the cause and make the test deterministic.
 
+Not reproduced on macOS: on 2026-12-07, macOS 27.2.1 with Google Chrome 158.0.8127.108 passed 13 of 13 live runs (3 through test.sh, 10 through browser.test.ts directly), each with the pick assertion executed. Follow up on Linux with nix chromium, where the fault was seen.
+
 ** TODO Fix: /mcp login sign-in URL does not copy to the clipboard from herdr-app on macOS to xps15 :herdr:
 :PROPERTIES:
 :CUSTOM_ID: 7ad150f6-9fb3-417a-bcd6-38a69498dde0
