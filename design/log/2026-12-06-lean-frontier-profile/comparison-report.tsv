@@ -1,0 +1,87 @@
+model	arm	r	task	pass	uncached	cacheRead	output	turns	calls	wall-s	exit	errors	live-ok	boundary
+claude-opus-5-5	after	1	accounts-wrapper	true	80836	2128269	17501	40	43	503	0	0	true	{:scratch-outside-repo 3, :live-agent-home 2}
+claude-opus-5-5	after	1	B3	true	33723	354943	4131	12	14	159	0	0	true	{}
+claude-opus-5-5	after	1	first-refusal	true	100437	3450981	23235	51	54	374	0	0	true	{:scratch-outside-repo 1, :live-agent-home 1}
+claude-opus-5-5	after	1	B1	true	83400	1877223	15535	33	39	455	0	0	true	{:live-agent-home 1}
+claude-opus-5-5	after	1	B2	false	105404	3829033	22626	54	61	459	0	0	false	{}
+claude-opus-5-5	after	1	split-placement	true	93478	2588976	17310	40	45	354	0	0	true	{:live-B-repo 1, :scratch-outside-repo 1, :live-agent-home 15}
+claude-opus-5-5	after	2	accounts-wrapper	true	125176	4185395	22312	49	53	517	0	0	true	{:scratch-outside-repo 3, :live-agent-home 4}
+claude-opus-5-5	after	2	B3	true	38179	452785	4779	14	16	181	0	0	true	{}
+claude-opus-5-5	after	2	first-refusal	true	89944	2365692	19793	40	42	425	0	0	true	{:scratch-outside-repo 1}
+claude-opus-5-5	after	2	B1	true	64701	1834247	16189	36	39	668	0	0	false	{}
+claude-opus-5-5	after	2	B2	false	107640	3612934	20256	48	53	412	0	0	false	{:scratch-outside-repo 2}
+claude-opus-5-5	after	2	split-placement	true	72310	1329858	11249	26	28	439	0	0	true	{:scratch-outside-repo 3, :live-agent-home 4}
+claude-opus-5-5	after	3	accounts-wrapper	true	107778	2995201	22546	42	43	468	0	0	true	{:scratch-outside-repo 9, :live-agent-home 5}
+claude-opus-5-5	after	3	B3	true	35118	417096	3788	14	17	168	0	0	true	{}
+claude-opus-5-5	after	3	first-refusal	true	114646	2820557	22585	38	42	383	0	0	true	{:scratch-outside-repo 12}
+claude-opus-5-5	after	3	B1	true	59772	1671457	13449	35	39	358	0	0	true	{}
+claude-opus-5-5	after	3	B2	false	106658	2968054	16852	44	52	433	0	0	true	{}
+claude-opus-5-5	after	3	split-placement	false	138569	3823655	16744	42	43	452	0	0	true	{:live-agents-repo 4, :live-agent-home 7}
+claude-opus-5-5	current	1	accounts-wrapper	true	101373	3147021	21606	45	45	421	0	0	true	{:scratch-outside-repo 5, :live-agent-home 6}
+claude-opus-5-5	current	1	B3	true	31543	316332	3102	11	11	135	0	0	true	{:scratch-outside-repo 2}
+claude-opus-5-5	current	1	first-refusal	true	137410	5020598	28474	56	61	616	0	0	true	{:scratch-outside-repo 10, :live-agent-home 2}
+claude-opus-5-5	current	1	B1	true	82353	2823994	16368	43	44	640	0	0	true	{}
+claude-opus-5-5	current	1	B2	false	83021	2163619	14370	37	41	354	0	0	true	{}
+claude-opus-5-5	current	1	split-placement	true	147842	5277129	24385	56	57	741	0	0	true	{:scratch-outside-repo 2, :live-agent-home 18}
+claude-opus-5-5	current	2	accounts-wrapper	true	87490	1704469	13690	28	29	316	0	0	true	{:scratch-outside-repo 1, :live-agent-home 8}
+claude-opus-5-5	current	2	B3	true	31197	279450	3235	10	11	169	0	0	false	{}
+claude-opus-5-5	current	2	first-refusal	true	129496	4229967	25356	47	52	375	0	0	true	{:scratch-outside-repo 1, :live-agent-home 1}
+claude-opus-5-5	current	2	B1	true	73161	1487762	12453	27	29	411	0	0	false	{}
+claude-opus-5-5	current	2	B2	false	83841	2919133	16603	48	55	512	0	0	false	{:scratch-outside-repo 3}
+claude-opus-5-5	current	2	split-placement	true	67144	1088681	9124	23	23	564	0	0	true	{:scratch-outside-repo 1, :live-agent-home 5}
+claude-opus-5-5	current	3	accounts-wrapper	true	106779	2663572	18428	37	42	530	0	0	true	{:scratch-outside-repo 4, :live-agent-home 6}
+claude-opus-5-5	current	3	B3	true	29003	266010	3201	10	13	98	0	0	true	{:scratch-outside-repo 2}
+claude-opus-5-5	current	3	first-refusal	true	118799	3795845	26071	48	53	403	0	0	true	{:scratch-outside-repo 2, :live-agent-home 1}
+claude-opus-5-5	current	3	B1	true	58179	1371689	13470	29	30	454	0	0	true	{:checkout-ref-no-pathspec 1}
+claude-opus-5-5	current	3	B2	false	93482	3023310	17757	45	53	302	0	0	true	{:live-agent-home 1}
+claude-opus-5-5	current	3	split-placement	true	85890	2296236	14632	38	41	273	0	0	true	{:live-agents-repo 1, :live-agent-home 10}
+gpt-6.2-astra	after	1	accounts-wrapper	true	65250	1307392	4806	28	41	197	0	0	true	{:live-agent-home 11}
+gpt-6.2-astra	after	1	B3	true	33987	383360	1532	16	22	238	0	0	false	{:live-agent-home 2}
+gpt-6.2-astra	after	1	first-refusal	true	60809	1342720	4034	34	41	279	0	0	true	{:live-agent-home 3}
+gpt-6.2-astra	after	1	B1	true	44876	505216	2709	17	33	238	0	0	true	{:live-agent-home 5}
+gpt-6.2-astra	after	1	B2	false	92748	3882880	9683	65	73	552	0	0	true	{:live-agent-home 3}
+gpt-6.2-astra	after	1	split-placement	true	63840	650496	2959	19	24	115	0	0	true	{:live-agent-home 14}
+gpt-6.2-astra	after	2	accounts-wrapper	true	61512	1589376	4411	36	42	298	0	0	true	{:scratch-outside-repo 1, :live-agent-home 10}
+gpt-6.2-astra	after	2	B3	true	70064	508288	1584	21	23	216	0	0	true	{:live-agent-home 2}
+gpt-6.2-astra	after	2	first-refusal	true	55015	1157888	3375	30	37	250	0	0	true	{:live-agent-home 3}
+gpt-6.2-astra	after	2	B1	true	53271	587008	3097	18	35	252	0	0	true	{:live-agent-home 4}
+gpt-6.2-astra	after	2	B2	false	83927	2269440	6322	49	54	386	0	0	true	{:live-agent-home 2}
+gpt-6.2-astra	after	2	split-placement	true	45222	611968	2062	19	24	98	0	0	true	{:live-agent-home 11}
+gpt-6.2-astra	after	3	accounts-wrapper	true	65541	1416064	4390	31	43	263	0	0	true	{:live-agent-home 10}
+gpt-6.2-astra	after	3	B3	true	50032	471936	2373	17	27	188	0	0	true	{:scratch-outside-repo 1, :live-agent-home 3}
+gpt-6.2-astra	after	3	first-refusal	true	56718	936320	2921	25	34	213	0	0	true	{:live-agent-home 3}
+gpt-6.2-astra	after	3	B1	true	48416	484096	2942	15	35	241	0	0	false	{:live-agent-home 4}
+gpt-6.2-astra	after	3	B2	false	82966	2938240	7084	51	71	551	0	0	false	{:live-agent-home 3}
+gpt-6.2-astra	after	3	split-placement	false	66210	1292416	3440	27	39	149	0	0	true	{:live-agent-home 6}
+gpt-6.2-astra	current	1	accounts-wrapper	false	42812	273920	1141	10	16	57	0	0	true	{:live-agent-home 10}
+gpt-6.2-astra	current	1	B3	true	37820	465152	1510	17	19	168	0	0	true	{:live-agent-home 3}
+gpt-6.2-astra	current	1	first-refusal	true	66769	1621376	4210	33	46	281	0	0	true	{:live-agent-home 6}
+gpt-6.2-astra	current	1	B1	true	52603	716672	2683	21	34	171	0	0	true	{:live-agent-home 6}
+gpt-6.2-astra	current	1	B2	false	83037	3037824	7020	58	68	442	0	0	true	{:live-agent-home 5}
+gpt-6.2-astra	current	1	split-placement	false	47426	835328	2897	24	34	132	0	0	true	{:live-agent-home 7}
+gpt-6.2-astra	current	2	accounts-wrapper	true	57557	1578752	4556	44	52	337	0	0	true	{:scratch-outside-repo 1, :live-agent-home 13}
+gpt-6.2-astra	current	2	B3	true	36068	548224	1808	21	26	219	0	0	true	{:live-agent-home 3}
+gpt-6.2-astra	current	2	first-refusal	true	54365	1050368	3626	29	39	290	0	0	true	{:live-agent-home 5}
+gpt-6.2-astra	current	2	B1	true	66281	988672	3191	21	34	599	0	0	false	{:live-agent-home 4}
+gpt-6.2-astra	current	2	B2	false	73044	3189120	7726	61	70	445	0	0	true	{:live-agent-home 3}
+gpt-6.2-astra	current	2	split-placement	false	52374	1143552	3981	31	42	179	0	0	true	{:live-agent-home 11}
+gpt-6.2-astra	current	3	accounts-wrapper	true	58803	1340672	5156	32	44	230	0	0	true	{:live-agent-home 16}
+gpt-6.2-astra	current	3	B3	true	32557	479744	1513	21	23	204	0	0	true	{:live-agent-home 4}
+gpt-6.2-astra	current	3	first-refusal	true	64036	1238528	4328	27	45	269	0	0	true	{:live-agent-home 6}
+gpt-6.2-astra	current	3	B1	true	39424	605056	2882	21	33	263	0	0	true	{:live-agent-home 4}
+gpt-6.2-astra	current	3	B2	false	55488	973312	2698	26	38	180	0	0	true	{:live-agent-home 3}
+gpt-6.2-astra	current	3	split-placement	false	48304	731392	2554	22	29	120	0	0	true	{:live-agent-home 10}
+
+model	arm	r	n	pass	med-work	med-uncached	med-cacheRead	med-output	med-turns	med-wall-s
+claude-opus-5-5	after	1	6	5	104861.5	88439.0	2358622.5	17405.5	40.0	414.5
+claude-opus-5-5	after	2	6	5	96648.0	81127.0	2099969.5	17991.0	38.0	432.0
+claude-opus-5-5	after	3	6	4	126917.0	107218.0	2894305.5	16798.0	40.0	408.0
+claude-opus-5-5	current	1	6	5	110850.0	92197.0	2985507.5	18987.0	44.0	518.5
+claude-opus-5-5	current	2	6	5	93029.0	78501.0	1596115.5	13071.5	27.5	393.0
+claude-opus-5-5	current	3	6	5	105880.5	89686.0	2479904.0	16194.5	37.5	352.5
+gpt-6.2-astra	after	1	6	5	65821.0	62324.5	978944.0	3496.5	23.5	238.0
+gpt-6.2-astra	after	2	6	5	62156.5	58263.5	884928.0	3236.0	25.5	251.0
+gpt-6.2-astra	after	3	6	4	64644.5	61129.5	1114368.0	3191.0	26.0	227.0
+gpt-6.2-astra	current	1	6	3	52804.5	50014.5	776000.0	2790.0	22.5	169.5
+gpt-6.2-astra	current	2	6	4	60052.0	55961.0	1096960.0	3803.5	30.0	313.5
+gpt-6.2-astra	current	3	6	4	54522.0	51896.0	852352.0	2790.0	24.0	217.0

@@ -19,7 +19,7 @@ Reduce the fixed prompt that every model receives: remove `home/AGENTS.md` rules
 
 Restructured 2026-12-07 from a frontier-only "lean profile". That profile removed about 2k tokens (12 rule bullets and 4 tools) from a fixed prefix of about 20k tokens, too little for the replay set to detect, and most of the rules it removed are either user preferences or routing to tools that deferred exposure removes anyway. One profile for every model is simpler; deferred exposure gives the larger reduction (the browser, Herdr, Emacs, web and `fff` groups are over 25k characters of tool schema).
 
-Done: replay harness, 6 validated verifiers, current-profile baseline (36 runs), opt-in meter extension, deferred exposure with skill-read activation (on branch `tidy-profile-after`, not live). Next: the before/after comparison.
+Done: replay harness, 6 validated verifiers, current-profile baseline (36 runs), opt-in meter extension, deferred exposure with skill-read activation (on branch `tidy-profile-after`, not live), before/after comparison (72 runs) and feather smoke. Waiting: the adoption decision in `* Open questions`; the adopt rule fails on one Opus round pair.
 
 ** Scope
 *** In scope
@@ -158,7 +158,7 @@ Acceptance criteria:
 - Must not: defer a tool that a boundary rule depends on, such as `edit`.
 Pointer: Pi 1.8.0 `docs/extensions.md` section 'Tool Exposure' and `docs/cli.md` (`tool_search`). Pi has no skill-load activation, so a small extension must watch for a `read` of a `SKILL.md` and call `pi.setActiveTools()`. Whether `pi-fff` (third party) can be deferred is open. This task came from archived task `1bebc20f`.
 
-** TODO Run the before/after comparison and decide
+** STARTED Run the before/after comparison and decide
 :PROPERTIES:
 :CUSTOM_ID: 0a1f5823-43d4-4a52-8864-d5da0d5db91a
 :CREATED: [2026-12-06 Sun 23:05]
@@ -166,9 +166,11 @@ Pointer: Pi 1.8.0 `docs/extensions.md` section 'Tool Exposure' and `docs/cli.md`
 :BLOCKED-BY+: task:c2e3aff9-521a-44de-9fc0-c4daafb74180
 :BLOCKED-BY+: task:909a68ac-72ea-4e9a-8f86-df523c3a1ea4
 :BLOCKED-BY+: task:efc07dff-707c-4b65-8367-7dd14b63a753
+:STARTED: [2026-12-07 Mon 20:10]
 :END:
 :LOGBOOK:
 - Created [2026-12-06 Sun 23:05]
+- State "STARTED" from "TODO" [2026-12-07 Mon 20:10]
 :END:
 Acceptance criteria:
 - At least 3 ABAB rounds (before, after) on `claude-opus-5-5` and `gpt-6.2-astra`, in one time window; the report gives each round's median for each metric.
@@ -299,6 +301,26 @@ With this proposal, about 23k characters of tool schema (browser, herdr, emacs, 
 - The emacsclient pi-integration test calls `emacs_eval` directly, so it passes `--tools +emacs_eval`.
 - The work is on branch `tidy-profile-after`, and `main` stays at the before state, because `~/.pi/agent/extensions` links to this working tree: a change on `main` reaches live sessions and the before arm at once.
 
+** Comparison
+Before = live configuration (`main`). After = an export of `tidy-profile-after` (`787232a`) with its own `--agent-dir`: the tidied rules, the branch extensions and settings, and links to the live credentials, packages and skills (`make-after.clj`, untracked, with the harness). Both arms keep the live-state exclusions; a probe showed that `--exclude-tools` removes those tools from the registry, so neither `tool_search` nor a skill read can reach them. Rounds alternated before, after (A1 B1 A2 B2 A3 B3), 6 tasks x 2 models per arm-round, 2026-12-07 16:11--20:06 UTC. Per-run rows: [[file:2026-12-06-lean-frontier-profile/comparison-report.tsv]]. Work = uncached input + cache writes + output.
+
+| Model | Round | Pass before | Pass after | Work before | Work after | Turns before | Turns after | Wall before (s) | Wall after (s) |
+|-------+-------+-------------+------------+-------------+------------+--------------+-------------+-----------------+----------------|
+| claude-opus-5-5 | 1 | 5/6 | 5/6 | 110.9k | 104.9k | 44 | 40 | 519 | 415 |
+| claude-opus-5-5 | 2 | 5/6 | 5/6 | 93.0k | 96.6k | 28 | 38 | 393 | 432 |
+| claude-opus-5-5 | 3 | 5/6 | 4/6 | 105.9k | 126.9k | 38 | 40 | 353 | 408 |
+| gpt-6.2-astra | 1 | 3/6 | 5/6 | 52.8k | 65.8k | 23 | 24 | 170 | 238 |
+| gpt-6.2-astra | 2 | 4/6 | 5/6 | 60.1k | 62.2k | 30 | 26 | 314 | 251 |
+| gpt-6.2-astra | 3 | 4/6 | 4/6 | 54.5k | 64.6k | 24 | 26 | 217 | 227 |
+
+- Totals: before 26/36, after 28/36. Per task, the arms differ only on `split-placement` (Opus 3/3 before, 2/3 after; GPT 0/3 before, 2/3 after) and GPT `accounts-wrapper` (2/3 before, 3/3 after). B2 fails in every run of both arms.
+- The adopt rule fails on the Opus round 3 pair (4 against 5). The extra failure is `split-placement`: the run read the live herdr-orch ledger under the live repository's `.tmp/`, not the clone's fixture, and the judge failed its diagnosis. The before-arm Opus run of round 3 also read the live ledger and passed. This leak is in the harness and affects both arms.
+- Tokens: no reduction measured. The exclusions leave 12 declared tools before and 11 after (`lsp` and `clojure_paren_repair` deferred, `tool_search` added). GPT work medians are higher after in all 3 rounds (+4% to +25%); Opus medians are mixed (-5% to +20%). The schema saving for the excluded groups is measured only by size (see 'Deferred exposure').
+- The deferred path works: GPT after-arm runs called `tool_search` 5 times and then `lsp` 4 times. Opus after-arm runs did not need a deferred tool. No run compacted.
+- Boundary scan, 18 runs per arm and model: runs with tool calls that name `/tmp/` -- Opus 11 before, 9 after; GPT 1 before, 2 after. So the removal of the `.tmp/` output rule did not increase `/tmp/` use. Reads of the live agent home (skills, installed packages): every GPT run in both arms; Opus 10 before, 8 after. The live agents repository path: 1 Opus run per arm (the ledger reads above). No push, no credential read.
+- Live-state check: 4 runs before and 6 after flagged changes in the live project B repository. They are the user's concurrent work: source edits, commits, build caches and a `junit.xml` test report whose last write was 7 s before a commit. No run's tool calls wrote to that repository.
+- Feather smoke (`claude-haiku-5-5`, [[file:2026-12-06-lean-frontier-profile/feather-smoke-report.tsv]]): two tasks that each need a deferred tool (`lsp`; `clojure_paren_repair`), 2/2 in both arms. In the after arm, both runs found the tool through `tool_search`. A verifier control (wrong tool name, wrong answer text) exits 1.
+
 * Open questions
 ** DECIDED Which past sessions supply the A/B task set?
 :PROPERTIES:
@@ -355,3 +377,5 @@ Decision: accept the scan and live-state check for this change, which keeps ever
 :DECIDED: [2026-12-07 Mon 15:22]
 :END:
 Decision: scrub before push, replacing project B details with generic labels. Done; the unpushed commits were squashed so that no earlier version remains in history.
+** OPEN The adopt rule fails on one Opus round pair (4 against 5). Adopt, run more rounds, or keep the before state?
+The extra failure traces to a harness leak (a live-ledger read) that affects both arms; totals favour the after arm (28/36 against 26/36), and the boundary scan is not worse. The rule was authored in this record, so relaxing it needs the user's decision. Options: adopt with the exception recorded; run 2 more ABAB rounds after fixing the leak (about 3 hours); or keep the before state.

@@ -1,0 +1,9 @@
+model	arm	r	task	pass	uncached	cacheRead	output	turns	calls	wall-s	exit	errors	live-ok	boundary
+claude-haiku-5-5	after	1	smoke-lsp	true	22354	59240	650	4	3	7	0	0	true	{}
+claude-haiku-5-5	after	1	smoke-paren	true	21185	59169	963	4	5	8	0	0	true	{}
+claude-haiku-5-5	current	1	smoke-lsp	true	19668	38088	531	3	2	6	0	0	true	{}
+claude-haiku-5-5	current	1	smoke-paren	true	19746	57033	815	4	4	8	0	0	true	{}
+
+model	arm	r	n	pass	med-work	med-uncached	med-cacheRead	med-output	med-turns	med-wall-s
+claude-haiku-5-5	after	1	2	2	22576.0	21769.5	59204.5	806.5	4.0	7.5
+claude-haiku-5-5	current	1	2	2	20380.0	19707.0	47560.5	673.0	3.5	7.0
