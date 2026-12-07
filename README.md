@@ -33,7 +33,6 @@ dotagents/
 ├── herdr-app/                # Herdr desktop app settings, mods and layouts
 ├── emacs/                    # native org-mode protocol companion
 ├── design/log/               # durable change-records
-├── dirge/                    # Dirge config and prompt set
 └── pi/
     ├── settings.json         # owner-local editable-route pi settings
     ├── mcp.json              # native pi MCP server configuration
@@ -82,7 +81,7 @@ pi install git:github.com/cormacc/dotagents
 pi install /absolute/path/to/dotagents
 ```
 
-The npm name is reserved but not currently published. The package route does **not** configure task roots, install custom agents, prompts, `pi/skills`, `pi/settings.json`, `pi/mcp.json`, Dirge files, `ot` as a shell command, or unrelated extensions. Package-only users must install `ot` separately, for example through `bbin`.
+The npm name is reserved but not currently published. The package route does **not** configure task roots, install custom agents, prompts, `pi/skills`, `pi/settings.json`, `pi/mcp.json`, `ot` as a shell command, or unrelated extensions. Package-only users must install `ot` separately, for example through `bbin`.
 
 The npm `files` allowlist includes the selected source directories, with their co-located tests. Pi loads only manifest-declared entry points.
 

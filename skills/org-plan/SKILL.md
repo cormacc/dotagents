@@ -15,11 +15,11 @@ Detailed skeletons, `#+STATUS:` values, `#+SPEC:` / `#+NO_SPEC:` examples, and s
 
 ## Relationship to a harness "plan mode"
 
-This skill is the planning system; a harness plan mode (for example dirge's plan phase, `--prompt plan`, or loop mode) is at most optional scratch space. They are orthogonal -- a harness plan mode never reads or writes `TASKS.org`, `design/log/`, `.org` records, or runs `ot` -- so the only real hazard is confusing which "plan" is canonical. Rules:
+This skill is the planning system; a harness plan mode (for example Claude Code plan mode) is at most optional scratch space. They are orthogonal -- a harness plan mode never reads or writes `TASKS.org`, `design/log/`, `.org` records, or runs `ot` -- so the only real hazard is confusing which "plan" is canonical. Rules:
 
-- The canonical plan is always the org change-record created via `ot record create <task-id>`, not a harness's in-session plan text or any `PLAN.md` / `LOOP_PLAN.md` file.
+- The canonical plan is always the org change-record created via `ot record create <task-id>`, not a harness's in-session plan text or a Markdown plan file.
 - A harness plan mode produces ephemeral session text or a fixed-name Markdown file; its format and path are not configurable, so it cannot emit or maintain the change-record format. Do not try to fuse the two artifacts.
-- If a harness plan phase is used as a read-only exploration guardrail, transcribe its output into the `.org` change-record once editing is re-enabled, then discard any `PLAN.md` / `LOOP_PLAN.md` it left behind (these are gitignored).
+- If a harness plan phase is used as a read-only exploration guardrail, transcribe its output into the `.org` change-record once editing is re-enabled, then discard any plan file it left behind.
 
 ## Two layers in one record
 

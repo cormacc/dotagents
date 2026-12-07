@@ -25,7 +25,7 @@
 ;; stops gating. skill-creator, find-skills and clojure are not here: they are
 ;; adopted and locally rewritten, so this repository owns their frontmatter and
 ;; they gate like first-party skills. The adapted caveman skill also gates;
-;; its upstream provenance metadata is retained. dirge is first-party.
+;; its upstream provenance metadata is retained.
 (def vendored #{"gitlab-cli-skills" "herdr"})
 
 (defn parse-args [args]
