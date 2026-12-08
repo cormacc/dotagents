@@ -15,9 +15,9 @@
         {
           "id": "sambit9238/Qwen4-35B-A3B-NVFP4",
           "name": "Qwen4 35B-A3B NVFP4 (spark)",
-          // The server runs with --max-model-len 32768; prompt and output
+          // The server runs with --max-model-len 262144; prompt and output
           // share it.
-          "contextWindow": 32768,
+          "contextWindow": 262144,
           "maxTokens": 16384,
           "reasoning": true,
           // The model's encoder (encoding_qwen4.py) accepts reasoning_effort
