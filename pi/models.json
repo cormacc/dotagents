@@ -4,6 +4,47 @@
   // `composeModelProvider`), so it can correct what the lemonade-pi-plugin
   // reports without patching the plugin.
   "providers": {
+    // vLLM on the DGX Spark (dotfiles hosts/spark/vllm-qwen4-container.nix):
+    // one model, no API key (vLLM ignores the dummy). Reached by LAN
+    // hostname, never by address.
+    "spark": {
+      "baseUrl": "http://spark.internal:8000/v1",
+      "api": "openai-completions",
+      "apiKey": "vllm",
+      "models": [
+        {
+          "id": "sambit9238/Qwen4-35B-A3B-NVFP4",
+          "name": "Qwen4 35B-A3B NVFP4 (spark)",
+          // The server runs with --max-model-len 32768; prompt and output
+          // share it.
+          "contextWindow": 32768,
+          "maxTokens": 16384,
+          "reasoning": true,
+          // The model's encoder (encoding_qwen4.py) accepts reasoning_effort
+          // 'low' | 'high' | 'xhigh' | 'off' only, and rejects any effort
+          // together with enable_thinking=false, so the effort is omitted
+          // when thinking is off.
+          "thinkingLevelMap": {
+            "minimal": "low",
+            "low": "low",
+            "medium": "high",
+            "high": "high",
+            "xhigh": "xhigh",
+            "max": "xhigh"
+          },
+          "compat": {
+            "thinkingFormat": "chat-template",
+            "chatTemplateKwargs": {
+              "enable_thinking": { "$var": "thinking.enabled" },
+              "reasoning_effort": { "$var": "thinking.effort", "omitWhenOff": true },
+              "preserve_thinking": true
+            },
+            "maxTokensField": "max_tokens",
+            "requiresReasoningContentOnAssistantMessages": true
+          }
+        }
+      ]
+    },
     "lemonade": {
       "modelOverrides": {
         // Lemonade's /api/v1/models carries no `config` object, so the plugin's
