@@ -21,7 +21,7 @@ Opt-in only. The directory has no `index.ts`, so Pi does not auto-discover it, a
 pi -e ~/.pi/agent/extensions/meter/meter.ts
 ```
 
-It exists for the A/B comparison in [design/log/2026-12-06-lean-frontier-profile.org](../../../design/log/2026-12-06-lean-frontier-profile.org). `test.sh` runs the suite; `scripts/check.sh` runs every extension `test.sh`. It has no slash commands, keybindings or dependencies outside Pi.
+It exists for the experiment in `TASKS.org` task `d5aadd08` ("Experiment: does the meter replace the 150k compaction rule?"): Pi does not give Claude Opus models their context size, and only Sonnet 4.5 and Haiku 4.5 get it from the API (Anthropic docs, 'Context windows', section 'Context awareness'). `test.sh` runs the suite; `scripts/check.sh` runs every extension `test.sh`. It has no slash commands, keybindings or dependencies outside Pi.
 
 ## Test
 

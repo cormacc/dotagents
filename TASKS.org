@@ -151,7 +151,7 @@ Follow-up to [[archive:42aea94a-20fe-4fb4-9af7-4978d9a189e5][Tidy the single age
 :LOGBOOK:
 - Created [2026-12-07 Mon 15:22]
 :END:
-Test whether a model-visible meter (`pi/extensions/meter/`) makes Opus 5.5 manage its own context without the 150k compaction rule in `home/AGENTS.md` section Context management. Evidence for the rule: commit `e64b53b` (Opus compacted 4 times in 26 sessions without it). Needs replay tasks long enough to pass 150k context; the replay set in [[plan:2026-12-06-lean-frontier-profile.org]] peaks well below that. Arms: rule without meter (current) against meter without rule; measure compactions, context-edit calls, peak context and pass rate.
+Test whether a model-visible meter (`pi/extensions/meter/`) makes Opus 5.5 manage its own context without the 150k compaction rule in `home/AGENTS.md` section Context management. Evidence for the rule: commit `e64b53b` (Opus compacted 4 times in 26 sessions without it). The model sees no count without the meter or `context_timeline`: Anthropic's context awareness covers only Sonnet 4.5 and Haiku 4.5, and Pi 1.8.0 does not send task budgets (checked 2026-12-08). Needs replay tasks long enough to pass 150k context; the replay set in [[plan:2026-12-06-lean-frontier-profile.org]] peaks well below that. Arms: rule without meter (current) against meter without rule; measure compactions, context-edit calls, peak context and pass rate.
 
 * Fixes
 ** TODO Chromium live test: browser_pick in the cross-origin frame sometimes returns null :ext:chromium:
