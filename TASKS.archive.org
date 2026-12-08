@@ -7107,3 +7107,20 @@ CLOSED: [2026-12-07 Mon 11:50]
 - State "CANCELLED" from "TODO" [2026-12-07 Mon 11:50]
 :END:
 For every model, not only frontier tiers: declare only core tools at session start, and load the others when needed. Pi 1.8.0: `exposure: "deferred"` keeps a tool out of the model tool list but callable from codemode; built-in `tool_search` (off by default, enable with `"defaultTools": ["+tool_search"]`) finds and declares matches (`docs/extensions.md` section Tool Exposure, `docs/cli.md`). Pi has no skill-load activation, so a small extension must activate a group when its skill is read. Acceptance criteria: owned extensions (chromium, emacsclient, herdr-orch, pi-clojure, lsp, dataspex) register their non-core tools as deferred; reading the owning skill (for example chromium, herdr, clojure, dataspex) activates that group for the session branch; `tool_search` is enabled as the fallback; a per-group size table shows the tool-list reduction at session start; a pi-integration test covers activation by skill read and by tool_search. Open: which tools are core; whether `pi-fff` (third party) can be deferred. Origin: dropped from [[plan:2026-12-06-lean-frontier-profile.org]] when the model-tier extension was deferred. If this lands before that record A/B runs, re-run the current-arm baseline.
+
+** DONE Tidy the single agent profile and adopt deferred tool exposure, measured with a replay harness :pi:
+CLOSED: [2026-12-08 Tue 10:27]
+:PROPERTIES:
+:CUSTOM_ID: 42aea94a-20fe-4fb4-9af7-4978d9a189e5
+:CREATED: [2026-12-06 Sun 23:14]
+:STARTED: [2026-12-07 Mon 00:01]
+:ARCHIVED: [2026-12-08 Tue 10:27]
+:ARCHIVE_OLPATH: Improvements
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 23:14]
+- State "STARTED" from "TODO" [2026-12-07 Mon 00:01]
+- State "DONE" from "STARTED" [2026-12-08 Tue 10:27]
+:END:
+#+IMPORT: [[plan:2026-12-06-lean-frontier-profile.org]]
+Evaluate and adopt the Freehand findings (arXiv 2612.02442) for frontier models, with an A/B measurement. Keep boundary rules and keep the current profile for small and local models.

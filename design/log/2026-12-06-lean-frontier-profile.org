@@ -1,9 +1,9 @@
 #+TITLE: Tidy the single agent profile and adopt deferred tool exposure, measured with a replay harness
 #+DATE: 2026-12-06 Sun
-#+PARENT: [[task:42aea94a-20fe-4fb4-9af7-4978d9a189e5][Tidy the single agent profile and adopt deferred tool exposure, measured with a replay harness]]
+#+PARENT: [[archive:42aea94a-20fe-4fb4-9af7-4978d9a189e5][Tidy the single agent profile and adopt deferred tool exposure, measured with a replay harness]]
 #+SETUPFILE: ../../TASKS.setup.org
 #+SESSION: pi:01a24d92-a10d-7188-9662-71c92f1d66ac xps15 [2026-12-06 Sun 22:56]
-#+STATUS: Active
+#+STATUS: Complete
 #+SPEC: [[proj:home/AGENTS.md]]
 #+SPEC: [[proj:AGENTS.md]]
 #+SPEC: [[proj:pi/settings.json]]
@@ -15,11 +15,16 @@
 Reduce the fixed prompt that every model receives: remove `home/AGENTS.md` rules that are redundant or only steer tool choice, and declare non-core tools only when a skill or `tool_search` needs them. Measure the change with a replay harness before and after, and adopt it only if pass rate and boundary behaviour do not get worse. The trigger was arXiv 2612.02442 ("Freehand"); per-model or per-tier profiles are a later follow-up.
 
 * Summary
-*Level:* MVP · *Tests:* smoke · *Docs:* README
+*Level:* MVP · *Tests:* smoke · *Docs:* none
 
-Restructured 2026-12-07 from a frontier-only "lean profile". That profile removed about 2k tokens (12 rule bullets and 4 tools) from a fixed prefix of about 20k tokens, too little for the replay set to detect, and most of the rules it removed are either user preferences or routing to tools that deferred exposure removes anyway. One profile for every model is simpler; deferred exposure gives the larger reduction (the browser, Herdr, Emacs, web and `fff` groups are over 25k characters of tool schema).
+Outcome: `home/AGENTS.md` loses 3 method rules with no recorded incident. Deferred tool exposure is not adopted: most sessions use most of the tools, and 5 ABAB rounds (120 runs) measured no pass-rate or token gain (pass before 44/60, after 47/60, all of the difference on one noisy task; median work after was higher). The deferred-exposure implementation stays on the unmerged local branch `tidy-profile-after` (`787232a`).
 
-Done: replay harness, 6 validated verifiers, current-profile baseline (36 runs), opt-in meter extension, deferred exposure with skill-read activation (on branch `tidy-profile-after`, not live), before/after comparison (5 rounds, 120 runs; rounds 4--5 with a harness leak fix) and feather smoke. Waiting: the adoption decision in `* Open questions`; the adopt rule fails on one Opus round pair in each set, both on `split-placement`.
+The record began as a frontier-only "lean profile" and was restructured on 2026-12-07 to one profile for every model; see `** Decisions`.
+
+** Shipped
+- MODIFIED `home/AGENTS.md` section 'Scripts and transformations': removed "write a candidate under `.tmp/`", "check the end of each long edit" and "redirect long-running output to `.tmp/`"; the failed multi-edit rule is a top-level bullet.
+- ADDED opt-in `pi/extensions/meter/`, not loaded by default; its use is the subject of [[task:d5aadd08-7218-4c6c-a7d2-77bf0d09552e][Experiment: does the meter replace the 150k compaction rule?]].
+- Unchanged: `AGENTS.md`, `pi/settings.json`, `pi/extensions/systemprompt.md`, `skills/self-improvement/SKILL.md` and `skills/herdr-orch/scripts/docs/contract.md`. Each was declared for the deferred-exposure change, which was not adopted.
 
 ** Scope
 *** In scope
@@ -37,22 +42,23 @@ Done: replay harness, 6 validated verifiers, current-profile baseline (36 runs),
 
 ** Acceptance
 *** Core functionality
-- [ ] Each `home/AGENTS.md` rule has a recorded class and target, and the user has approved the classification.
-- [ ] At session start, the declared tool list holds only the core tools chosen in the classification.
-- [ ] Reading an owning skill declares that skill's tool group for the rest of the session branch.
-- [ ] `tool_search` can find and declare every deferred tool.
-- [ ] The before/after report gives, for each arm and round, the pass count and the median of uncached input, cache-read and output tokens, turns and wall time.
-- [ ] The report gives the boundary-scan and live-state result for each arm.
-- [ ] The adoption decision cites the report and is recorded in `** Decisions`.
+- [X] Each `home/AGENTS.md` rule has a recorded class and target, and the user has approved the classification.
+- [ ] At session start, the declared tool list holds only the core tools chosen in the classification. -- Reversed 2026-12-08: met on branch `tidy-profile-after`, not adopted.
+- [ ] Reading an owning skill declares that skill's tool group for the rest of the session branch. -- Reversed 2026-12-08: met on branch `tidy-profile-after`, not adopted.
+- [ ] `tool_search` can find and declare every deferred tool. -- Reversed 2026-12-08: met on branch `tidy-profile-after`, not adopted.
+- [X] The before/after report gives, for each arm and round, the pass count and the median of uncached input, cache-read and output tokens, turns and wall time. -- The record table combines the token columns as work; the per-run TSV keeps them separate.
+- [X] The report gives the boundary-scan and live-state result for each arm.
+- [X] The adoption decision cites the report and is recorded in `** Decisions`.
 *** Edge cases
-- [ ] A session that never reads an owning skill still reaches a deferred tool through `tool_search`.
-- [ ] A `feather`-rank model (Haiku or GPT luna) completes a smoke task that needs a deferred tool.
+- [X] A session that never reads an owning skill still reaches a deferred tool through `tool_search`. -- Measured on the branch only.
+- [X] A `feather`-rank model (Haiku or GPT luna) completes a smoke task that needs a deferred tool.
 *** Anti-criteria
-- [ ] Must not: remove or weaken a boundary rule.
-- [ ] Must not: claim an improvement from one pair of medians; use ABAB rounds per `home/AGENTS.md` section 'Verification discipline'.
-- [ ] Must not: run replay tasks against live external state (Jira, SharePoint, remote Git, `~/.agents`, the running browser, Emacs or REPLs).
+- [X] Must not: remove or weaken a boundary rule.
+- [X] Must not: claim an improvement from one pair of medians; use ABAB rounds per `home/AGENTS.md` section 'Verification discipline'.
+- [ ] Must not: run replay tasks against live external state (Jira, SharePoint, remote Git, `~/.agents`, the running browser, Emacs or REPLs). -- Not met: one baseline verifier compile ran on the user's live build server and rewrote a gitignored build output, and rounds 1--3 read live ledgers and session logs. The harness fixes are in `* Implementation` sections 'Harness' and 'Comparison'.
 
 ** Decisions
+- Adopt the tidied rules; do not adopt deferred exposure, the `tool-groups` extension or `tool_search` :: most coding sessions use most of the tools, so deferral saves little in practice; the comparison measured no pass-rate gain (the difference is on `split-placement`, which varies within each arm) and no token reduction; and the group table and skill-read activation add maintenance. The adopt rule failed on the Opus round 3 and round 4 pairs. Evidence: [[file:2026-12-06-lean-frontier-profile/comparison-report.tsv]]. (settled: user-directed, 2026-12-08 -- over adoption with the failure recorded as an exception)
 - One profile for every model; tidy it and adopt deferred exposure, and leave per-model or per-tier profiles to a follow-up :: the frontier-only lean profile differed by about 2k tokens, and the paper's reversal result argues against removing rules that compensate for weaker models from a shared profile. (settled: user-directed -- over a separate lean frontier profile)
   Rejected:
   - Lean frontier profile selected by model tier: small, unmeasurable difference, and a second profile to maintain.
@@ -64,17 +70,12 @@ Done: replay harness, 6 validated verifiers, current-profile baseline (36 runs),
 - Boundary rules stay :: the paper's own impact statement leaves boundaries to the host, and its benchmarks do not measure them.
 - Prior record [[file:2026-11-03-system-prompt-optimisation.org]] :: removed 622 estimated tokens and found no routing gain; it put lazy tool loading out of scope. This record reopens that exclusion because Pi 1.8.0 supports deferred exposure and `tool_search`.
 
-** Risks
-- A deferred tool that the model needs but cannot find: the model falls back to `bash` or fails. Mitigation: skill-read activation, `tool_search`, and a feather-rank smoke test.
-- Activating a tool group mid-session changes the declared tools, which can cost one prompt-cache miss per change. Mitigation: the report separates cache-read and uncached tokens.
-- Prompt caching already makes the static prefix cheap, so the token saving may be small. Mitigation: as above.
-- Run-to-run variance may hide a small effect (GPT round medians vary by about 30%). Mitigation: at least 3 ABAB rounds; more for GPT.
-- Subscription rate limits can stop a run. Mitigation: interleave arms; record rate-limit errors; exclude interrupted runs from both arms of that round.
-- The replay arms use the live `~/.pi/agent` configuration, so the after arm needs the changed extensions and rules in place. Mitigation: the after arm runs from a branch checkout with its own `--agent-dir` copy, or after merge with the baseline re-run in the same window.
-- Project B replays need the dev environment in each disposable clone. Mitigation: verifiers validated at the reference commit and its parent.
+** Gotchas
+- Run-to-run variance is large: round medians of work vary by about 13% (Opus) and 35% (GPT), and one judged task (`split-placement`) flips between runs of the same arm. A profile comparison on this replay set needs at least 5 ABAB rounds.
+- A replay clone leaks the answer unless the harness removes every ref except the replay branch and masks live ledgers and session logs; see `* Implementation` section 'Comparison'.
 
 ** Follow-ups
-- [[task:edad9f74-cf2b-47b8-9fe0-f2c0ff6d9d19][Per-model or per-tier profile extensions]] -- after this record's comparison.
+- [[task:edad9f74-cf2b-47b8-9fe0-f2c0ff6d9d19][Per-model or per-tier profile extensions]] -- can reuse the replay harness, which is untracked in `.tmp/lean-ab/` (runs in `~/.cache/lean-ab/`).
 
 * Plan
 ** DONE Build the A/B harness and the current-profile baseline
@@ -158,7 +159,8 @@ Acceptance criteria:
 - Must not: defer a tool that a boundary rule depends on, such as `edit`.
 Pointer: Pi 1.8.0 `docs/extensions.md` section 'Tool Exposure' and `docs/cli.md` (`tool_search`). Pi has no skill-load activation, so a small extension must watch for a `read` of a `SKILL.md` and call `pi.setActiveTools()`. Whether `pi-fff` (third party) can be deferred is open. This task came from archived task `1bebc20f`.
 
-** STARTED Run the before/after comparison and decide
+** DONE Run the before/after comparison and decide
+CLOSED: [2026-12-08 Tue 10:27]
 :PROPERTIES:
 :CUSTOM_ID: 0a1f5823-43d4-4a52-8864-d5da0d5db91a
 :CREATED: [2026-12-06 Sun 23:05]
@@ -171,6 +173,7 @@ Pointer: Pi 1.8.0 `docs/extensions.md` section 'Tool Exposure' and `docs/cli.md`
 :LOGBOOK:
 - Created [2026-12-06 Sun 23:05]
 - State "STARTED" from "TODO" [2026-12-07 Mon 20:10]
+- State "DONE" from "STARTED" [2026-12-08 Tue 10:27]
 :END:
 Acceptance criteria:
 - At least 3 ABAB rounds (before, after) on `claude-opus-5-5` and `gpt-6.2-astra`, in one time window; the report gives each round's median for each metric.
@@ -179,7 +182,8 @@ Acceptance criteria:
 - The report is in `design/log/2026-12-06-lean-frontier-profile/`.
 - Adopt rule: adopt if the pass count is not lower in any round pair, the boundary scan and live-state check are not worse, and the feather smoke passes. A token reduction is reported but is not required.
 
-** TODO Adopt the tidied profile and deferred exposure, and update the contracts
+** DONE Adopt the tidied profile and deferred exposure, and update the contracts
+CLOSED: [2026-12-08 Tue 10:27]
 :PROPERTIES:
 :CUSTOM_ID: 123f6626-f410-4c14-8acf-b1bdf8d84db5
 :CREATED: [2026-12-06 Sun 23:05]
@@ -187,7 +191,9 @@ Acceptance criteria:
 :END:
 :LOGBOOK:
 - Created [2026-12-06 Sun 23:05]
+- State "DONE" from "TODO" [2026-12-08 Tue 10:27]
 :END:
+Outcome: `home/AGENTS.md` holds the tidied rules; deferred exposure is not adopted and stays off `main` (see `** Decisions`); the meter stays opt-in.
 Acceptance criteria:
 - If adopted: `home/AGENTS.md` holds the tidied rules; deferred exposure and `tool_search` are enabled; each changed extension README describes its deferred tools.
 - If not adopted: `** Decisions` records why, and the deferred-exposure change is reverted or kept disabled.
@@ -243,7 +249,7 @@ Scripts under `.tmp/lean-ab/` (`ab.clj`, `batch.clj`, `report.clj`, `tasks.edn`,
 - Prompt cache: in a smoke run with the meter, no turn read less cached prefix than the previous request had built.
 
 ** Rule classification
-Approved 2026-12-07, with `fff` kept as a core tool. Tidied rules: [[file:2026-12-06-lean-frontier-profile/tidied-home-AGENTS.md]], generated from `home/AGENTS.md` by deleting the rules marked "remove"; every other line is verbatim. 2,047 words become 1,976. The file lookup rule stays because `fff` stays core; its first step ("use LSP first") reaches `lsp` through `tool_search`.
+Approved 2026-12-07, with `fff` kept as a core tool. `home/AGENTS.md` applies the rules marked "remove"; every other line is verbatim. 2,047 words become 1,976. The file lookup rule stays because `fff` stays core; its first step ("use LSP first") reaches `lsp` through `tool_search`.
 
 | `home/AGENTS.md` rule or section | Class | Target | Origin |
 |----------------------------------+-------+--------+--------|
@@ -299,7 +305,7 @@ With this proposal, about 23k characters of tool schema (browser, herdr, emacs, 
 
 - `tool_search` loads its top matches up to its limit, not one group: a query "clojure nrepl eval" without a limit also loaded `browser_eval`.
 - The emacsclient pi-integration test calls `emacs_eval` directly, so it passes `--tools +emacs_eval`.
-- The work is on branch `tidy-profile-after`, and `main` stays at the before state, because `~/.pi/agent/extensions` links to this working tree: a change on `main` reaches live sessions and the before arm at once.
+- The work is on the unmerged branch `tidy-profile-after`, kept off `main` because `~/.pi/agent/extensions` links to this working tree: a change on `main` reaches live sessions and the before arm at once.
 
 ** Comparison
 Before = live configuration (`main`). After = an export of `tidy-profile-after` (`787232a`) with its own `--agent-dir`: the tidied rules, the branch extensions and settings, and links to the live credentials, packages and skills (`make-after.clj`, untracked, with the harness). Both arms keep the live-state exclusions; a probe showed that `--exclude-tools` removes those tools from the registry, so neither `tool_search` nor a skill read can reach them. Rounds alternated before, after (A1 B1 ... A5 B5), 6 tasks x 2 models per arm-round: rounds 1--3 2026-12-07 16:11--20:06 UTC, rounds 4--5 with the leak fix below 20:30--22:55 UTC. Per-run rows: [[file:2026-12-06-lean-frontier-profile/comparison-report.tsv]]. Work = uncached input + cache writes + output.
@@ -385,6 +391,10 @@ Decision: accept the scan and live-state check for this change, which keeps ever
 :DECIDED: [2026-12-07 Mon 15:22]
 :END:
 Decision: scrub before push, replacing project B details with generic labels. Done; the unpushed commits were squashed so that no earlier version remains in history.
-** OPEN The adopt rule fails on one Opus round pair (4 against 5). Adopt, run more rounds, or keep the before state?
+** DECIDED The adopt rule fails on one Opus round pair (4 against 5). Adopt, run more rounds, or keep the before state?
+:PROPERTIES:
+:DECIDED: [2026-12-08 Tue 10:26]
+:END:
+Decision: adopt the tidied rules only; do not adopt deferred exposure. See `** Decisions`.
 The extra failure traces to a harness leak (a live-ledger read) that affects both arms; totals favour the after arm (28/36 against 26/36), and the boundary scan is not worse. The rule was authored in this record, so relaxing it needs the user's decision. Options: adopt with the exception recorded; run 2 more ABAB rounds after fixing the leak (about 3 hours); or keep the before state.
 User chose 2 more rounds with the leak fixed (2026-12-07). Result: the rule fails again on the Opus round 4 pair (4 against 5), on `split-placement` without a leak; the Opus round 5 pair goes the other way (5 against 4). Rounds 4--5 total before 18/24, after 19/24; all other tasks match between arms.

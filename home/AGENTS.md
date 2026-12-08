@@ -95,15 +95,12 @@
 - Use shell for single commands and for passing one command's output to another. Use a `bb` script (`.tmp/*.clj`) when a task needs a loop, a conditional, a string operation, two or more `|` operators, `awk`, `sed -n`, or nested quoting. At that complexity, shell can hide failures.
 - Never pass text that you did not author as the format argument to `printf`. Use `printf '%s' "$text"`, because corrupted output still exits 0.
 - Before submitting an Edit call, check that each `edits[]` entry contains exactly `oldText` and `newText`; remove stray keys even if the tool tolerates them.
-- For a scripted transformation or a long-region replacement, write a candidate under `.tmp/` and inspect its diff before you replace the source.
-  - Check the end of each long edit. A truncated replacement can look complete.
-  - If an edit call with several edits returns an error, treat the whole call as not applied. Verify with `grep` or `diff` before you reissue.
+- If an edit call with several edits returns an error, treat the whole call as not applied. Verify with `grep` or `diff` before you reissue.
 - Write non-ASCII characters literally in edit text: a `\uXXXX` escape is written verbatim. If an exact-text edit fails on text that looks identical, find non-ASCII characters with `grep -nP '[^\x00-\x7F]'` and match an ASCII-only fragment next to them.
 - To claim "verbatim except for listed edits", apply targeted edits to a copy of the source, and inspect the diff before you make the claim.
 - A human can edit the same file at the same time.
   - Re-read each file that the user touched in this session immediately before you edit it.
   - Prefer targeted edits: stale text makes them fail explicitly, but a complete replacement can silently discard unsaved changes.
   - Before a complete replacement, check for an Emacs `.#<basename>` lock that names a running process ID.
-- Redirect long-running or expensive command output to `.tmp/`, and read slices from the saved file. Do not pipe it through `head` or `tail`: they discard the rest, which often forces an expensive rerun.
 - Read, stage or commit a path only after the call that writes it has finished and succeeded. Confirm that the expected output markers are present.
 - Never report a diagnostic tool's verdict from a truncated view. Read the finding-count summary or the complete report first.
