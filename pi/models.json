@@ -4,24 +4,26 @@
   // `composeModelProvider`), so it can correct what the lemonade-pi-plugin
   // reports without patching the plugin.
   "providers": {
-    // vLLM on the DGX Spark (dotfiles hosts/spark/vllm-qwen4-container.nix):
-    // one model, no API key (vLLM ignores the dummy). Reached by LAN
-    // hostname, never by address.
+    // Qwen4 on the DGX Spark, from the prestonlogan/Qwen4-35B-Single-DGX-Spark
+    // recipe: fast mode (Hibana, dotfiles hosts/spark/qwen4-hibana-container.nix)
+    // or standard mode (vLLM, hosts/spark/vllm-qwen4-container.nix). Both
+    // serve the same id and API on port 8000. One model, no API key (the
+    // servers ignore the dummy). Reached by LAN hostname, never by address.
     "spark": {
       "baseUrl": "http://spark.internal:8000/v1",
       "api": "openai-completions",
-      "apiKey": "vllm",
+      "apiKey": "spark",
       "models": [
         {
-          "id": "sambit9238/Qwen4-35B-A3B-NVFP4",
-          "name": "Qwen4 35B-A3B NVFP4 (spark)",
-          // The server runs with --max-model-len 262144; prompt and output
-          // share it.
+          "id": "Qwen4-35B-A3B",
+          "name": "Qwen4 35B-A3B (spark)",
+          // Both modes serve a 262144-token context; prompt and output share
+          // it.
           "contextWindow": 262144,
           "maxTokens": 16384,
           "reasoning": true,
-          // The model's encoder (encoding_qwen4.py) accepts reasoning_effort
-          // 'low' | 'high' | 'xhigh' | 'off' only, and rejects any effort
+          // The RadixArk checkpoint's chat template accepts reasoning_effort
+          // 'xhigh' | 'high' | 'low' | 'off' only, and rejects any effort
           // together with enable_thinking=false, so the effort is omitted
           // when thinking is off.
           "thinkingLevelMap": {
