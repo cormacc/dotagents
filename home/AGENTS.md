@@ -17,7 +17,7 @@
 - When you rewrite prose, preserve identifiers, factual modality, repository conventions, regional spelling, and the user's requested tone.
 - Do not hard-wrap prose in Org or Markdown. Write one line for each paragraph and list item. Comments and docstrings follow the code's line length.
 - Comments and docstrings say why, not what. Describe the current code, not its history: do not write "now", "previously" or "was changed to".
-- A docstring states the contract. Update it in the same change as the code.
+- Write a docstring only for the part of the contract that the name and signature do not make clear. Do not repeat the name. Update the docstring in the same change as the code.
 - The `doc-writing` skill covers document structure, diagrams, and its unwrap and diagram-render scripts.
 
 ## Identifiers and claims

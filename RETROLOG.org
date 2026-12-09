@@ -547,3 +547,22 @@ An =lsof= listing filtered with =grep -i chrom= returned nothing, because =lsof=
 :SIGNAL_SOURCE: pi/claude-opus-5-5
 :END:
 Three repeats in one session: a fallback check ran without warning the user about the Chrome prompt and timed out after 30 s; the user accepted the prompt before checking the pi notification, and then before checking the footer status, so each check needed another =/reload=.
+
+* 2026-12-09 Wed -- connect portal dock refactoring review
+
+** Prose
+:PROPERTIES:
+:KIND: rule
+:PREVENTS: Docstrings that repeat the function name, which add noise to each read and drift from the code.
+:SIGNAL_SOURCE: pi/claude-opus-5-5
+:SIGNAL: Code reviews do not flag a removed docstring whose content the name and signature already give.
+:END:
+The rule "A docstring states the contract" led a code review to flag the removal of docstrings such as =device-data-ready?= ("True when the selected controller's data is loaded ...") as a regression. The user stated that a docstring belongs only where the name does not make the contract clear. Under the narrowed rule, two of the five flagged items stayed: a content function named =content=, and the reason for an important Tailwind size.
+
+** Verification discipline
+:PROPERTIES:
+:KIND: miss
+:PREVENTS: A commit that leaves out the task closure that the task protocol puts in the implementation commit, which then needs an amend.
+:SIGNAL_SOURCE: pi/claude-opus-5-5
+:END:
+The user approved a commit and asked for the task to be closed and archived in the same message. The agent committed first and read =org-tasks= only afterwards. That skill puts the closure in the implementation commit, so the commit had to be amended. The rule "When a matched skill owns a domain, read that skill before you probe the domain" covered this case. This is the first recorded miss for it.
