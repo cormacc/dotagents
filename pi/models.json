@@ -5,9 +5,9 @@
   // reports without patching the plugin.
   "providers": {
     // Qwen4 on the DGX Spark, from the prestonlogan/Qwen4-35B-Single-DGX-Spark
-    // recipe: fast mode (Hibana, dotfiles hosts/spark/qwen4-hibana-container.nix)
-    // or standard mode (vLLM, hosts/spark/vllm-qwen4-container.nix). Both
-    // serve the same id and API on port 8000. One model, no API key (the
+    // recipe, served by services.qwen4 (cormacc/nixos-spark-recipes) in fast
+    // mode (Hibana) or standard mode (vLLM). Both modes serve the same id and
+    // API on port 8000. One model, no API key (the
     // servers ignore the dummy). Reached by LAN hostname, never by address.
     "spark": {
       "baseUrl": "http://spark.internal:8000/v1",
