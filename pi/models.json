@@ -47,6 +47,56 @@
         }
       ]
     },
+    // Qwen3.8-Flash-Next on the DGX Spark, from the
+    // prestonlogan/Qwen3.8-Flash-Next-Single-DGX-Spark-Ultrafast recipe,
+    // served by services.flashnext (cormacc/nixos-spark-recipes) on port
+    // 8888. It shares the unified memory with services.qwen4, so only one of
+    // the two spark providers answers at a time. Hibana accepts any model id
+    // and no API key.
+    "spark-flashnext": {
+      "baseUrl": "http://spark.internal:8888/v1",
+      "api": "openai-completions",
+      "apiKey": "spark",
+      "models": [
+        {
+          "id": "Qwen3.8-Flash-Next",
+          "name": "Qwen3.8 Flash-Next (spark)",
+          // services.flashnext.contextLength; prompt and output share it.
+          "contextWindow": 262144,
+          // The recipe's late </think> ramp starts at 40% of max_tokens, so a
+          // larger value lets thinking run longer before it is pushed to end.
+          "maxTokens": 32768,
+          "reasoning": true,
+          // The recipe's image patches; the server caps each image at 4 MP,
+          // above pi's default 2000x2000 resize.
+          "input": ["text", "image"],
+          // The checkpoint's chat template accepts reasoning_effort 'xhigh' |
+          // 'medium' | 'low', defaults to 'xhigh', and raises on any other
+          // value (HTTP 500). The everyday default (settings.json
+          // `defaultThinkingLevel: "high"`) is pinned to 'medium', as for
+          // the Lemonade Qwen3.8 model below.
+          "thinkingLevelMap": {
+            "off": null,
+            "minimal": "low",
+            "low": "low",
+            "medium": "medium",
+            "high": "medium",
+            "xhigh": "xhigh",
+            "max": "xhigh"
+          },
+          "compat": {
+            "thinkingFormat": "chat-template",
+            "chatTemplateKwargs": {
+              "enable_thinking": { "$var": "thinking.enabled" },
+              "reasoning_effort": { "$var": "thinking.effort", "omitWhenOff": true },
+              "preserve_thinking": true
+            },
+            "maxTokensField": "max_tokens",
+            "requiresReasoningContentOnAssistantMessages": true
+          }
+        }
+      ]
+    },
     "lemonade": {
       "modelOverrides": {
         // Lemonade's /api/v1/models carries no `config` object, so the plugin's
