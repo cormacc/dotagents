@@ -189,3 +189,23 @@ Seen 2026-12-06: herdr-app on macOS, connected remotely to the Linux host xps15.
 - Created [2026-12-06 Sun 23:56]
 :END:
 `ot archive <id>` moves the subtree to TASKS.archive.org but leaves its link in the `* Table of Contents  :TOC_2_gh:noexport:` heading of TASKS.org. The link then points at a heading that no longer exists, and someone must remove it by hand. Evidence: fd92d8d removed two such entries by hand; on 2026-12-06 archiving 3091d510 left its TOC link at TASKS.org:22, removed by hand in 7ec2a79. Expected: ot archive removes the archived task (and its descendants) from a TOC_* heading in the source file, and ot unarchive adds it back or leaves regeneration to toc-org. Decide whether ot should regenerate the whole TOC or only remove matching links; check how ot create and ot move treat the TOC for consistency.
+
+** TODO browser_eval: accept a statement body, not only one expression :ext:chromium:
+:PROPERTIES:
+:CUSTOM_ID: 3a08c9a0-0f3e-4cad-808a-884aa9a9069c
+:CREATED: [2026-12-09 Wed 12:32]
+:END:
+:LOGBOOK:
+- Created [2026-12-09 Wed 12:32]
+:END:
+browser_eval wraps the code as `new AsyncFunction(`return (${code})`)` in pi/extensions/chromium/index.ts, so only one expression evaluates. Code with statements (const, return, a; b) fails with "Unexpected token". The parameter description says only "Runs in async context", so agents write statement bodies and retry. Desired outcome: when `return (code)` gives a SyntaxError, run `code` as the function body; state the accepted forms in the parameter description; add a test for both forms.
+
+Origin:
+- cwd: /home/cormacc/nmd/products/connect/portal
+- git: git@github.com:cormacc/dotagents.git @ main
+- timestamp: [2026-12-09 Wed 12:32]
+- sender: agent
+
+Evidence:
+- Wide retro of the connect portal sessions 2026-12-02..2026-12-09: about 17 failed browser_eval calls in 6 sessions, each followed by a retry as an IIFE or a single expression.
+- Probe on 2026-12-09: `1+1`, `await Promise.resolve(3)` and an IIFE return values; `return 1+1`, `const a = 1; a` and `const a = 1; return a` fail with "Unexpected token".
