@@ -33,6 +33,9 @@
   prompt-cache-ttl {:doc "Compare logged five-minute Anthropic cache costs with one-hour bounds"
                     :task (load-file "scripts/analyse-anthropic-cache-ttl.bb")}
 
+  tool-usage {:doc "Report tool-call counts and tool-result sizes by tool name from pi session logs"
+              :task (load-file "scripts/tool-usage.bb")}
+
   test-clojure {:doc  "Run the org-tasks and herdr-orch Clojure test suites (args: namespace or namespace/test-var)"
                 :task (do (load-file "scripts/isolated-test-run.bb")
                           ((resolve 'rerun-without-caller-session-env!)
@@ -61,6 +64,7 @@
                     ["scripts/test-run-trait-gate.bb"]
                     ["scripts/test-isolated-test-run.bb"]
                     ["scripts/test-analyse-anthropic-cache-ttl.bb"]
+                    ["scripts/test-tool-usage.bb"]
                     ["scripts/test-check-section-links.bb"]
                     ["scripts/test-readme-roster.bb"]
                     ["scripts/test-herdr-plugin.bb"]

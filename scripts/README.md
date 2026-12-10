@@ -67,6 +67,26 @@ Run the focused tests with:
 bb scripts/test-analyse-anthropic-cache-ttl.bb
 ```
 
+## Tool usage by tool name
+
+Report which tools fill the context, from Pi session logs:
+
+```sh
+bb tool-usage --since 2026-11-10 --sessions 2000
+bb tool-usage --files sessions.txt          # only the listed session files
+bb tool-usage --system-contains 'TEXT'      # only sessions with a system message that contains TEXT
+```
+
+For each tool name the JSON output gives calls, nested calls (from the `nestedCalls` record of `codemode` and other callers), errors, result and argument characters, the sessions that used the tool, and the context tokens at its first use in each session. `replay-tokens-est` estimates the tokens that the tool's results add to later requests: result characters / 4, times the assistant requests after the result until the next compaction. `replay-share` divides it by `processed-input-tokens`, the sum of input, cache-read and cache-write tokens of every request. The estimate counts every branch in the file and ignores the entries that a compaction keeps, so it is an approximation. `bash-command-words` attributes `bash` replay to the first word of each command, after wrappers such as `cd`.
+
+The task reads sizes, usage fields, tool names and that first command word. It does not emit tool-result text, prompt text or other command text.
+
+Run the focused tests with:
+
+```sh
+bb scripts/test-tool-usage.bb
+```
+
 ## Vendored gitlab-cli-skills sync
 
 Re-sync `skills/gitlab-cli-skills/` from upstream:
