@@ -1,0 +1,202 @@
+#+TITLE: Harness improvements from the Jev engineering note
+#+DATE: 2026-12-10 Thu
+#+PARENT: [[task:ea9ca480-3b7d-48de-a6ae-f65a12d598cf][Harness improvements from the Jev engineering note]]
+#+SETUPFILE: ../../TASKS.setup.org
+#+SESSION: pi:01a2612b-4dee-76c6-94c9-cdb77e30a705 xps15 [2026-12-10 Thu 18:15]
+#+STATUS: Draft
+#+SPEC: [[proj:home/AGENTS.md]]
+#+SPEC: [[proj:pi/extensions/nested-context/README.md]]
+#+SPEC: [[proj:pi/extensions/herdr-orch/README.md]]
+#+SPEC: [[proj:pi/extensions/chromium/README.md]]
+#+SPEC: [[proj:pi/extensions/emacsclient/README.md]]
+#+SPEC: [[proj:pi/extensions/dataspex/README.md]]
+#+SPEC: [[proj:skills/herdr-orch/scripts/docs/contract.md]]
+#+SPEC: [[proj:skills/herdr-orch/SKILL.md]]
+#+SPEC: [[proj:skills/org-execute/SKILL.md]]
+
+* Intent
+Reduce the per-turn context cost and the accident risk of the pi harness that this repository configures. Use the candidate improvements from the Jev engineering note (https://jevforagents.com/media/Jev-Engineering-for-Coding-Agents.pdf), and adopt each one only when a measurement or a check of this repository shows a gap.
+
+* Summary
+*Level:* MVP · *Tests:* thorough · *Docs:* README
+
+Draft. The note is a speculative synthesis; its token shares are labelled "illustrative". Two items (6 and 7) may already be covered by existing guidance; their tasks start with a check and can close as CANCELLED.
+
+** Scope
+*** In scope
+- A pi `tool_call` policy extension that guards against accidents (item 1).
+- Condition-keyed instruction fragments, built on `pi/extensions/nested-context` (item 3).
+- A Babashka session-log analysis of tool-result size and tool-call frequency by tool (item 4), and a decision on an output filter from its result.
+- `exposure: "deferred"` for rarely used local extension tools (item 5).
+- Checks of `skills/herdr-orch/SKILL.md` delegation guidance (item 6) and the `skills/org-execute/SKILL.md` review gate (item 7).
+*** Out of scope
+- A security boundary. pi's `docs/security.md` says that only OS, container or VM isolation is one; a `tool_call` hook cannot stop `bash` from reaching any path that the user can reach.
+- Per-chunk context scoring, query-aware compaction or a typed state store: these need control of context assembly that a pi extension does not have.
+- Routing by task difficulty or price: herdr-orch pace routing owns that.
+- Tools from third-party packages (`pi-fff`, `pi-web-access`, `pi-context`) and from `pi-clojure` and `lsp`; item 5 covers only extensions in `pi/extensions/` that this repository owns.
+
+** Acceptance
+*** Core functionality
+- [ ] A `read`, `edit` or `write` of a path under `~/.ssh`, or of a file named `.env` or `.env.*`, is blocked with a reason that names the policy rule.
+- [ ] A `bash` command whose text names `~/.ssh` or a `.env` file is blocked.
+- [ ] A codemode-nested call of a blocked tool is blocked too.
+- [ ] An `edit` or `write` outside the policy root asks the user in a root session. The policy root is the superproject root when one exists, else the Git root.
+- [ ] An `edit` or `write` outside the policy root is blocked in a delegated herdr-orch child.
+- [ ] An `edit` or `write` outside the policy root is blocked in a session without UI.
+- [ ] An `edit` from `agents/` to a file in the `~/dotfiles` superproject runs without a prompt.
+- [ ] A fragment keyed to a glob (for example `*.nix`) is delivered once on the first `read`, `edit` or `write` of a matching path.
+- [ ] A fragment keyed to a command word (for example `git`) is delivered once on the first matching `bash` call.
+- [ ] `home/AGENTS.md` is smaller by the sections moved into fragments.
+- [ ] A `bb` task reports, for a bounded set of local sessions, the tool-result characters and call count for each tool name, as JSON.
+- [ ] The same report gives, for each tool, the number of sessions that used it and the context tokens at its first use.
+- [ ] A separate measurement gives the declared schema size of each active tool and the system-prompt size, from a pi RPC session.
+- [ ] The herdr, chromium, emacsclient and dataspex tools that the measurement shows as rarely used are not in `pi.getActiveTools()` at session start, and `tool_search` finds them.
+*** Edge cases
+- [ ] A policy file with a parse error fails closed for the rules that it would add, and the warning names the file.
+- [ ] After compaction, a condition fragment is delivered again on the next match, as nested-context files are.
+*** Anti-criteria
+- [ ] Must not: block a `read` or `bash` call inside the policy root that touches no denied path.
+- [ ] Must not: change the system prompt to deliver fragments; the provider prompt cache must stay valid.
+- [ ] Must not: record or print tool-result or prompt text in the measurement output.
+
+** Decisions
+- Policy as an accident guard, not a boundary :: pi's `docs/security.md` places the boundary in OS or VM isolation. A `tool_call` hook still stops the common accidents cheaply.
+  Rejected:
+  - Container isolation for every session: strongest, but it breaks Herdr, Emacs and browser integration; separate decision.
+  - pi's `examples/extensions/protected-paths.ts` as is: substring match on `write`/`edit` only.
+- Build condition fragments on nested-context :: it already has once-per-session delivery, re-delivery after compaction, the Git-tracked scope rule and the edit block, and it keeps the prompt cache (`design/log/2026-11-12-evaluate-hierarchical-agents-md-discover.org` `** Decisions`).
+  Rejected:
+  - A system-prompt change per condition: invalidates the prompt cache on each change.
+  - Skills for each condition: a skill is "do this now" and is compacted away; a fragment is re-delivered on its condition.
+- Measure before items 3, 5 and 7 :: the note's token shares are illustrative, and deferring a frequently used tool adds a `tool_search` hop each time.
+- Policy `ask` applies in the root session; a delegated child gets `deny` :: a child pi has a TUI that nobody watches, so an ask would stall it; a deny fails visibly with the rule as reason. (settled: user-directed -- over ask everywhere, and over no ask rule)
+- The policy root is the superproject root when one exists :: this repository is a submodule of `~/dotfiles`, and routine edits cross into the parent. A submodule session can therefore write anywhere in its superproject without a prompt. (settled: user-directed -- over the innermost Git root)
+- Defer sensitivity routing (item 2) to its own task :: see `** Follow-ups`. (settled: user-directed -- over a new `:allowed-providers` key, and over documenting project pool overrides)
+- Item 3 waits for item 4 :: the two candidate sections of `home/AGENTS.md` are about 1.6 KB of 11.9 KB (measured 2026-12-10); move them only if item 4 shows that system-prompt overhead is significant, else close item 3. (settled: user-directed -- over choosing a fragment location now)
+- Defer a tool by a break-even rule :: defer when the schema tokens saved in sessions that do not use the tool exceed the `tool_search` hop cost (context at first use) in sessions that do. (settled: user-directed -- over a fixed 10% session share)
+
+** Risks
+- Rules delivered in a tool result can be followed less strictly than rules in the system prompt (`pi/extensions/nested-context/README.md` `Limits`). Item 3 moves only sections that apply to a narrow action, and keeps the CRITICAL rules in `home/AGENTS.md`.
+- `bash` text matching gives false positives (a commit message that names `.env`) and false negatives (a path built at run time). Accepted for an accident guard.
+- A deny rule in the policy that blocks a routine command slows every session; the policy starts with few rules.
+- Herdr-orch routing does not restrict providers by data class; delegated work on sensitive repositories can reach any configured provider until the follow-up task lands.
+- Routine independent review showed no quality gain in `design/log/2026-08-06-design-a-context-efficient-evidence-poli.org`; item 7 must not add review seats.
+
+** Follow-ups
+- [[task:42710095-bb56-4ff2-983d-7faea86ce472][Route delegated work by data sensitivity]] (item 2, deferred).
+
+* Plan
+** TODO Enforced permission policy for tool calls
+:PROPERTIES:
+:CUSTOM_ID: dc34b6ae-9b9b-4cdb-985f-577717e0bb73
+:CREATED: [2026-12-10 Thu 18:26]
+:END:
+:LOGBOOK:
+- Created [2026-12-10 Thu 18:26]
+:END:
+Acceptance criteria:
+- New extension `pi/extensions/policy/` with a README and `test.sh`, listed where `scripts/check.sh` runs extension tests.
+- The Core functionality policy criteria in `** Acceptance` pass in a pi RPC integration test with a fake model, with a control run without the extension.
+- Rules load from a tracked default plus an optional user file; the README names both paths.
+- Must not: block a call that the default rules do not name.
+Pointer: `tool_call` contract in pi `docs/extensions.md` section 'tool_call'; nested codemode calls pass through it (section 'Calling Other Tools').
+
+** TODO Instructions keyed to file type and command, not only directory
+:PROPERTIES:
+:CUSTOM_ID: 0b1c453d-72f0-43dc-af01-f5becd228fd1
+:CREATED: [2026-12-10 Thu 18:26]
+:BLOCKED-BY: task:3d7a1520-c65f-483d-8f4b-99a913c01ac7
+:END:
+:LOGBOOK:
+- Created [2026-12-10 Thu 18:26]
+:END:
+Acceptance criteria:
+- First: from the item 4 measurement, record in `** Decisions` whether the system-prompt overhead justifies this task. If not, CANCELLED.
+- Fragment files declare their condition in frontmatter (path globs, `bash` command words).
+- The fragment criteria and the compaction edge case in `** Acceptance` pass in `pi/extensions/nested-context/pi-integration.test.ts`.
+- `home/AGENTS.md` sections 'Git operations' and 'Privilege and live CLI probes' move into fragments; `scripts/check-section-links.bb` passes.
+- Must not: move a CRITICAL rule or a rule that applies to every turn.
+Fragment location is decided after the measurement. Portable rules need a source outside the project, for example a new agents.d directory under `home/`, installed by the dotfiles `agents.nix`; nested-context today delivers only Git-tracked files under the working directory.
+
+** TODO Measure and reduce command-output tokens
+:PROPERTIES:
+:CUSTOM_ID: 3d7a1520-c65f-483d-8f4b-99a913c01ac7
+:CREATED: [2026-12-10 Thu 18:26]
+:END:
+:LOGBOOK:
+- Created [2026-12-10 Thu 18:26]
+:END:
+Acceptance criteria:
+- `bb tool-usage` (new task in `bb.edn`, script in `scripts/`) reports characters, calls, sessions used and context tokens at first use for each tool name over `--since`/`--sessions` bounds, as JSON, with a test against a fixture session.
+- Schema size of each active tool and the system-prompt size are measured from a pi RPC session and recorded in `* Implementation`.
+- The result for the last 30 days is recorded in `* Implementation`, with the session count as a control.
+- A decision on an output filter is recorded in `** Decisions`, with the measured share that justifies it, or the task closes with "no filter".
+- Must not: print tool-result or prompt text.
+Pattern: `scripts/analyse-anthropic-cache-ttl.bb` (reads session JSONL metadata only).
+
+** TODO Defer tool schemas that most sessions do not use
+:PROPERTIES:
+:CUSTOM_ID: 51adf36f-23e0-43c3-8c77-7667f39a3376
+:CREATED: [2026-12-10 Thu 18:26]
+:BLOCKED-BY: task:3d7a1520-c65f-483d-8f4b-99a913c01ac7
+:END:
+:LOGBOOK:
+- Created [2026-12-10 Thu 18:26]
+:END:
+Acceptance criteria:
+- Each tool that passes the break-even rule in `** Decisions` registers with `exposure: "deferred"`; the per-tool calculation is recorded in `* Implementation`.
+- A pi integration test shows the tool absent from `pi.getActiveTools()` and found by `tool_search`.
+- The extension README and any skill that names the tool say that `tool_search` loads it first.
+Precedent: `pi/extensions/jira/tools.ts` registers three deferred tools.
+
+** TODO Guidance on when not to delegate
+:PROPERTIES:
+:CUSTOM_ID: beee10b0-ae25-4c53-858b-cf11e9086ae8
+:CREATED: [2026-12-10 Thu 18:26]
+:END:
+:LOGBOOK:
+- Created [2026-12-10 Thu 18:26]
+:END:
+Acceptance criteria:
+- The check result is recorded in `* Implementation`.
+- If the rule is covered, the task is CANCELLED.
+Current text: `skills/herdr-orch/SKILL.md` already says "Delegate only when the child saves more parent context than its assignment and result cost." The likely outcome is CANCELLED.
+
+** TODO Shared scouting for read-only reviewers
+:PROPERTIES:
+:CUSTOM_ID: a6ea1fd1-4ccb-4bbe-b326-62564a557646
+:CREATED: [2026-12-10 Thu 18:26]
+:BLOCKED-BY: task:3d7a1520-c65f-483d-8f4b-99a913c01ac7
+:END:
+:LOGBOOK:
+- Created [2026-12-10 Thu 18:26]
+:END:
+Acceptance criteria:
+- The `bb tool-usage` output for recent reviewer rounds shows the read and search share of their tokens; the result is recorded in `* Implementation`.
+- If the share is large, `skills/org-execute/SKILL.md` section '4. Capture, review and integrate' adds the scout citations from dispatch to the review package; otherwise the task is CANCELLED.
+- Must not: add a review seat or make the simplifier automatic.
+The review package already carries the commit list, changed files and diff (same section).
+
+* Implementation
+
+* Open questions
+** DECIDED Item 1: which default rules, and does `ask` apply to subagents?
+:PROPERTIES:
+:DECIDED: [2026-12-10 Thu 20:08]
+:END:
+Decision: deny `~/.ssh` and `.env*` for every tool; ask for `edit`/`write` outside the policy root in a root session, deny in a delegated child. Policy root: superproject root when one exists. See `** Decisions`.
+** DECIDED Item 2: allow-list key name and merge rule
+:PROPERTIES:
+:DECIDED: [2026-12-10 Thu 20:08]
+:END:
+Decision: deferred to its own task; see `** Follow-ups`.
+** DECIDED Item 3: where condition fragments live
+:PROPERTIES:
+:DECIDED: [2026-12-10 Thu 20:08]
+:END:
+Decision: decide after the item 4 measurement; item 3 is blocked by item 4.
+** DECIDED Item 5: threshold for "rarely used"
+:PROPERTIES:
+:DECIDED: [2026-12-10 Thu 20:08]
+:END:
+Decision: break-even rule from measured schema size and context at first use; see `** Decisions`.
