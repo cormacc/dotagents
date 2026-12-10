@@ -4,6 +4,8 @@ Exposes the `herdr-orch` skill's `oh` CLI to pi. The extension invokes `$HERDR_O
 
 ## Tools
 
+The three Herdr tools are registered with `exposure: "deferred"` in the `herdr` namespace: they are not declared to the model until `tool_search` loads them, for example with the query `herdr pane`. The break-even measurement is in [../../../design/log/2026-12-10-harness-improvements-from-jev-note.org](../../../design/log/2026-12-10-harness-improvements-from-jev-note.org).
+
 - `herdr_layout` -- workspace, tab, and pane topology (`oh ws|tab|pane ...`).
 - `herdr_pane` -- raw pane control for ordinary commands (`oh pane ...`).
 - `herdr_agent` -- coding-agent lifecycle (`oh agent ...`). `prompt` waits on the same call by default.

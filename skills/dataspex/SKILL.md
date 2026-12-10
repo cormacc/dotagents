@@ -21,7 +21,7 @@ Do not bootstrap Dataspex into a project that isn't already using it. If precond
 
 ## Two paths
 
-**Pi sessions with the `dataspex` extension loaded** use the single `dataspex` tool with an `op` parameter. It ships default projections and length/depth bounds, so a naive call doesn't dump tens of KB into context.
+**Pi sessions with the `dataspex` extension loaded** use the single `dataspex` tool with an `op` parameter. The tool is deferred: call `tool_search` with the query `dataspex` before the first use. It ships default projections and length/depth bounds, so a naive call doesn't dump tens of KB into context.
 
 **Non-pi agents (or pi sessions without the dataspex extension)** use the canonical cljs forms in [`references/fallback.md`](references/fallback.md). They mirror each `dataspex` op with the same default projections and bounds, evaluated via the host agent's Clojure eval tool.
 

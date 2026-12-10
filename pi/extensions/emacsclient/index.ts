@@ -77,6 +77,17 @@ function failTool(tool: string, error: string | undefined): never {
   throw new Error(`${tool} failed: ${error || "unknown Emacs error"}`);
 }
 
+// Deferred: their schemas cost more per request than a tool_search hop in the
+// few sessions that use them; emacs_eval stays declared and names them
+// (design/log/2026-12-10-harness-improvements-from-jev-note.org).
+const EMACS_DEFERRED = {
+  exposure: "deferred" as const,
+  namespace: {
+    name: "emacs",
+    description: "Emacs buffers through emacsclient: read and write buffers and files, tree-sitter queries.",
+  },
+};
+
 export default function (pi: ExtensionAPI) {
   // `pi.events` outlives extension instances across /reload and session
   // replacement, unlike pi.on registrations. Retain its unsubscriber.
@@ -287,7 +298,9 @@ export default function (pi: ExtensionAPI) {
     description:
       "Eval SMALL ELisp expression in the long-running Emacs session & " +
         "return result (put big exprs in buffers instead!). Combine with " +
-        "emacs_read/emacs_write to use search, EWW, eglot, etc.",
+        "emacs_read/emacs_write to use search, EWW, eglot, etc. " +
+        "emacs_read, emacs_write and emacs_ts_query are deferred: load them " +
+        "with tool_search first.",
     parameters: Type.Object({
       expression: Type.String({
         description: "Emacs Lisp expression to evaluate",
@@ -315,6 +328,7 @@ export default function (pi: ExtensionAPI) {
   // Tool: emacs_ts_query
   // ------------------------------------------------------------------
   pi.registerTool({
+    ...EMACS_DEFERRED,
     name: "emacs_ts_query",
     label: "Emacs TreeSitter Query",
     description:
@@ -369,6 +383,7 @@ export default function (pi: ExtensionAPI) {
   // Tool: emacs_read
   // ------------------------------------------------------------------
   pi.registerTool({
+    ...EMACS_DEFERRED,
     name: "emacs_read",
     label: "Emacs Read File/Buffer",
     description:
@@ -514,6 +529,7 @@ export default function (pi: ExtensionAPI) {
   // Tool: emacs_write
   // ------------------------------------------------------------------
   pi.registerTool({
+    ...EMACS_DEFERRED,
     name: "emacs_write",
     label: "Emacs Write to File/Buffer",
     description:

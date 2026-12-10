@@ -12,6 +12,8 @@ When multiple shadow builds are active, pass `buildId` (with or without the lead
 
 ## Tool
 
+`dataspex` is registered with `exposure: "deferred"`: it is not declared to the model until `tool_search` loads it (query `dataspex`). The break-even measurement is in [../../../design/log/2026-12-10-harness-improvements-from-jev-note.org](../../../design/log/2026-12-10-harness-improvements-from-jev-note.org).
+
 `dataspex` dispatches by `op`. The canonical [tool surface](../../../skills/dataspex/references/tool-surface.md) describes parameters, default projections, and migration from older names. The [skill](../../../skills/dataspex/SKILL.md) owns inspection workflow and runtime cautions.
 
 ## Design notes

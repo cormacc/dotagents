@@ -165,6 +165,17 @@ function outputText(result: unknown): string {
   return typeof result === "string" ? result : JSON.stringify(result, null, 2);
 }
 
+// Deferred: no session in the 30 days measured used these tools, so their
+// schemas stay out of every request until tool_search loads them
+// (design/log/2026-12-10-harness-improvements-from-jev-note.org).
+const HERDR_TOOL_EXPOSURE = {
+  exposure: "deferred" as const,
+  namespace: {
+    name: "herdr",
+    description: "Herdr terminal multiplexer: workspaces, tabs, panes, run commands in panes, control coding agents in panes.",
+  },
+};
+
 export default function (pi: ExtensionAPI) {
   const account = registerAccounts(pi);
 
@@ -274,6 +285,7 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.registerTool({
+    ...HERDR_TOOL_EXPOSURE,
     name: "herdr_layout",
     label: "Herdr Layout",
     description:
@@ -336,6 +348,7 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.registerTool({
+    ...HERDR_TOOL_EXPOSURE,
     name: "herdr_pane",
     label: "Herdr Pane",
     description:
@@ -378,6 +391,7 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.registerTool({
+    ...HERDR_TOOL_EXPOSURE,
     name: "herdr_agent",
     label: "Herdr Agent",
     description:

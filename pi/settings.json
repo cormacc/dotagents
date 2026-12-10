@@ -11,6 +11,9 @@
     "npm:pi-context@2.3.0"
   ],
   "theme": "dark",
+  "defaultTools": [
+    "+tool_search"
+  ],
   "defaultProvider": "anthropic",
   "defaultModel": "claude-opus-5-5",
   "extensions": [

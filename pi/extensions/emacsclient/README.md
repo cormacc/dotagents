@@ -55,6 +55,8 @@ export EMACSCLIENT_BINARY=/custom/path/to/emacsclient
 
 ## Tools
 
+`emacs_read`, `emacs_write` and `emacs_ts_query` are registered with `exposure: "deferred"` in the `emacs` namespace: they are not declared to the model until `tool_search` loads them. `emacs_eval` stays declared, and its description names the three deferred tools. The break-even measurement is in [../../../design/log/2026-12-10-harness-improvements-from-jev-note.org](../../../design/log/2026-12-10-harness-improvements-from-jev-note.org).
+
 ### `emacs_read`
 
 Read the content and metadata of a file or Emacs buffer.

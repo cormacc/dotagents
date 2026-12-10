@@ -26,6 +26,11 @@ const targetParameters = {
   frameId: Type.Optional(Type.String({ minLength: 1, description: "Opaque frame ID from browser_tabs({tabId}). Omit both IDs to reuse the exact selected target." })),
 };
 
+const BROWSER_NAMESPACE = {
+  name: "browser",
+  description: "Chromium browser automation over CDP: navigate, evaluate JavaScript, screenshot, inspect DOM, cookies, viewport, pick elements.",
+};
+
 export default function (pi: ExtensionAPI) {
   let browser: Browser | null = null;
   let connecting: Promise<Browser> | null = null;
@@ -33,8 +38,12 @@ export default function (pi: ExtensionAPI) {
   // goes stale after session replacement, so each call supplies its own.
   let toolContext: ExtensionContext | undefined;
 
+  // Deferred: most sessions never use a browser, so the schemas stay out of
+  // every request until tool_search loads them (design/log/2026-12-10-harness-improvements-from-jev-note.org).
   const registerTool: ExtensionAPI["registerTool"] = tool => pi.registerTool({
     ...tool,
+    exposure: "deferred",
+    namespace: BROWSER_NAMESPACE,
     async execute(toolCallId, params, signal, onUpdate, ctx) {
       toolContext = ctx;
       try {

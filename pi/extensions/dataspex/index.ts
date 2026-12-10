@@ -298,6 +298,8 @@ export default function (pi: ExtensionAPI) {
   pi.registerTool(defineTool({
     name: "dataspex",
     label: "Dataspex",
+    // Deferred: few sessions inspect a CLJS runtime; tool_search loads it.
+    exposure: "deferred",
     description: "Inspect Dataspex CLJS runtime state with op labels,value,history,track,untrack,db_query,actions_tail.",
     promptSnippet: "Inspect Dataspex with op labels/value/history/track/untrack/db_query/actions_tail",
     parameters: Type.Object({
