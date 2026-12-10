@@ -3,10 +3,13 @@
 #+PARENT: [[task:ea9ca480-3b7d-48de-a6ae-f65a12d598cf][Harness improvements from the Jev engineering note]]
 #+SETUPFILE: ../../TASKS.setup.org
 #+SESSION: pi:01a2612b-4dee-76c6-94c9-cdb77e30a705 xps15 [2026-12-10 Thu 18:15]
-#+STATUS: Draft
+#+STATUS: Active
 #+SPEC: [[proj:home/AGENTS.md]]
 #+SPEC: [[proj:pi/extensions/nested-context/README.md]]
 #+SPEC: [[proj:pi/extensions/policy/README.md]]
+#+SPEC: [[proj:scripts/README.md]]
+#+SPEC: [[proj:pi/skills/chromium/SKILL.md]]
+#+SPEC: [[proj:skills/dataspex/SKILL.md]]
 #+SPEC: [[proj:pi/extensions/herdr-orch/README.md]]
 #+SPEC: [[proj:pi/extensions/chromium/README.md]]
 #+SPEC: [[proj:pi/extensions/emacsclient/README.md]]
@@ -21,7 +24,12 @@ Reduce the per-turn context cost and the accident risk of the pi harness that th
 * Summary
 *Level:* MVP · *Tests:* thorough · *Docs:* README
 
-Draft. The note is a speculative synthesis; its token shares are labelled "illustrative". Two items (6 and 7) may already be covered by existing guidance; their tasks start with a check and can close as CANCELLED.
+Items 1, 4, 5 and 7 delivered; items 3 and 6 cancelled; item 2 deferred to its own task. The note is a speculative synthesis whose token shares are labelled "illustrative"; the local measurement (item 4) replaced them before items 3, 5 and 7 were decided.
+
+- `pi/extensions/policy/` :: `tool_call` accident guard: deny `~/.ssh` and `.env*` for every tool, ask before an edit or write outside the policy root, deny that ask in a delegated child or without UI.
+- `bb tool-usage` :: per-tool calls, result sizes, replay estimate and first-use context from session logs, without content.
+- Deferred tools :: the 8 browser tools, 3 Herdr tools, `emacs_read`, `emacs_write`, `emacs_ts_query` and `dataspex` load through `tool_search`, which `pi/settings.json` enables. Fixed per-request overhead fell from 82,296 to 63,116 characters (system prompt plus active schemas).
+- `skills/org-execute/SKILL.md` :: the review package can carry the dispatch `scout` citations.
 
 ** Scope
 *** In scope
@@ -45,20 +53,20 @@ Draft. The note is a speculative synthesis; its token shares are labelled "illus
 - [X] An `edit` or `write` outside the policy root is blocked in a delegated herdr-orch child. → test:`pi/extensions/policy/pi-integration.test.ts` "a write outside the root is blocked in a delegated child without a dialog"
 - [X] An `edit` or `write` outside the policy root is blocked in a session without UI. → test:`pi/extensions/policy/pi-integration.test.ts` "in print mode (no UI)"
 - [X] An `edit` from `agents/` to a file in the `~/dotfiles` superproject runs without a prompt. → test:`pi/extensions/policy/pi-integration.test.ts` "a write from a submodule into its superproject runs without a prompt"
-- [ ] A fragment keyed to a glob (for example `*.nix`) is delivered once on the first `read`, `edit` or `write` of a matching path.
-- [ ] A fragment keyed to a command word (for example `git`) is delivered once on the first matching `bash` call.
-- [ ] `home/AGENTS.md` is smaller by the sections moved into fragments.
-- [ ] A `bb` task reports, for a bounded set of local sessions, the tool-result characters and call count for each tool name, as JSON.
-- [ ] The same report gives, for each tool, the number of sessions that used it and the context tokens at its first use.
-- [ ] A separate measurement gives the declared schema size of each active tool and the system-prompt size, from a pi RPC session.
-- [ ] The herdr, chromium, emacsclient and dataspex tools that the measurement shows as rarely used are not in `pi.getActiveTools()` at session start, and `tool_search` finds them.
+- [-] CANCELLED 2026-12-10 with item 3 (see `** Decisions`): A fragment keyed to a glob (for example `*.nix`) is delivered once on the first `read`, `edit` or `write` of a matching path.
+- [-] CANCELLED 2026-12-10 with item 3 (see `** Decisions`): A fragment keyed to a command word (for example `git`) is delivered once on the first matching `bash` call.
+- [-] CANCELLED 2026-12-10 with item 3 (see `** Decisions`): `home/AGENTS.md` is smaller by the sections moved into fragments.
+- [X] A `bb` task reports, for a bounded set of local sessions, the tool-result characters and call count for each tool name, as JSON. → test:`scripts/test-tool-usage.bb` `reports-per-tool-sizes-without-content`
+- [X] The same report gives, for each tool, the number of sessions that used it and the context tokens at its first use. → test:`scripts/test-tool-usage.bb` `reports-per-tool-sizes-without-content`
+- [X] A separate measurement gives the declared schema size of each active tool and the system-prompt size, from a pi RPC session. (Recorded in `* Implementation`.)
+- [X] The herdr, chromium, emacsclient and dataspex tools that the measurement shows as rarely used are not in `pi.getActiveTools()` at session start, and `tool_search` finds them. → test:`pi/extensions/test/deferred-tools.pi-integration.test.ts`
 *** Edge cases
 - [X] A user policy file with a parse error leaves the default rules in force, and the warning names the file. → test:`pi/extensions/policy/policy.test.ts` "a user file with a parse error leaves the defaults in force"
-- [ ] After compaction, a condition fragment is delivered again on the next match, as nested-context files are.
+- [-] CANCELLED 2026-12-10 with item 3 (see `** Decisions`): After compaction, a condition fragment is delivered again on the next match, as nested-context files are.
 *** Anti-criteria
 - [X] Must not: block a `read` or `bash` call inside the policy root that touches no denied path. → test:`pi/extensions/policy/pi-integration.test.ts` "read and bash inside the root that touch no denied path run"
-- [ ] Must not: change the system prompt to deliver fragments; the provider prompt cache must stay valid.
-- [ ] Must not: record or print tool-result or prompt text in the measurement output.
+- [-] CANCELLED 2026-12-10 with item 3 (see `** Decisions`): Must not: change the system prompt to deliver fragments; the provider prompt cache must stay valid.
+- [X] Must not: record or print tool-result or prompt text in the measurement output. → test:`scripts/test-tool-usage.bb` `reports-per-tool-sizes-without-content` "tool-result text is not emitted"
 
 ** Decisions
 - Policy as an accident guard, not a boundary :: pi's `docs/security.md` places the boundary in OS or VM isolation. A `tool_call` hook still stops the common accidents cheaply.
@@ -75,6 +83,10 @@ Draft. The note is a speculative synthesis; its token shares are labelled "illus
 - Defer sensitivity routing (item 2) to its own task :: see `** Follow-ups`. (settled: user-directed -- over a new `:allowed-providers` key, and over documenting project pool overrides)
 - Item 3 waits for item 4 :: the two candidate sections of `home/AGENTS.md` are about 1.6 KB of 11.9 KB (measured 2026-12-10); move them only if item 4 shows that system-prompt overhead is significant, else close item 3. (settled: user-directed -- over choosing a fragment location now)
 - Defer a tool by a break-even rule :: defer when the schema tokens saved in sessions that do not use the tool exceed the `tool_search` hop cost (context at first use) in sessions that do. (settled: user-directed -- over a fixed 10% session share)
+- No output filter for command output (item 4) :: test and build output, the target of tools such as rtk, is about 1% of processed tokens; `bash` replay (27%) is mostly file reading through `sed`, `grep` and `cat`. Large `bash` results are a separate follow-up.
+- Cancel item 3 :: the system prompt is 49,035 characters and active schemas 33,261 (about 9.7% of processed tokens together), but the two candidate sections are about 400 tokens, about 0.2% of processed tokens, against the risk that rules in a tool result are followed less strictly. The skills catalogue (20,671 characters) is the larger lever; see `** Follow-ups`.
+- Defer through `tool_search`, not `codemode` exposure :: `codemode` exposure lists the declarations in the `codemode` description, under a 3,000-token budget, so it would not save the schema tokens. `tool_search` (about 150 tokens) is enabled in `pi/settings.json`, and the owning skill or the declared `emacs_eval` names each deferred tool, because `tool_search` does not list what it can find.
+- Item 7: add the dispatch scout citations to the review package :: tool results were about 51% of input tokens in 22 reviewer sessions.
 
 ** Risks
 - Rules delivered in a tool result can be followed less strictly than rules in the system prompt (`pi/extensions/nested-context/README.md` `Limits`). Item 3 moves only sections that apply to a narrow action, and keeps the CRITICAL rules in `home/AGENTS.md`.
@@ -85,6 +97,8 @@ Draft. The note is a speculative synthesis; its token shares are labelled "illus
 
 ** Follow-ups
 - [[task:42710095-bb56-4ff2-983d-7faea86ce472][Route delegated work by data sensitivity]] (item 2, deferred).
+- [[task:d296402d-c8f6-4eb1-89cd-bf86142c1afc][Reduce replay cost of large bash results]] (from item 4).
+- [[task:8c23022c-75db-4c4e-8110-2af731046a06][Trim the skills catalogue in the system prompt]] (from items 3 and 4).
 
 * Plan
 ** DONE Enforced permission policy for tool calls
@@ -106,7 +120,8 @@ Acceptance criteria:
 - Must not: block a call that the default rules do not name.
 Pointer: `tool_call` contract in pi `docs/extensions.md` section 'tool_call'; nested codemode calls pass through it (section 'Calling Other Tools').
 
-** TODO Instructions keyed to file type and command, not only directory
+** CANCELLED Instructions keyed to file type and command, not only directory
+CLOSED: [2026-12-10 Thu 20:33]
 :PROPERTIES:
 :CUSTOM_ID: 0b1c453d-72f0-43dc-af01-f5becd228fd1
 :CREATED: [2026-12-10 Thu 18:26]
@@ -114,6 +129,7 @@ Pointer: `tool_call` contract in pi `docs/extensions.md` section 'tool_call'; ne
 :END:
 :LOGBOOK:
 - Created [2026-12-10 Thu 18:26]
+- State "CANCELLED" from "TODO" [2026-12-10 Thu 20:33]
 :END:
 Acceptance criteria:
 - First: from the item 4 measurement, record in `** Decisions` whether the system-prompt overhead justifies this task. If not, CANCELLED.
@@ -123,13 +139,15 @@ Acceptance criteria:
 - Must not: move a CRITICAL rule or a rule that applies to every turn.
 Fragment location is decided after the measurement. Portable rules need a source outside the project, for example a new agents.d directory under `home/`, installed by the dotfiles `agents.nix`; nested-context today delivers only Git-tracked files under the working directory.
 
-** TODO Measure and reduce command-output tokens
+** DONE Measure and reduce command-output tokens
+CLOSED: [2026-12-10 Thu 20:33]
 :PROPERTIES:
 :CUSTOM_ID: 3d7a1520-c65f-483d-8f4b-99a913c01ac7
 :CREATED: [2026-12-10 Thu 18:26]
 :END:
 :LOGBOOK:
 - Created [2026-12-10 Thu 18:26]
+- State "DONE" from "TODO" [2026-12-10 Thu 20:33]
 :END:
 Acceptance criteria:
 - `bb tool-usage` (new task in `bb.edn`, script in `scripts/`) reports characters, calls, sessions used and context tokens at first use for each tool name over `--since`/`--sessions` bounds, as JSON, with a test against a fixture session.
@@ -139,7 +157,8 @@ Acceptance criteria:
 - Must not: print tool-result or prompt text.
 Pattern: `scripts/analyse-anthropic-cache-ttl.bb` (reads session JSONL metadata only).
 
-** TODO Defer tool schemas that most sessions do not use
+** DONE Defer tool schemas that most sessions do not use
+CLOSED: [2026-12-10 Thu 20:33]
 :PROPERTIES:
 :CUSTOM_ID: 51adf36f-23e0-43c3-8c77-7667f39a3376
 :CREATED: [2026-12-10 Thu 18:26]
@@ -147,6 +166,7 @@ Pattern: `scripts/analyse-anthropic-cache-ttl.bb` (reads session JSONL metadata 
 :END:
 :LOGBOOK:
 - Created [2026-12-10 Thu 18:26]
+- State "DONE" from "TODO" [2026-12-10 Thu 20:33]
 :END:
 Acceptance criteria:
 - Each tool that passes the break-even rule in `** Decisions` registers with `exposure: "deferred"`; the per-tool calculation is recorded in `* Implementation`.
@@ -169,7 +189,8 @@ Acceptance criteria:
 - If the rule is covered, the task is CANCELLED.
 Current text: `skills/herdr-orch/SKILL.md` already says "Delegate only when the child saves more parent context than its assignment and result cost." The likely outcome is CANCELLED.
 
-** TODO Shared scouting for read-only reviewers
+** DONE Shared scouting for read-only reviewers
+CLOSED: [2026-12-10 Thu 20:33]
 :PROPERTIES:
 :CUSTOM_ID: a6ea1fd1-4ccb-4bbe-b326-62564a557646
 :CREATED: [2026-12-10 Thu 18:26]
@@ -177,6 +198,7 @@ Current text: `skills/herdr-orch/SKILL.md` already says "Delegate only when the 
 :END:
 :LOGBOOK:
 - Created [2026-12-10 Thu 18:26]
+- State "DONE" from "TODO" [2026-12-10 Thu 20:33]
 :END:
 Acceptance criteria:
 - The `bb tool-usage` output for recent reviewer rounds shows the read and search share of their tokens; the result is recorded in `* Implementation`.
@@ -191,6 +213,34 @@ The review package already carries the commit list, changed files and diff (same
 - `pi/extensions/policy/`: `policy.ts` (rule loading, matching, policy root, child detection), `index.ts` (the `tool_call` hook and the ask dialog), `policy.default.json`, README. `scripts/check.sh` runs its `test.sh` through the `pi/extensions/*/test.sh` loop.
 - The parse-error criterion was worded "fails closed for the rules that it would add"; the rules of a file that does not parse are unknown, so the implemented meaning is that a broken or invalid user file cannot weaken the defaults.
 - The `--no-extensions` test flag also drops the built-in `codemode` extension; the integration test loads it back with `-e builtin:codemode`.
+** Item 4: measurement (2026-12-10)
+- Sessions: `bb tool-usage --since 2026-11-10 --sessions 2000` scanned 296 session files; a name-filtered `find` of the session directory also counts 296 (control). 27,231 requests, 5.80 billion processed input tokens (input + cache read + cache write).
+- Estimated replay share of processed input tokens: `bash` 27.1%, `read` 9.0%, `codemode` 4.0%; every other tool under 0.3%. `bash` by first command word: `sed` 5.5%, `grep` 4.6%, `cat` 4.4%, `git` 4.4%, `for` 1.1%, `ls` 1.0%; `bb` 0.4% and `python3` 0.3%. `bash` results over 8,000 characters give 34% of `bash` replay.
+- Fixed size, from a pi RPC session with the full configuration (`HERDR_ENV=1`, before item 5): system prompt 49,035 characters (skills catalogue 20,671; context files 21,712, of which `home/AGENTS.md` 11,885); active tool schemas 33,261 characters for 26 tools. Median context at the first request of a session: 31,195 tokens.
+- Reviewer sessions: 63 herdr-orch ledger entries with persona `reviewer` since 2026-11-10, matched by work root and start time to 22 session files (`bb tool-usage --files`). Replay share: `codemode` 27.4%, `bash` 15.3% (`cat`, `git`, `ls`, `sed`), `read` 7.7%.
+** Item 5: break-even per tool
+Saved = schema and guideline tokens x requests in sessions that did not use the tool; hop cost = sum of the context tokens at first use. 30 days to 2026-12-10, 27,231 requests.
+| Tool | Schema tokens | Sessions used | Saved | Hop cost | Result |
+|------+---------------+---------------+-------+----------+--------|
+| herdr_agent | 678 | 0 | 18.5M | 0 | defer |
+| herdr_pane | 471 | 0 | 12.8M | 0 | defer |
+| herdr_layout | 439 | 0 | 12.0M | 0 | defer |
+| emacs_write | 450 | 0 | 12.3M | 0 | defer |
+| emacs_read | 455 | 1 | 12.1M | 0.5M | defer |
+| emacs_ts_query | 220 | 0 | 6.0M | 0 | defer |
+| emacs_eval | 93 | 17 | 2.1M | 4.1M | keep |
+| dataspex | 273 | 2 | 7.3M | 0.2M | defer |
+| browser_inspect | 371 | 3 | 9.6M | 0.8M | defer |
+| browser_viewport | 319 | 0 | 8.7M | 0 | defer |
+| browser_screenshot | 255 | 12 | 6.2M | 1.2M | defer |
+| browser_nav | 241 | 12 | 5.9M | 1.3M | defer |
+| browser_pick | 187 | 0 | 5.1M | 0 | defer |
+| browser_eval | 166 | 13 | 4.0M | 1.2M | defer |
+| browser_cookies | 126 | 0 | 3.4M | 0 | defer |
+| browser_tabs | 98 | 13 | 2.3M | 1.7M | defer |
+- After the change: system prompt 47,407 characters, active schemas 15,709 characters (includes `tool_search`).
+** Item 7: shared scouting
+- `skills/org-execute/SKILL.md` section '4. Capture, review and integrate' names the dispatch `scout` citations as review-package content. No review seat added.
 
 * Open questions
 ** DECIDED Item 1: which default rules, and does `ask` apply to subagents?

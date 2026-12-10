@@ -176,6 +176,26 @@ Source: Jev Engineering for Coding Agents (https://jevforagents.com/media/Jev-En
 :END:
 Deferred from [[plan:2026-12-10-harness-improvements-from-jev-note.org]]. Gap: a project .agents/subagents/config.edn can replace pools, but an explicit --model, or a pool that the project file does not redefine, still reaches any provider. merge-with merge lets a higher layer widen a set. Candidate: an :allowed-providers key intersected across layers, refused before ledger or pane mutation. Delegated children only; the root pi session model comes from pi settings.
 
+** TODO Reduce replay cost of large bash results :pi:
+:PROPERTIES:
+:CUSTOM_ID: d296402d-c8f6-4eb1-89cd-bf86142c1afc
+:CREATED: [2026-12-10 Thu 20:28]
+:END:
+:LOGBOOK:
+- Created [2026-12-10 Thu 20:28]
+:END:
+From the tool-usage measurement in [[plan:2026-12-10-harness-improvements-from-jev-note.org]] (30 days to 2026-12-10): bash results are an estimated 27% of processed input tokens, mostly file reads through sed, grep and cat; results over 8,000 characters give 34% of that. Evaluate a lower bash output limit (pi keeps the full output in a temporary file when it truncates) or guidance to read narrower ranges. Measure with `bb tool-usage` before and after.
+
+** TODO Trim the skills catalogue in the system prompt :skills:
+:PROPERTIES:
+:CUSTOM_ID: 8c23022c-75db-4c4e-8110-2af731046a06
+:CREATED: [2026-12-10 Thu 20:28]
+:END:
+:LOGBOOK:
+- Created [2026-12-10 Thu 20:28]
+:END:
+From the measurement in [[plan:2026-12-10-harness-improvements-from-jev-note.org]]: the available-skills list is 20,671 of 49,035 system-prompt characters, the largest fixed item on every request. Shorten skill descriptions without loss of trigger accuracy, or load some skills only in matching projects.
+
 * Fixes
 ** TODO Chromium live test: browser_pick in the cross-origin frame sometimes returns null :ext:chromium:
 :PROPERTIES:
