@@ -41,12 +41,13 @@ Common commands:
 ```shell
 ot init
 ot root
-ot list --format json  # compact rows + root, selectedId, count; --full includes tree, files and sources
+ot list --format json  # {root, selectedId, count, rows}; each row has id, parentId, status, priority, summary; --full adds tree, files and sources
 ot selected --format json  # selection query: {"selected": null} and exit 0 when nothing is selected
 ot show <id-or-selected>  # text output includes the task body; JSON/EDN retain Task.description
 ot compact --format json  # compact selected-task view model, for native task widgets
 ot create "New task" --section Improvements --body 'Description text' --tag mytag --linked-issue '[[jira:ABC-1]]'
 ot create "New plan task" --parent <id>  # nests under <id>, including a task inside a change-record
+# ot create prints the new ID (.result.id in JSON); do not search ot list for it
 ot move <id> --parent <dest-id>   # append as last child (--section <name> appends in an existing section)
 ot move <id> --before <anchor-id> # preceding sibling (--after <anchor-id> follows the whole anchor subtree)
 ot status <id> STARTED   # also works for tasks inside linked plan files

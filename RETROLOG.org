@@ -566,3 +566,44 @@ The rule "A docstring states the contract" led a code review to flag the removal
 :SIGNAL_SOURCE: pi/claude-opus-5-5
 :END:
 The user approved a commit and asked for the task to be closed and archived in the same message. The agent committed first and read =org-tasks= only afterwards. That skill puts the closure in the implementation commit, so the commit had to be amended. The rule "When a matched skill owns a domain, read that skill before you probe the domain" covered this case. This is the first recorded miss for it.
+
+* 2026-12-10 Thu -- wide retro
+
+** Wide retro
+:PROPERTIES:
+:KIND: wide-run
+:WINDOW: 2026-11-28..2026-12-10
+:END:
+
+** Scripts and transformations -- prefer Babashka
+:PROPERTIES:
+:KIND: miss
+:PREVENTS: ad-hoc Python scripts for file edits, which silently do nothing when the match text is absent and bypass the edit tool's exact-match check
+:SIGNAL_SOURCE: pi/claude-opus-5-5
+:END:
+Two sessions on 2026-12-06 ran about 45 =python3 -= heredoc scripts, mostly single-file string replacements that the Edit tool does. The rules "Prefer Babashka to shell and Python" and "Use a =bb= script (=.tmp/*.clj=) when a task needs ... a string operation" did not prevent it, and neither did the rule on writing a candidate under =.tmp/= for a scripted transformation, which was removed on 2026-12-08 for lack of incidents. First recorded miss for the Babashka rule.
+
+** Temporary files
+:PROPERTIES:
+:KIND: miss
+:PREVENTS: scratch scripts and data outside the repository's =.tmp/=, where a sweep, cleanup or read-only harness cannot see them
+:SIGNAL_SOURCE: pi/claude-opus-5-5
+:END:
+One session wrote 6 scratch scripts to =/tmp/=. In the lean-profile replay harness (2026-12-07), Opus tool calls named =/tmp/= paths in 11 of 18 runs with the rule present, and GPT in 1 of 18. First recorded miss.
+
+** Scripts and transformations -- read after the writing call finishes
+:PROPERTIES:
+:KIND: miss
+:PREVENTS: a read that runs in the same parallel batch as the call that creates its file and fails with ENOENT
+:SIGNAL_SOURCE: pi/claude-opus-5-5
+:END:
+One session twice issued a =read= of a file in the same parallel batch as the =bash= call that created it (a cropped screenshot and a saved excerpt); both reads failed. The rule "Read, stage or commit a path only after the call that writes it has finished and succeeded" covered both. First recorded miss for the current wording.
+
+** Protocol summary (org-tasks) -- ot JSON shapes
+:PROPERTIES:
+:KIND: rule
+:PREVENTS: calls spent guessing =ot= JSON field paths, and an =ot list= search for a task that =ot create= already identified
+:SIGNAL: agents read =.result.rows[].summary= and the =ot create= result ID at the first attempt
+:SIGNAL_SOURCE: pi/claude-opus-5-5
+:END:
+Three sessions spent about 3 to 5 calls each on =.result.tasks= or =.title= before =.result.rows= and =.summary=, and on the field names of =ot doctor= findings; two then searched =ot list= for a task that they had just created. =references/ot-cli.md= documents the shapes, but the skill body did not name the row fields.
