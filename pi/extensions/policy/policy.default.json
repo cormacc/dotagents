@@ -1,0 +1,23 @@
+{
+  "rules": [
+    {
+      "id": "ssh-dir",
+      "action": "deny",
+      "paths": ["~/.ssh"],
+      "reason": "SSH keys and configuration are out of bounds for agents."
+    },
+    {
+      "id": "dotenv",
+      "action": "deny",
+      "names": [".env", ".env.*"],
+      "reason": ".env files usually hold credentials."
+    },
+    {
+      "id": "outside-root",
+      "action": "ask",
+      "tools": ["edit", "write"],
+      "outsideRoot": true,
+      "reason": "The target is outside the policy root (the outermost superproject, else the Git root)."
+    }
+  ]
+}

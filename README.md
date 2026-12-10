@@ -41,6 +41,7 @@ dotagents/
     └── extensions/           # active pi extensions
         ├── tasks, jira, emacsclient, herdr-orch, traits
         ├── chromium, dataspex, pi-clojure, lsp, nested-context
+        ├── policy/           # tool-call accident guard: deny ~/.ssh and .env, ask outside the root
         ├── ext-dev/, herdr-agent-state.ts, question.ts, systemprompt.ts
         ├── sequential-bash.ts # runs any tool batch that contains bash in order
         ├── test/             # tests for the single-file extensions
