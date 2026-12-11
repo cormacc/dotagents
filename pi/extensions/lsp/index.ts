@@ -1026,9 +1026,7 @@ export default function (pi: ExtensionAPI, options: LspExtensionOptions = {}) {
     promptSnippet:
       `LSP operations (definition, references, rename, symbols, diagnostics) for ${getSupportedLanguages().join(", ")}`,
     promptGuidelines: [
-      "Use lsp for code-symbol lookup and rename instead of plain text search when language support is available.",
-      "Use the 'query' parameter on definition/references to look up symbols by name without a file/position.",
-      "Use references before rename; line and character positions are 1-based.",
+      "Use lsp for cross-file references and renames, where text search misses or over-matches symbol uses.",
     ],
     parameters: LspParams,
 

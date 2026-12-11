@@ -66,7 +66,7 @@
 # File operations
 
 ## File lookup
-- Use LSP first for code symbols in a supported language; otherwise prefer `fffind` for paths or concepts and `ffgrep` for contents when available. Use shell search when these tools are unavailable or unsuitable. This routing takes precedence over general bash or first-search advice.
+- Search with `rg` or `git grep`, scoped as in [#Temporary files](#temporary-files).
 
 ## Temporary files
 - Put scripts, data, experiments, tests, and other temporary work in `<repository-root>/.tmp/`. Resolve the root with `git rev-parse --show-toplevel`.
