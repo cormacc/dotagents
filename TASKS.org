@@ -178,6 +178,20 @@ From the tool-usage measurement in [[plan:2026-12-10-harness-improvements-from-j
 
 Findings, the condensed-milk-pi review and the trial plan are in the change-record.
 
+** TODO [#C] Evaluate condensed-milk-pi settings for local models with a 256K window :pi:
+:PROPERTIES:
+:CUSTOM_ID: 70185499-42b8-4285-bf6d-d704fdb84c98
+:CREATED: [2026-12-11 Fri 12:18]
+:END:
+:LOGBOOK:
+- Created [2026-12-11 Fri 12:18]
+:END:
+Follow-on from [[plan:2026-12-11-bash-replay-cost.org]]. Start when local models (256K window) are used for development work and their sessions give data. The 1M-window choice (effectiveContextCap 400000) does not transfer: a local prefix cache has no per-token price, a mask event costs a re-prefill of the context after the first masked message, and replayed cached tokens cost decode-time attention, not money. Candidates: the built-in qwen-vllm profile (thresholds [0.20, 0.35, 0.55], coverage [0.50, 0.75, 0.92], effectiveContextCap 131072, maskOldThinking with-coverage), or a custom profile. The bench harness (bench/replay-cost.mjs) prices calls as claude-opus-5-5, so it measures tokens and mask events, not local latency. A profile is chosen per config file, not per model.
+
+The value is fewer compactions, not price. pi compacts near 240k on a 256K window (window minus the 16,384 `reserveTokens`); 38% of claude-opus-5-5 requests in the 30 days to 2026-12-10 had more than 240k context tokens. Masking frees context recoverably (`cm_recall`), where compaction loses detail; both cost a re-prefill. Optimise for few, large mask events that keep sessions below the compaction point.
+- Idle trigger: it assumes the prompt cache has expired after `cacheTtlSeconds`. llama.cpp is believed to keep a slot's prefix until another request uses the slot, with no TTL; unverified, and Lemonade not checked. If so, the idle trigger causes avoidable re-prefills; a large `cacheTtlSeconds` disables it.
+- Proxy measurement available now: replay the Opus sessions with `effectiveContextCap` near 256000 and count requests over 240k with and without masking. It gives no local prefill time.
+
 ** TODO Trim the skills catalogue in the system prompt :skills:
 :PROPERTIES:
 :CUSTOM_ID: 8c23022c-75db-4c4e-8110-2af731046a06

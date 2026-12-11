@@ -13,7 +13,7 @@ Reduce the input tokens that old tool results add to each later request in pi se
 * Summary
 *Level:* MVP · *Tests:* smoke · *Docs:* inline
 
-Research and the pre-install review are done; the trial is not started. Replay cost comes from how long a result stays in context, not from its size, so masking old results is the lever and a lower size cap is not. condensed-milk-pi 1.14.0 is the chosen candidate; its code review found no blocker, but its default trigger thresholds suit this setup badly (see Gotchas).
+Research, the pre-install review and the threshold choice are done; the trial is not started. Replay cost comes from how long a result stays in context, not from its size, so masking old results is the lever and a lower size cap is not. condensed-milk-pi 1.14.0 is the chosen candidate; its code review found no blocker. An offline replay of 261 recorded sessions models -35% prompt tokens and -31% API-price cost with `effectiveContextCap` 400000, against no masking.
 
 ** Scope
 *** In scope
@@ -33,13 +33,19 @@ Research and the pre-install review are done; the trial is not started. Replay c
   - ast-grep, ast-outline: no Clojure support.
   - FastContext: needs a self-hosted 4B model; the herdr-orch `scout` persona already delegates exploration.
   - Guidance to read narrower ranges: `sed -n` ranges of up to 80 lines are already narrow (median 2.2k chars) and still give 12.5% of bash replay, because of how long they stay.
+- For the 1M-token window: default profile thresholds and coverage, with `effectiveContextCap` 400000, so pressure masking starts at 120k, 180k and 240k tokens :: in the offline replay it gives the most prompt-token reduction of the arms tried, at the same modelled cost as 500000 and lower cost than 300000 or 256000 (those add cache writes without fewer prompt tokens). Config: ={"profile": "default", "profiles": {"default": {"effectiveContextCap": 400000}}}= in `~/.config/condensed-milk.json`.
+  Rejected:
+  - Defaults (cap = 1M window): -27% prompt tokens against -35%.
+  - 500000: the same cost and 34 Mtok (0.9 points) less prompt-token saving; 300000 and 256000: more mask edits and cache writes, fewer savings.
+  - Settings for a 256K local window: deferred to task 70185499, because no local development sessions exist to measure.
 
 ** Shipped
 - MODIFIED :: `scripts/README.md` -- `bb tool-usage` counts replay along the session tree (commit 3a11a87). Results on a path that a pi-context `branch_summary` abandons no longer count requests on the new path.
 
 ** Gotchas
 - `bb tool-usage` before 3a11a87 overstated bash replay (27.1% instead of 20.3%) because it counted requests in file order across branches.
-- condensed-milk-pi masks on context-usage thresholds `[0.30, 0.45, 0.60]` of the context window. `claude-opus-5-5` has a 1,000,000-token window in pi 1.8.0, so the first threshold is 300k tokens; 28% of opus requests in the 30 days exceeded it. Our pi-context practice compacts near 150k, so with defaults masking would seldom fire.
+- condensed-milk-pi has three triggers: context pressure (thresholds `[0.30, 0.45, 0.60]` of `effectiveContextCap`, or of the model window when the cap is null), idle past the prompt-cache lifetime (it advances one zone at a time, at any pressure, when that frees at least 32 KB), and `/cm-boundary`. `claude-opus-5-5` has a 1,000,000-token window in pi 1.8.0, so with defaults the first pressure threshold is 300k tokens, above our usual compaction point near 150k; the idle trigger still masks, which gives most of the defaults' saving.
+- The bench harness must list the unmasked arm first: `bench/analyze.mjs` fits its token model and runs its calibration gate on the first arm against the recording. With a masking arm first the gate failed (cache-read error -25.3%) and the fitted chars per token changed.
 - 97.5% of processed tokens are cache reads, so a token saving is a much smaller cost saving, and each mask event adds cache writes.
 
 ** Risks
@@ -52,13 +58,15 @@ Research and the pre-install review are done; the trial is not started. Replay c
 
 * Plan
 
-** TODO [#B] Choose trigger thresholds for a 1M-token context window :pi:
+** DONE [#B] Choose trigger thresholds for a 1M-token context window :pi:
+CLOSED: [2026-12-11 Fri 12:18]
 :PROPERTIES:
 :CUSTOM_ID: 19edef8f-e69a-4985-be10-80fbad87d9d0
 :CREATED: [2026-12-11 Fri 11:53]
 :END:
 :LOGBOOK:
 - Created [2026-12-11 Fri 11:53]
+- State "DONE" from "TODO" [2026-12-11 Fri 12:18]
 :END:
 Acceptance criteria:
 - `~/.config/condensed-milk.json` thresholds are chosen so that masking can fire below the 150k-token point where sessions are usually compacted, with the reason recorded under * Implementation.
@@ -104,9 +112,29 @@ Acceptance criteria:
 - No UI prompts, so it runs in herdr-orch children without UI.
 - pi-context 2.3.0 registers no `context` handler, so the two do not chain on that event; its branches are handled by the `session_tree` reset and the history-shrink check in the `context` handler.
 
+** Offline replay (bench/replay-cost.mjs at 81dce5d)
+- 261 sessions of the 30 days to 2026-12-11 (`list --days 30 --max-mb 600`), 21,623 calls. The harness keeps the recorded agent actions and models what each arm would send; prices are claude-opus-5-5's, so cost is API-price equivalent, not subscription usage. It does not model re-reads that masking would cause (it counts identical re-fetches after a mask: 1 in every arm).
+- Arms: `off` (cap 1e12 and `cacheTtlSeconds` 1e9, so no pressure or idle masking), defaults, and `effectiveContextCap` 500000, 400000, 300000 and 256000. Sums against `off`, 95% CI:
+
+| Arm | Prompt Mtok | Cost USD | Cache-write Mtok | Thinking blocks invalidated | Mask edits |
+|---+---+---+---+---+---|
+| off | 3,910 | 1,317 | 111.6 | 0 | 0 |
+| defaults | 2,847 (-1,063 [-1,660, -594]) | 952 (-365 [-564, -209]) | 79.8 | 7,390 | 197 |
+| cap 500000 | 2,565 (-1,345 [-2,021, -808]) | 913 (-404 [-615, -239]) | 83.3 | 8,260 | 264 |
+| cap 400000 | 2,531 (-1,379 [-2,047, -851]) | 914 (-403 [-613, -240]) | 85.0 | 8,239 | 314 |
+| cap 300000 | 2,562 (-1,348 [-1,977, -855]) | 928 (-390 [-595, -234]) | 86.5 | 7,971 | 396 |
+| cap 256000 | 2,599 (-1,311 [-1,924, -839]) | 942 (-375 [-575, -226]) | 88.0 | 7,599 | 453 |
+
+- The cost intervals of all masking arms overlap; the choice of 400000 rests on prompt tokens (which also set context pressure and compaction frequency), not on a significant cost difference.
+
 * Validation
+- Offline replay harness gate on 88 held-out sessions, with `off` first: PASS (cache read aggregate error 0.6%, median per-session 3.5%, Spearman 0.999). Positive control: `off` has 0 mask edits and every other arm differs from it. Two runs with the same arms gave identical sums.
 - condensed-milk-pi test suite at 81dce5d with pi 1.8.0's jiti (`CM_JITI=<pi>/node_modules/jiti/lib/jiti.mjs node tests/run.mjs`): 30/30 files passed, exit 0.
 - `bb scripts/test-tool-usage.bb`: 4 tests, 29 assertions, exit 0. The new branch test fails against the previous script (replay 400 instead of 200, exit 1).
 
 * Open questions
-** OPEN Which thresholds should condensed-milk-pi use with a 1M-token window?
+** DECIDED Which thresholds should condensed-milk-pi use with a 1M-token window?
+:PROPERTIES:
+:DECIDED: [2026-12-11 Fri 12:18]
+:END:
+Decision: default thresholds and coverage with `effectiveContextCap` 400000; see ** Decisions.
