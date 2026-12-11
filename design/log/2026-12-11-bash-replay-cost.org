@@ -1,0 +1,112 @@
+#+TITLE: Reduce replay cost of large bash results
+#+DATE: 2026-12-11 Fri
+#+PARENT: [[task:d296402d-c8f6-4eb1-89cd-bf86142c1afc][Reduce replay cost of large bash results]]
+#+SETUPFILE: ../../TASKS.setup.org
+#+SESSION: pi:01a2612b-4dee-76c6-94c9-cdb77e30a705 xps15 [2026-12-10 Thu 18:15]
+#+STATUS: Draft
+#+SPEC: [[proj:scripts/README.md]]
+#+SPEC: [[proj:pi/settings.json]]
+
+* Intent
+Reduce the input tokens that old tool results add to each later request in pi sessions, without making file content that the agent edits lossy. Adopt a third-party tool only after a code review and a measured trial.
+
+* Summary
+*Level:* MVP · *Tests:* smoke · *Docs:* inline
+
+Research and the pre-install review are done; the trial is not started. Replay cost comes from how long a result stays in context, not from its size, so masking old results is the lever and a lower size cap is not. condensed-milk-pi 1.14.0 is the chosen candidate; its code review found no blocker, but its default trigger thresholds suit this setup badly (see Gotchas).
+
+** Scope
+*** In scope
+- A correct replay measurement (`bb tool-usage`).
+- Selection, review and a measured trial of a pi extension that masks or trims old tool results.
+*** Out of scope
+- Lossy compression of `read` output or of `cat` file reads.
+- A proxy between pi and the provider.
+- Writing our own masking extension, unless the trial fails.
+
+** Decisions
+- Chose condensed-milk-pi (MIT) :: it masks old `bash`, `read` and `cm_recall` results through the `context` event with stable placeholders, advances the masking cutoff only at a few trigger points to limit cache rewrites, keeps the pre-filter text for `cm_recall`, and leaves `cat` output and `read` results unfiltered when they arrive.
+  Rejected:
+  - A lower bash output cap (pi-bash-trim or our own `tool_result` hook): upper bound 3.5% of processed tokens at 8k chars.
+  - rtk / pi-rtk-optimizer: they target git and test output (test/build is 1.5% of bash replay here) and make `cat` reads lossy through `rtk read`; part of rtk is BUSL-1.1.
+  - headroom: a proxy with no pi integration (it lists Oh My Pi only).
+  - ast-grep, ast-outline: no Clojure support.
+  - FastContext: needs a self-hosted 4B model; the herdr-orch `scout` persona already delegates exploration.
+  - Guidance to read narrower ranges: `sed -n` ranges of up to 80 lines are already narrow (median 2.2k chars) and still give 12.5% of bash replay, because of how long they stay.
+
+** Shipped
+- MODIFIED :: `scripts/README.md` -- `bb tool-usage` counts replay along the session tree (commit 3a11a87). Results on a path that a pi-context `branch_summary` abandons no longer count requests on the new path.
+
+** Gotchas
+- `bb tool-usage` before 3a11a87 overstated bash replay (27.1% instead of 20.3%) because it counted requests in file order across branches.
+- condensed-milk-pi masks on context-usage thresholds `[0.30, 0.45, 0.60]` of the context window. `claude-opus-5-5` has a 1,000,000-token window in pi 1.8.0, so the first threshold is 300k tokens; 28% of opus requests in the 30 days exceeded it. Our pi-context practice compacts near 150k, so with defaults masking would seldom fire.
+- 97.5% of processed tokens are cache reads, so a token saving is a much smaller cost saving, and each mask event adds cache writes.
+
+** Risks
+- Masked content that the agent needs later costs a `cm_recall` call or a re-read; accepted because recall is exact (the author reports byte-identical recall for 8,314 masked calls) and measurable through the trial.
+- The extension stores the pre-filter text of each filtered bash result in the result's `details` (not for env/printenv output), which grows session files; accepted.
+- The extension has full local file access like any pi extension; mitigated by pinning the reviewed commit.
+
+** Follow-ups
+- See * Plan.
+
+* Plan
+
+** TODO [#B] Choose trigger thresholds for a 1M-token context window :pi:
+:PROPERTIES:
+:CUSTOM_ID: 19edef8f-e69a-4985-be10-80fbad87d9d0
+:CREATED: [2026-12-11 Fri 11:53]
+:END:
+:LOGBOOK:
+- Created [2026-12-11 Fri 11:53]
+:END:
+Acceptance criteria:
+- `~/.config/condensed-milk.json` thresholds are chosen so that masking can fire below the 150k-token point where sessions are usually compacted, with the reason recorded under * Implementation.
+- Optional evidence: the author's offline harness (`bench/replay-cost.mjs`) compares two configurations on our recorded sessions; it compares extension configurations, not against a session without the extension.
+
+** TODO [#B] Install condensed-milk-pi pinned to the reviewed commit :pi:
+:PROPERTIES:
+:CUSTOM_ID: 4af04b21-1737-4e13-ad16-6643883df77f
+:CREATED: [2026-12-11 Fri 11:53]
+:END:
+:LOGBOOK:
+- Created [2026-12-11 Fri 11:53]
+:END:
+Acceptance criteria:
+- `pi/settings.json` `packages` names the reviewed commit 81dce5d (1.14.0), not a moving branch.
+- A baseline `bb tool-usage` report for the 30 days before the install is saved with the install date.
+- Live check: in one session, a masked placeholder appears and `cm_recall` returns the original text.
+
+** TODO [#B] Measure the trial after 1-2 weeks :pi:
+:PROPERTIES:
+:CUSTOM_ID: e91d0262-5e19-4f61-a1da-f96d577bc77f
+:CREATED: [2026-12-11 Fri 11:53]
+:END:
+:LOGBOOK:
+- Created [2026-12-11 Fri 11:53]
+:END:
+Acceptance criteria:
+- Before and after: bash and read replay share, processed tokens per request, and the cache-write share of processed tokens.
+- Count of `cm_recall` calls and of edits that failed on placeholder text.
+- Keep or remove the extension, with the reason recorded under ** Decisions.
+
+* Implementation
+** Measurement (30 days to 2026-12-10)
+- `bb tool-usage --since 2026-11-10 --sessions 2000`, tree-aware: 297 sessions, 27,421 requests, 5.84B processed input tokens. Replay share: bash 20.3%, read 7.0%, codemode 3.7%. Bash by first word: sed 3.9%, git 3.7%, cat 3.4%, grep 3.2%.
+- An ad-hoc script (`.tmp/bash-shapes-tree.clj`, not tracked) classified bash calls by command shape and simulated changes. The median bash result is replayed by 55-88 later requests. Upper bounds on savings (share of processed tokens, ignoring re-reads): cap at 8k chars 3.5%, cap at 4k chars 6.5%; 200-char placeholder after 20 later requests 15.5%, after 40 requests 13.2%.
+- pi 1.8.0 has no setting for the bash output limit: `DEFAULT_MAX_LINES` (2000) and `DEFAULT_MAX_BYTES` (50KB) in `dist/core/tools/truncate.js` are constants.
+
+** condensed-milk-pi review (commit 81dce5d, 1.14.0, 2026-11-19)
+- No runtime dependencies; imports only `node:` modules and pi types. No network calls. Telemetry is local-only and opt-in (`CONDENSED_MILK_TELEMETRY` or `telemetry.local` in `~/.config/condensed-milk.json`); the A/B experiment is opt-in (`experiment.ab`).
+- Writes: `~/.config/condensed-milk.json` (from its own commands), the opt-in telemetry log, and an export file in `$HOME` from `/compress-telemetry`.
+- Hooks: `context` (masking), `tool_result` (bash filters only; `read` is observed, not changed), `tool_call` (blocks a call whose argument is a whole placeholder), `before_agent_start` (adds an explainer through `systemPromptOptions.sections`, so pi patches the prompt instead of replacing it), `before_provider_request` (observes only, returns `undefined`), `session_tree` and `session_compact` (reset its cutoff).
+- `cm_recall` can read other session files in the sessions directory (`session` parameter).
+- No UI prompts, so it runs in herdr-orch children without UI.
+- pi-context 2.3.0 registers no `context` handler, so the two do not chain on that event; its branches are handled by the `session_tree` reset and the history-shrink check in the `context` handler.
+
+* Validation
+- condensed-milk-pi test suite at 81dce5d with pi 1.8.0's jiti (`CM_JITI=<pi>/node_modules/jiti/lib/jiti.mjs node tests/run.mjs`): 30/30 files passed, exit 0.
+- `bb scripts/test-tool-usage.bb`: 4 tests, 29 assertions, exit 0. The new branch test fails against the previous script (replay 400 instead of 200, exit 1).
+
+* Open questions
+** OPEN Which thresholds should condensed-milk-pi use with a 1M-token window?
