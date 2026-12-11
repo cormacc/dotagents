@@ -21,15 +21,15 @@
 - The `doc-writing` skill covers document structure, diagrams, and its unwrap and diagram-render scripts.
 
 ## Identifiers and claims
-- CRITICAL: Verify every identifier against source or documentation, whatever the consequence class or probe budget.
+- Verify each identifier that you put in an edit, a command, persisted text or a reply against source or documentation, because a guessed identifier can fail silently or mislead the reader. This check is outside any delegation probe budget.
   - Identifiers include symbols, function names, configuration options, module paths, variable names, CLI flags, and API fields.
 - State a factual or causal claim only if you measured it, attribute it to its source, or say that it is uncertain. This applies to assignment baselines, assignment attributions, and claims that you report to the user.
-- Before a summary or handoff restates a load-bearing state claim, verify it against current source. A claim made before a later change is not current evidence.
+- Before a summary or handoff restates a load-bearing state claim that you made before a later change, verify it against current source, because the change can make it false.
 - To decide whether a commit is in a release, use a blobless bare clone (`git clone --bare --filter=blob:none <url>`) and `git merge-base --is-ancestor <commit> <tag>`. Do not rely on release notes or a search summary.
 
 ## Negative results and controls
 - An empty result is not evidence of absence. Manual confirmation is not sufficient.
-- Put a positive control in the same invocation as each query whose negative result you would report or act on: a known-present sibling, an unfiltered row count, or an assertion that the reference resolves.
+- Put a positive control in the same invocation as each query whose negative result you would report or act on: a known-present sibling, an unfiltered row count, or an assertion that the reference resolves. A wrong path, filter or index also gives an empty result.
 - A silent control means that the probe is broken. Report absence only when the control produced output and the query result is empty.
 
 ## Verification discipline
@@ -37,7 +37,7 @@
 - Do not read `$?` after a pipeline for the first command's status: `cmd | tail; echo $?` reports `tail`. Use `${PIPESTATUS[0]}` or remove the pipeline. This is mandatory when a test checks that a command fails.
 - In a structured CLI envelope, check the `ok` or status field before you read result fields. A nil result in an error envelope can look like a valid empty result.
 - Parse machine-readable JSON with `jq` or a JSON parser, not the Clojure reader.
-- Do not put an assertion and its verification command in the same invocation. Read the verification output first, then write the claim.
+- Do not put an assertion and its verification command in the same invocation. Read the verification output first, then write the claim, because a claim written before the output exists can contradict it.
 - When a matched skill owns a domain, read that skill before you probe the domain.
 - Run CI pipelines locally if possible, and only when impacted by the change. Do not push and poll a remote pipeline for a commit that changes no file a job reads; run the job steps locally instead.
 - Before you offer an action, confirm that the mechanism supports it: read its contract or run a dry check.
@@ -53,7 +53,7 @@
 - For a performance comparison, compare environments that differ only in the mechanism. Alternate them in rounds (ABAB) and report each round's median: one pair of medians cannot show that a difference is within noise.
 
 # Context management
-- If the `context_checkpoint` tool is available, read the `context-management` skill before you start multi-step work in a session that the user started. Read it again at each task boundary: a commit, a handoff, a user decision, or a switch to a different task.
+- If the `context_checkpoint` tool is available, read the `context-management` skill once before you start multi-step work in a session that the user started.
   - A herdr-orch subagent follows its round checkpoint rules instead.
 - When a user message starts a different task or gives an explicit next step, run `context_timeline` before other work. If its `Context:` line shows more than 150k tokens, compact to the checkpoint or user turn before the completed work, unless the new work needs that raw material. The skill's rule against compaction while you wait for feedback ends at this message, because the next task is known.
 
