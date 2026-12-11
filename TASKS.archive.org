@@ -7124,3 +7124,20 @@ CLOSED: [2026-12-08 Tue 10:27]
 :END:
 #+IMPORT: [[plan:2026-12-06-lean-frontier-profile.org]]
 Evaluate and adopt the Freehand findings (arXiv 2612.02442) for frontier models, with an A/B measurement. Keep boundary rules and keep the current profile for small and local models.
+
+** DONE Harness improvements from the Jev engineering note :pi:herdr_orch:
+CLOSED: [2026-12-11 Fri 11:10]
+:PROPERTIES:
+:CUSTOM_ID: ea9ca480-3b7d-48de-a6ae-f65a12d598cf
+:CREATED: [2026-12-10 Thu 18:26]
+:STARTED: [2026-12-10 Thu 20:17]
+:ARCHIVED: [2026-12-11 Fri 11:10]
+:ARCHIVE_OLPATH: Improvements
+:END:
+:LOGBOOK:
+- Created [2026-12-10 Thu 18:26]
+- State "STARTED" from "TODO" [2026-12-10 Thu 20:17]
+- State "DONE" from "STARTED" [2026-12-11 Fri 11:10]
+:END:
+#+IMPORT: [[plan:2026-12-10-harness-improvements-from-jev-note.org]]
+Source: Jev Engineering for Coding Agents (https://jevforagents.com/media/Jev-Engineering-for-Coding-Agents.pdf), a speculative synthesis of TypeSafe design notes. Seven candidate improvements, each measured or scoped before adoption.

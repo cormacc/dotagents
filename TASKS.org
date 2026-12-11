@@ -153,20 +153,6 @@ Follow-up to [[archive:42aea94a-20fe-4fb4-9af7-4978d9a189e5][Tidy the single age
 :END:
 Test whether a model-visible meter (`pi/extensions/meter/`) makes Opus 5.5 manage its own context without the 150k compaction rule in `home/AGENTS.md` section Context management. Evidence for the rule: commit `e64b53b` (Opus compacted 4 times in 26 sessions without it). The model sees no count without the meter or `context_timeline`: Anthropic's context awareness covers only Sonnet 4.5 and Haiku 4.5, and Pi 1.8.0 does not send task budgets (checked 2026-12-08). Needs replay tasks long enough to pass 150k context; the replay set in [[plan:2026-12-06-lean-frontier-profile.org]] peaks well below that. Arms: rule without meter (current) against meter without rule; measure compactions, context-edit calls, peak context and pass rate.
 
-** STARTED Harness improvements from the Jev engineering note :pi:herdr_orch:
-:PROPERTIES:
-:CUSTOM_ID: ea9ca480-3b7d-48de-a6ae-f65a12d598cf
-:CREATED: [2026-12-10 Thu 18:26]
-:STARTED: [2026-12-10 Thu 20:17]
-:HANDOFF: All plan tasks DONE or CANCELLED (commits 5290ca9..39f12c9). Remaining: user /reload, live check that the policy prompts/denies as expected and that the agent finds deferred browser/Herdr/Emacs tools through tool_search; then closure refresh/prune and archive. Superproject ~/dotfiles gitlink not updated.
-:END:
-:LOGBOOK:
-- Created [2026-12-10 Thu 18:26]
-- State "STARTED" from "TODO" [2026-12-10 Thu 20:17]
-:END:
-#+IMPORT: [[plan:2026-12-10-harness-improvements-from-jev-note.org]]
-Source: Jev Engineering for Coding Agents (https://jevforagents.com/media/Jev-Engineering-for-Coding-Agents.pdf), a speculative synthesis of TypeSafe design notes. Seven candidate improvements, each measured or scoped before adoption.
-
 ** TODO Route delegated work by data sensitivity :herdr_orch:
 :PROPERTIES:
 :CUSTOM_ID: 42710095-bb56-4ff2-983d-7faea86ce472
