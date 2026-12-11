@@ -68,20 +68,40 @@
            first)
       "?"))
 
+(defn later-request-counts
+  "For each entry index, the assistant requests that descend from the entry in
+  the session tree, not through a compaction. A branch (such as a pi-context
+  `branch_summary`) leaves the abandoned path out of the new path's count.
+  Pi appends entries, so a parent always precedes its children. Entries
+  without an `id` chain to the entry before them."
+  [entries]
+  (let [entries (vec entries)
+        ids (vec (map-indexed (fn [i e] (or (:id e) [::index i])) entries))
+        index-of (zipmap ids (range))
+        parent (vec (map-indexed (fn [i e]
+                                   (if (contains? e :id)
+                                     (index-of (:parentId e))
+                                     (when (pos? i) (dec i))))
+                                 entries))
+        assistant? #(and (= "message" (:type %)) (= "assistant" (get-in % [:message :role])))]
+    (reduce (fn [counts i]
+              (let [e (entries i)
+                    p (parent i)]
+                (if (or (nil? p) (= "compaction" (:type e)))
+                  counts
+                  (update counts p + (if (assistant? e) 1 0) (counts i)))))
+            (vec (repeat (count entries) 0))
+            (range (dec (count entries)) -1 -1))))
+
 (defn analyse-session
   "Per-tool rows for one session. Replay estimates the tokens that each tool
-  result adds to later requests: chars/4 times the assistant requests after it
-  until the next compaction."
+  result adds to later requests: chars/4 times the assistant requests that
+  descend from it, until the next compaction."
   [entries]
-  (let [messages (keep (fn [e] (cond (= "message" (:type e)) (:message e)
-                                     (= "compaction" (:type e)) {:role ::compaction}))
-                       entries)
-        ;; Index of each assistant request, for replay counting.
-        assistant-idx (vec (keep-indexed (fn [i m] (when (= "assistant" (:role m)) i)) messages))
-        compaction-idx (vec (keep-indexed (fn [i m] (when (= ::compaction (:role m)) i)) messages))
-        later-requests (fn [i]
-                         (let [stop (or (first (filter #(> % i) compaction-idx)) Long/MAX_VALUE)]
-                           (count (filter #(and (> % i) (< % stop)) assistant-idx))))
+  (let [entries (vec entries)
+        counts (later-request-counts entries)
+        messages (keep-indexed (fn [i e] (when (= "message" (:type e)) [i (:message e)])) entries)
+        later-requests counts
         state (reduce
                (fn [acc [i m]]
                  (case (:role m)
@@ -115,7 +135,7 @@
                                           (fnil + 0) (quot (* chars (later-requests i)) 4))))))
                    acc))
                {:tools {} :requests 0 :processed 0}
-               (map-indexed vector messages))]
+               messages)]
     state))
 
 (defn percentile [xs p]

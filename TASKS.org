@@ -173,6 +173,15 @@ Deferred from [[plan:2026-12-10-harness-improvements-from-jev-note.org]]. Gap: a
 :END:
 From the tool-usage measurement in [[plan:2026-12-10-harness-improvements-from-jev-note.org]] (30 days to 2026-12-10): bash results are an estimated 27% of processed input tokens, mostly file reads through sed, grep and cat; results over 8,000 characters give 34% of that. Evaluate a lower bash output limit (pi keeps the full output in a temporary file when it truncates) or guidance to read narrower ranges. Measure with `bb tool-usage` before and after.
 
+Findings (2026-12-11, 30 days to 2026-12-10, `bb tool-usage --since 2026-11-10 --sessions 2000` after it was made tree-aware):
+- The 27% figure counted requests on paths that pi-context `branch_summary` entries abandon. With the session tree, bash replay is 20.3% of processed tokens (read 7.0%, codemode 3.7%). By first word: sed 3.9%, git 3.7%, cat 3.4%, grep 3.2%.
+- The driver is how long a result stays in context, not its size: the median bash result is replayed by 55-88 later requests. An ad-hoc simulation (`.tmp/bash-shapes-tree.clj`, not tracked; upper bounds that ignore re-reads) gives savings, as a share of processed tokens, of 3.5% for an 8k-char cap on each bash result, 6.5% for a 4k cap, and 13.2% for a 200-char placeholder after 40 later requests.
+- 97.5% of processed tokens are cache reads, so a token saving is a much smaller cost saving, and masking adds cache writes.
+- pi 1.8.0 has no setting for the bash limit: `DEFAULT_MAX_LINES` (2000) and `DEFAULT_MAX_BYTES` (50KB) are constants. A `tool_result` extension hook can trim further.
+- Candidates: condensed-milk-pi (MIT; `context`-event masking of old results with `cm_recall`, plus bash filters that leave `cat` output intact; its author reports -11.9% cost) is the best fit. pi-bash-trim caps at about 2k tokens (upper bound about 3.5%). rtk / pi-rtk-optimizer compress git and test output (test/build is 1.5% of bash replay here) and make `cat` reads lossy; part of rtk is BUSL-1.1. headroom is a proxy with no pi integration. ast-grep and ast-outline do not support Clojure. FastContext needs a self-hosted 4B model and overlaps the herdr-orch scout persona.
+
+Next: trial condensed-milk-pi for 1-2 weeks. First check its interaction with pi-context branches and herdr-orch children, and review its code, because it reads all tool output. Compare `bb tool-usage` and the cache-write share before and after.
+
 ** TODO Trim the skills catalogue in the system prompt :skills:
 :PROPERTIES:
 :CUSTOM_ID: 8c23022c-75db-4c4e-8110-2af731046a06

@@ -91,6 +91,26 @@
     (is (= 1 (:sessions files)))
     (is (= ["codemode" "bash" "read"] (sort-by {"codemode" 0 "bash" 1 "read" 2} (map :tool (:tools files)))))))
 
+(deftest replay-follows-the-session-tree
+  ;; e4 is on the path that the branch summary e5 abandons, so only e3 and e4
+  ;; replay the result e2; e6 descends from e1, before the result.
+  (let [temp (fs/create-temp-dir {:dir (str (fs/path root ".tmp")) :prefix "tool-usage-test-"})
+        node (fn [id parent e] (assoc e :id id :parentId parent))
+        _ (write-session! temp "2026-11-21T10-00-00-000Z_c"
+                          [(node "e1" nil (assistant 1000 ["c1" "bash" {:command "cat f"}]))
+                           (node "e2" "e1" (result "c1" "bash" (apply str (repeat 400 "y"))))
+                           (node "e3" "e2" (assistant 2000))
+                           (node "e4" "e3" (assistant 3000))
+                           (node "e5" "e1" {:type "branch_summary" :fromId "e4" :summary "s"})
+                           (node "e6" "e5" (assistant 4000))
+                           (node "e7" "e6" (assistant 5000))])
+        {:keys [proc report]} (run! "--root" (str temp))
+        bash (first (filter #(= "bash" (:tool %)) (:tools report)))]
+    (is (zero? (:exit proc)) (:err proc))
+    (is (= 5 (:requests report)) "positive control: every request on every branch is processed")
+    (is (= 400 (:result-chars bash)))
+    (is (= (quot (* 400 2) 4) (:replay-tokens-est bash)) "abandoned branch only")))
+
 (deftest help-is-side-effect-free
   (let [proc @(process/process ["bb" runner "--help"] {:dir root :out :string :err :string})]
     (is (zero? (:exit proc)) (:err proc))
