@@ -1,6 +1,6 @@
 ---
 name: doc-writing
-description: "Use for creating or substantially editing Markdown (.md) or Org (.org) documents, adding/changing diagrams, unwrapping text, or writing/reviewing/rewriting comments and docstrings as a task, even when formatting is not mentioned. Covers terminology, identifiers, structure, wrapping and diagram validation. Not for external-documentation lookup or reading. Voice and spelling are in AGENTS.md."
+description: "Create or substantially edit Markdown or Org documents, diagrams, comments or docstrings: terminology, structure, wrapping, diagram validation. Not for reading external docs."
 compatibility: The scripts need Babashka. check-diagrams.bb also needs mmdc (@mermaid-js/mermaid-cli) for Mermaid and plantuml for PlantUML; Org table alignment needs Emacs.
 ---
 

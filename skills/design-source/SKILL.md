@@ -1,6 +1,6 @@
 ---
 name: design-source
-description: Extract exact values and assets from a design file (Figma now; Penpot and others later) into a values record that an implementation can use. Read colours, typography, sizes, radii, spacing, shadows and designer comments from the design tool, export icons and images, identify the icon library, and crop reference images. Use whenever the user shares a Figma or Penpot link, asks to match, apply or check a design, mockup, frame, palette or style guide, or needs icons or measurements from a design tool, even if they do not say "extract".
+description: "Extract exact values and assets from a Figma (later Penpot) design: colours, typography, sizes, spacing, shadows, comments, icons, images, reference crops. Use when the user shares a design link, or asks to match or check a design, mockup or style guide."
 compatibility: The Figma CLI needs Node 22 or later and a Chromium-based browser started with --remote-debugging-port=9222, signed in to Figma. Crops need ImageMagick (magick).
 ---
 

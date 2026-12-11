@@ -1,6 +1,6 @@
 ---
 name: session-recall
-description: Find and read past pi sessions on this machine -- the lossless log below TASKS.org and change-records. Use when a record, task or handoff does not hold the detail you need (an exact error, command, rejected approach or reason for a decision), when a change-record names a `#+SESSION:` reference, or when the user asks what was done, decided or tried in earlier sessions ("how did we fix X", "find the session where we discussed Y").
+description: "Find and read past pi sessions. Use when TASKS.org or a change-record lacks a detail (exact error, command, rejected approach, decision reason), a record names `#+SESSION:`, or the user asks what was done or decided earlier."
 ---
 
 # Session recall

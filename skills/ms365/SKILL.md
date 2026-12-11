@@ -1,6 +1,6 @@
 ---
 name: ms365
-description: "Find, read, summarise or ingest Microsoft 365 documents, mail, meetings, Teams chats/channels or colleague details. Use for company information even when Microsoft 365/MCP is not named, and for SharePoint/OneDrive sites, libraries, file edits, check-out/in, upload, publication or Excel cell/row writes. Read via ms365 MCP; write via the Babashka Graph client. Not for local-only Office work."
+description: "Microsoft 365 through MCP and Graph: SharePoint and OneDrive files, mail, meetings, Teams, colleagues; edits, check-out/in, uploads, Excel writes. Use for company information even when M365 is not named. Not for local Office files."
 compatibility: Requires the Softeria ms-365-mcp-server running in HTTP mode on 127.0.0.1:3365 and an MCP client configured for it (pi native MCP server entry `ms365` in `pi/mcp.json`). The Graph client needs Babashka. Setup is in README.org.
 ---
 

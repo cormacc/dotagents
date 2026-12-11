@@ -1,6 +1,6 @@
 ---
 name: docx
-description: "Review/edit Word .docx files without Word: headers, footers, version history, paragraph-level tracked changes, anchored comments, tracked edits with reasons, verified clean copies for publication, redlines/comparisons, forms/templates, cells, checkboxes and footnotes. Use for Word revision review or programmatic edits, even without explicit .docx wording. For plain text reading use convert-documents-to-markdown."
+description: "Edit and review Word .docx without Word: tracked changes, comments, version history, headers and footers, forms, clean copies, redlines. Use for Word revision work or programmatic edits. To only read text, use convert-documents-to-markdown."
 compatibility: Needs Babashka. clean checks its result with pandoc when pandoc is installed. sections needs LibreOffice and pdftotext. compare needs LibreOffice; on Nix it finds the Python that LibreOffice links against.
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: logic-pro
-description: Read Apple Logic Pro projects (.logicx bundles) without Logic -- survey the binary ProjectData file and extract MIDI regions to a Standard MIDI File for import into another DAW. Use whenever the user has a .logicx project, a ProjectData file, or a zipped Logic session and wants its MIDI, notes, tempo, tracks or other content, even if they only say "a Logic session" or "get the piano part out".
+description: "Read Logic Pro .logicx projects without Logic: survey ProjectData and export MIDI regions to a Standard MIDI File. Use for a Logic session, ProjectData file, or a request for its MIDI, tempo or tracks."
 compatibility: Needs Babashka. The format knowledge comes from one Logic Pro 11.2 project; check other versions with the survey and the tempo check.
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: nix
-description: Edit Nix flakes, NixOS / Home Manager / nix-darwin modules, and per-project devShells. Use whenever the user mentions Nix, nixpkgs, flake.nix, flake.lock, configuration.nix, home.nix, home-manager, nix-darwin, devShell, mkDerivation, mkShell, direnv `use flake`, `--impure`, overlays, or edits any `.nix` file. Covers option-first refactors, eval-time validation, and pinning rules.
+description: "Edit Nix flakes, NixOS, Home Manager and nix-darwin modules, devShells and overlays. Use for any .nix file, flake.lock, nixpkgs, direnv `use flake` or `--impure`."
 ---
 
 # Nix

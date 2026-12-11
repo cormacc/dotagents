@@ -1,6 +1,6 @@
 ---
 name: retro
-description: End-of-session retrospective. Reviews a substantive ending session for corrections, friction, and wasted effort, then proposes durable agent-process improvements. Use when the user says "retro", "what did we learn", "session retro", or "end of session"; proactively offer once after repeated corrections or mounting friction.
+description: "End-of-session retrospective that proposes agent-process improvements from corrections and friction. Use for 'retro', 'what did we learn', 'end of session'; offer once after repeated corrections."
 ---
 
 # Session retrospective

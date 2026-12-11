@@ -1,6 +1,6 @@
 ---
 name: quality-gates
-description: Establish and audit a project's enforced quality bar. Use when asked to set up quality gates, choose coverage or performance budgets, prevent checks being weakened, review changes to thresholds or exceptions, or decide which checks block delivery. Not for ordinary test execution, generic code review, or building a CI pipeline without a quality-policy decision.
+description: "Set up or audit enforced quality gates: which checks block delivery, coverage and performance budgets, threshold or exception changes. Not for running tests or general review."
 license: MIT
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: performance-investigation
-description: Investigate and improve measured performance with controlled experiments. Use for slow commands or services, latency or throughput regressions, profiling, performance budgets, Core Web Vitals, or deciding whether an optimisation has earned its complexity. Not generic simplification, visual QA, or a licence to optimise without evidence.
+description: "Measure and improve performance with controlled experiments: slow commands, latency or throughput regressions, profiling, budgets, Core Web Vitals. Not for optimisation without evidence."
 license: MIT
 ---
 

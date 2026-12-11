@@ -1,6 +1,6 @@
 ---
 name: dataspex
-description: "Inspect or debug live runtime state in a running ClojureScript app: read inspected refs (app-state atoms, taps), audit/change history, nexus/action dispatch logs, or runtime datascript DB. Trigger on prompts like what's in app state, what changed after a mutation, last action dispatched, stale UI/state debugging, shadow-cljs browser runtime, Dataspex/datspex, LogInspector, taps, audit logs. Runtime inspection only -- not for installing Dataspex or non-CLJS debugging (see body for anti-triggers)."
+description: "Inspect live ClojureScript runtime state through Dataspex: app-state atoms, taps, audit history, nexus action logs, datascript DB. Use for 'what's in app state', 'what changed', 'last action dispatched', or stale UI state in a shadow-cljs app. Not for installing Dataspex."
 ---
 
 # Dataspex

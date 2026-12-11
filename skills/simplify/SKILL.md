@@ -1,6 +1,6 @@
 ---
 name: simplify
-description: On-demand review for over-engineering and unneeded complexity in a declared range (a diff, branch, or named files) -- distinct from correctness review. Each finding names a concrete behaviour-preserving replacement with evidence, or reports an unknown rather than assuming equivalence. Use when asked to review for over-engineering, find bloat, simplify a change, or spot unnecessary complexity. Wider-scope auditing needs an explicit assignment naming that scope; do not use this for correctness, security, or performance review.
+description: "Review a declared diff, branch or files for over-engineering; each finding names a behaviour-preserving simplification with evidence. Use for 'simplify', 'find bloat', 'over-engineered'. Not for correctness, security or performance review."
 metadata:
   herdr-orch: workflow
 ---

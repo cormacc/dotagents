@@ -1,6 +1,6 @@
 ---
 name: herdr-orch
-description: "Delegate work to Herdr subagents with the in-skill `oh` CLI: spawn, fan out, or run a persona such as scout/researcher/planner/reviewer/worker/advisor/visual-tester/base-analyst/simplifier, then collect, validate, and close or continue it. `oh` also wraps raw pane/tab/workspace/agent control for orchestration. For direct Herdr use unrelated to delegation, prefer the `herdr` skill. Requires HERDR_ENV=1 or HC_TERMINAL_ID, subject to the ancestry and mismatch gate."
+description: "Delegate work to Herdr subagents with the `oh` CLI: spawn, fan out or run a persona (scout, reviewer, worker, ...), then collect, validate and close. For direct Herdr control, use `herdr`. Requires HERDR_ENV=1 or HC_TERMINAL_ID."
 ---
 
 # Herdr subagents

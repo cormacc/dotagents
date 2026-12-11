@@ -1,6 +1,6 @@
 ---
 name: git-commit
-description: 'Generate standardized git commit messages following conventional commits spec, and concise merge/pull request descriptions. Use when user asks to write a commit message, draft a commit, prepare a commit, commit these changes, summarize staged changes, produce a conventional commit, or write/propose an MR or PR description. Analyzes staged diffs and change descriptions to produce type(scope): description format messages.'
+description: "Write conventional commit messages from staged diffs, and MR/PR descriptions. Use to commit, draft or prepare a commit message, or describe a merge or pull request."
 ---
 
 # Git Commit Message Writer
