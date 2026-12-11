@@ -8,7 +8,8 @@
     "git:github.com/lemonade-sdk/lemonade-pi-plugin@main",
     "npm:@ff-labs/pi-fff",
     "npm:@ogulcancelik/pi-minimal-footer",
-    "npm:pi-context@2.3.0"
+    "npm:pi-context@2.3.0",
+    "git:github.com/tomooshi/condensed-milk-pi@81dce5d721f586c8378f961f2c9af44daa79a603"
   ],
   "theme": "dark",
   "defaultTools": [

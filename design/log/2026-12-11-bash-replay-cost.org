@@ -72,13 +72,15 @@ Acceptance criteria:
 - `~/.config/condensed-milk.json` thresholds are chosen so that masking can fire below the 150k-token point where sessions are usually compacted, with the reason recorded under * Implementation.
 - Optional evidence: the author's offline harness (`bench/replay-cost.mjs`) compares two configurations on our recorded sessions; it compares extension configurations, not against a session without the extension.
 
-** TODO [#B] Install condensed-milk-pi pinned to the reviewed commit :pi:
+** DONE [#B] Install condensed-milk-pi pinned to the reviewed commit :pi:
+CLOSED: [2026-12-11 Fri 17:35]
 :PROPERTIES:
 :CUSTOM_ID: 4af04b21-1737-4e13-ad16-6643883df77f
 :CREATED: [2026-12-11 Fri 11:53]
 :END:
 :LOGBOOK:
 - Created [2026-12-11 Fri 11:53]
+- State "DONE" from "TODO" [2026-12-11 Fri 17:35]
 :END:
 Acceptance criteria:
 - `pi/settings.json` `packages` names the reviewed commit 81dce5d (1.14.0), not a moving branch.
@@ -112,6 +114,13 @@ Acceptance criteria:
 - No UI prompts, so it runs in herdr-orch children without UI.
 - pi-context 2.3.0 registers no `context` handler, so the two do not chain on that event; its branches are handled by the `session_tree` reset and the history-shrink check in the `context` handler.
 
+** Trial install (2026-12-11 Fri 15:30)
+- `pi install git:github.com/tomooshi/condensed-milk-pi@81dce5d721f586c8378f961f2c9af44daa79a603`: the checkout under `~/.pi/agent/git/github.com/tomooshi/condensed-milk-pi` is at the reviewed commit; `pi/settings.json` `packages` names the full hash.
+- `~/.config/condensed-milk.json` (did not exist before): ={"profile": "default", "profiles": {"default": {"effectiveContextCap": 400000}}}=. It is not tracked or managed by Home Manager during the trial; the extension's own commands (`/compress-config`, `/compress-profile`) rewrite it. Telemetry stays off.
+- Baseline for 2026-11-11 to the install (sessions named from 2026-11-11): [[file:2026-12-11-bash-replay-cost/baseline-tool-usage.json]] from `bb tool-usage --since 2026-11-11 --sessions 2000`. 286 sessions, 26,714 requests, 5.71B processed tokens; replay share bash 20.4%, read 6.8%, codemode 3.7%. Cache-write share 2.19% of processed tokens; 213,569 processed tokens per request (ad-hoc sum of assistant `usage` fields).
+- Rollback: `pi remove git:github.com/tomooshi/condensed-milk-pi@81dce5d721f586c8378f961f2c9af44daa79a603` and delete `~/.config/condensed-milk.json`.
+- Early observation for the measurement: in the first working session with the extension (connect-portal, 2026-12-11), the agent called `cm_recall` 11 times, mostly for whole-file reads masked 18-27 turns earlier. Each recall adds the content back to the context; count recalls against the bytes masked.
+
 ** Offline replay (bench/replay-cost.mjs at 81dce5d)
 - 261 sessions of the 30 days to 2026-12-11 (`list --days 30 --max-mb 600`), 21,623 calls. The harness keeps the recorded agent actions and models what each arm would send; prices are claude-opus-5-5's, so cost is API-price equivalent, not subscription usage. It does not model re-reads that masking would cause (it counts identical re-fetches after a mask: 1 in every arm).
 - Arms: `off` (cap 1e12 and `cacheTtlSeconds` 1e9, so no pressure or idle masking), defaults, and `effectiveContextCap` 500000, 400000, 300000 and 256000. Sums against `off`, 95% CI:
@@ -128,6 +137,7 @@ Acceptance criteria:
 - The cost intervals of all masking arms overlap; the choice of 400000 rests on prompt tokens (which also set context pressure and compaction frequency), not on a significant cost difference.
 
 * Validation
+- Live check (2026-12-11, session 01a2662b): `/compress-stats` showed the `default` profile; after `/cm-boundary`, the agent quoted a `[cm-masked bash #00559b00e1] ...` placeholder for a 49.9KB `cat` result, and `cm_recall` returned it with first line `#+TITLE: Harness improvements from the Jev engineering note` (`isError` false in the session file).
 - Offline replay harness gate on 88 held-out sessions, with `off` first: PASS (cache read aggregate error 0.6%, median per-session 3.5%, Spearman 0.999). Positive control: `off` has 0 mask edits and every other arm differs from it. Two runs with the same arms gave identical sums.
 - condensed-milk-pi test suite at 81dce5d with pi 1.8.0's jiti (`CM_JITI=<pi>/node_modules/jiti/lib/jiti.mjs node tests/run.mjs`): 30/30 files passed, exit 0.
 - `bb scripts/test-tool-usage.bb`: 4 tests, 29 assertions, exit 0. The new branch test fails against the previous script (replay 400 instead of 200, exit 1).

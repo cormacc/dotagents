@@ -1,0 +1,1322 @@
+{
+  "schema" : "tool-usage/v1",
+  "processed-input-tokens" : 5705358899,
+  "system-contains" : null,
+  "since" : "2026-11-11",
+  "median-session-context-at-first-request" : 31195,
+  "bash-command-words" : [ {
+    "calls" : 2431,
+    "replay-tokens" : 224908130,
+    "word" : "sed",
+    "replay-share" : 0.03942050517442829
+  }, {
+    "calls" : 3472,
+    "replay-tokens" : 212169889,
+    "word" : "git",
+    "replay-share" : 0.03718782512300634
+  }, {
+    "calls" : 1776,
+    "replay-tokens" : 194360519,
+    "word" : "cat",
+    "replay-share" : 0.0340663089633268
+  }, {
+    "calls" : 2860,
+    "replay-tokens" : 183322637,
+    "word" : "grep",
+    "replay-share" : 0.03213165731469262
+  }, {
+    "calls" : 906,
+    "replay-tokens" : 51731716,
+    "word" : "for",
+    "replay-share" : 0.009067215036913316
+  }, {
+    "calls" : 644,
+    "replay-tokens" : 42603473,
+    "word" : "ls",
+    "replay-share" : 0.007467273094330187
+  }, {
+    "calls" : 742,
+    "replay-tokens" : 31007209,
+    "word" : "echo",
+    "replay-share" : 0.005434751704302906
+  }, {
+    "calls" : 707,
+    "replay-tokens" : 27711210,
+    "word" : "ot",
+    "replay-share" : 0.004857049396990091
+  }, {
+    "calls" : 618,
+    "replay-tokens" : 15813281,
+    "word" : "bb",
+    "replay-share" : 0.002771654032627405
+  }, {
+    "calls" : 360,
+    "replay-tokens" : 13991530,
+    "word" : "python3",
+    "replay-share" : 0.002452348791318343
+  }, {
+    "calls" : 127,
+    "replay-tokens" : 12658737,
+    "word" : "wc",
+    "replay-share" : 0.002218745082315285
+  }, {
+    "calls" : 231,
+    "replay-tokens" : 12379504,
+    "word" : "rg",
+    "replay-share" : 0.002169802850118649
+  }, {
+    "calls" : 280,
+    "replay-tokens" : 11900476,
+    "word" : "jq",
+    "replay-share" : 0.002085841786760486
+  }, {
+    "calls" : 276,
+    "replay-tokens" : 8260798,
+    "word" : "rm",
+    "replay-share" : 0.001447901551197402
+  }, {
+    "calls" : 337,
+    "replay-tokens" : 7359154,
+    "word" : "cp",
+    "replay-share" : 0.001289866970733404
+  } ],
+  "tools" : [ {
+    "errors" : 780,
+    "replay-share" : 0.2045055504228674,
+    "tool" : "bash",
+    "first-use-context-tokens" : {
+      "median" : 35233,
+      "p90" : 58599,
+      "sum" : 10611273
+    },
+    "replay-tokens-est" : 1166777562,
+    "requests-in-using-sessions" : 26642,
+    "nested-calls" : 737,
+    "result-chars" : 40052414,
+    "sessions-used" : 261,
+    "result-chars-per-call" : {
+      "p50" : 702,
+      "p90" : 4959,
+      "max" : 51304
+    },
+    "arg-chars" : 10290113,
+    "replay-share-from-results-over-8k-chars" : 0.3504485390506678,
+    "calls" : 19438
+  }, {
+    "errors" : 23,
+    "replay-share" : 0.06840944661139713,
+    "tool" : "read",
+    "first-use-context-tokens" : {
+      "median" : 34572,
+      "p90" : 53577,
+      "sum" : 8519943
+    },
+    "replay-tokens-est" : 390300445,
+    "requests-in-using-sessions" : 25583,
+    "nested-calls" : 3363,
+    "result-chars" : 17316925,
+    "sessions-used" : 240,
+    "result-chars-per-call" : {
+      "p50" : 4934,
+      "p90" : 19877,
+      "max" : 56681
+    },
+    "arg-chars" : 209889,
+    "replay-share-from-results-over-8k-chars" : 0.7653941004346024,
+    "calls" : 2230
+  }, {
+    "errors" : 62,
+    "replay-share" : 0.03716655582125895,
+    "tool" : "codemode",
+    "first-use-context-tokens" : {
+      "median" : 22558,
+      "p90" : 139946,
+      "sum" : 6024277
+    },
+    "replay-tokens-est" : 212048540,
+    "requests-in-using-sessions" : 13747,
+    "nested-calls" : 0,
+    "result-chars" : 17560654,
+    "sessions-used" : 106,
+    "result-chars-per-call" : {
+      "p50" : 11298,
+      "p90" : 40229,
+      "max" : 40233
+    },
+    "arg-chars" : 918811,
+    "replay-share-from-results-over-8k-chars" : 0.927953330874148,
+    "calls" : 1117
+  }, {
+    "errors" : 5,
+    "replay-share" : 0.001842334756862068,
+    "tool" : "fetch_content",
+    "first-use-context-tokens" : {
+      "median" : 43930,
+      "p90" : 184923,
+      "sum" : 1954585
+    },
+    "replay-tokens-est" : 10511181,
+    "requests-in-using-sessions" : 4972,
+    "nested-calls" : 21,
+    "result-chars" : 574131,
+    "sessions-used" : 28,
+    "result-chars-per-call" : {
+      "p50" : 4137,
+      "p90" : 30172,
+      "max" : 30185
+    },
+    "arg-chars" : 10219,
+    "replay-share-from-results-over-8k-chars" : 0.8843761704797967,
+    "calls" : 59
+  }, {
+    "errors" : 1,
+    "replay-share" : 0.001239635950201071,
+    "tool" : "get_search_content",
+    "first-use-context-tokens" : {
+      "median" : 54112,
+      "p90" : 181492,
+      "sum" : 1620794
+    },
+    "replay-tokens-est" : 7072568,
+    "requests-in-using-sessions" : 4423,
+    "nested-calls" : 25,
+    "result-chars" : 268800,
+    "sessions-used" : 19,
+    "result-chars-per-call" : {
+      "p50" : 5998,
+      "p90" : 17853,
+      "max" : 30206
+    },
+    "arg-chars" : 2677,
+    "replay-share-from-results-over-8k-chars" : 0.7653056145943029,
+    "calls" : 34
+  }, {
+    "errors" : 21,
+    "replay-share" : 0.001077306109713327,
+    "tool" : "edit",
+    "first-use-context-tokens" : {
+      "median" : 100567,
+      "p90" : 174895,
+      "sum" : 15474702
+    },
+    "replay-tokens-est" : 6146418,
+    "requests-in-using-sessions" : 23345,
+    "nested-calls" : 218,
+    "result-chars" : 232548,
+    "sessions-used" : 146,
+    "result-chars-per-call" : {
+      "p50" : 94,
+      "p90" : 127,
+      "max" : 12392
+    },
+    "arg-chars" : 2327354,
+    "replay-share-from-results-over-8k-chars" : 0.04405037210290612,
+    "calls" : 1862
+  }, {
+    "errors" : 0,
+    "replay-share" : 8.163458394907191E-4,
+    "tool" : "web_search",
+    "first-use-context-tokens" : {
+      "median" : 104154,
+      "p90" : 174589,
+      "sum" : 1517054
+    },
+    "replay-tokens-est" : 4657546,
+    "requests-in-using-sessions" : 4070,
+    "nested-calls" : 12,
+    "result-chars" : 279422,
+    "sessions-used" : 19,
+    "result-chars-per-call" : {
+      "p50" : 11801,
+      "p90" : 26377,
+      "max" : 30000
+    },
+    "arg-chars" : 4588,
+    "replay-share-from-results-over-8k-chars" : 0.8444174249701452,
+    "calls" : 22
+  }, {
+    "errors" : 38,
+    "replay-share" : 5.870557942616118E-4,
+    "tool" : "browser_eval",
+    "first-use-context-tokens" : {
+      "median" : 92496,
+      "p90" : 175622,
+      "sum" : 1218702
+    },
+    "replay-tokens-est" : 3349364,
+    "requests-in-using-sessions" : 3691,
+    "nested-calls" : 563,
+    "result-chars" : 93367,
+    "sessions-used" : 15,
+    "result-chars-per-call" : {
+      "p50" : 152,
+      "p90" : 668,
+      "max" : 22098
+    },
+    "arg-chars" : 82746,
+    "replay-share-from-results-over-8k-chars" : 0.171539432560928,
+    "calls" : 232
+  }, {
+    "errors" : 0,
+    "replay-share" : 5.123798610657745E-4,
+    "tool" : "ffgrep",
+    "first-use-context-tokens" : {
+      "median" : 66426,
+      "p90" : 154129,
+      "sum" : 2135959
+    },
+    "replay-tokens-est" : 2923311,
+    "requests-in-using-sessions" : 3566,
+    "nested-calls" : 123,
+    "result-chars" : 149578,
+    "sessions-used" : 33,
+    "result-chars-per-call" : {
+      "p50" : 919,
+      "p90" : 5260,
+      "max" : 25985
+    },
+    "arg-chars" : 6655,
+    "replay-share-from-results-over-8k-chars" : 0.2734344720763545,
+    "calls" : 77
+  }, {
+    "errors" : 10,
+    "replay-share" : 3.436106360186404E-4,
+    "tool" : "browser_screenshot",
+    "first-use-context-tokens" : {
+      "median" : 88738,
+      "p90" : 164801,
+      "sum" : 1278229
+    },
+    "replay-tokens-est" : 1960422,
+    "requests-in-using-sessions" : 3156,
+    "nested-calls" : 84,
+    "result-chars" : 51869,
+    "sessions-used" : 14,
+    "result-chars-per-call" : {
+      "p50" : 386,
+      "p90" : 414,
+      "max" : 705
+    },
+    "arg-chars" : 7285,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 148
+  }, {
+    "errors" : 0,
+    "replay-share" : 3.371926348642489E-4,
+    "tool" : "clojure_eval",
+    "first-use-context-tokens" : {
+      "median" : 117903,
+      "p90" : 257276,
+      "sum" : 1960200
+    },
+    "replay-tokens-est" : 1923805,
+    "requests-in-using-sessions" : 3291,
+    "nested-calls" : 0,
+    "result-chars" : 116834,
+    "sessions-used" : 15,
+    "result-chars-per-call" : {
+      "p50" : 144,
+      "p90" : 1456,
+      "max" : 51158
+    },
+    "arg-chars" : 55146,
+    "replay-share-from-results-over-8k-chars" : 0.2393288301049223,
+    "calls" : 157
+  }, {
+    "errors" : 2,
+    "replay-share" : 3.307578074239568E-4,
+    "tool" : "write",
+    "first-use-context-tokens" : {
+      "median" : 99820,
+      "p90" : 184786,
+      "sum" : 20388681
+    },
+    "replay-tokens-est" : 1887092,
+    "requests-in-using-sessions" : 24049,
+    "nested-calls" : 59,
+    "result-chars" : 76891,
+    "sessions-used" : 190,
+    "result-chars-per-call" : {
+      "p50" : 78,
+      "p90" : 104,
+      "max" : 7643
+    },
+    "arg-chars" : 3957588,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 837
+  }, {
+    "errors" : 0,
+    "replay-share" : 1.817887390365203E-4,
+    "tool" : "emacs_read",
+    "first-use-context-tokens" : {
+      "median" : 488011,
+      "p90" : 488011,
+      "sum" : 488011
+    },
+    "replay-tokens-est" : 1037170,
+    "requests-in-using-sessions" : 647,
+    "nested-calls" : 8,
+    "result-chars" : 14478,
+    "sessions-used" : 1,
+    "result-chars-per-call" : {
+      "p50" : 2631,
+      "p90" : 3003,
+      "max" : 3003
+    },
+    "arg-chars" : 659,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 6
+  }, {
+    "errors" : 0,
+    "replay-share" : 1.621135526043968E-4,
+    "tool" : "context_checkpoint",
+    "first-use-context-tokens" : {
+      "median" : 35170,
+      "p90" : 80411,
+      "sum" : 9014915
+    },
+    "replay-tokens-est" : 924916,
+    "requests-in-using-sessions" : 23487,
+    "nested-calls" : 5,
+    "result-chars" : 33280,
+    "sessions-used" : 222,
+    "result-chars-per-call" : {
+      "p50" : 58,
+      "p90" : 82,
+      "max" : 82
+    },
+    "arg-chars" : 21343,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 519
+  }, {
+    "errors" : 1,
+    "replay-share" : 1.244288067704959E-4,
+    "tool" : "browser_tabs",
+    "first-use-context-tokens" : {
+      "median" : 109651,
+      "p90" : 246864,
+      "sum" : 1735063
+    },
+    "replay-tokens-est" : 709911,
+    "requests-in-using-sessions" : 3651,
+    "nested-calls" : 7,
+    "result-chars" : 25378,
+    "sessions-used" : 14,
+    "result-chars-per-call" : {
+      "p50" : 1278,
+      "p90" : 2943,
+      "max" : 3082
+    },
+    "arg-chars" : 290,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 19
+  }, {
+    "errors" : 0,
+    "replay-share" : 1.160475636538917E-4,
+    "tool" : "context_timeline",
+    "first-use-context-tokens" : {
+      "median" : 155180,
+      "p90" : 455633,
+      "sum" : 3864197
+    },
+    "replay-tokens-est" : 662093,
+    "requests-in-using-sessions" : 7968,
+    "nested-calls" : 0,
+    "result-chars" : 74244,
+    "sessions-used" : 19,
+    "result-chars-per-call" : {
+      "p50" : 1383,
+      "p90" : 2878,
+      "max" : 7947
+    },
+    "arg-chars" : 216,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 44
+  }, {
+    "errors" : 0,
+    "replay-share" : 8.297690090679079E-5,
+    "tool" : "session_query",
+    "first-use-context-tokens" : {
+      "median" : 51481,
+      "p90" : 51481,
+      "sum" : 80887
+    },
+    "replay-tokens-est" : 473413,
+    "requests-in-using-sessions" : 258,
+    "nested-calls" : 0,
+    "result-chars" : 14111,
+    "sessions-used" : 2,
+    "result-chars-per-call" : {
+      "p50" : 7828,
+      "p90" : 7828,
+      "max" : 7828
+    },
+    "arg-chars" : 996,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 2
+  }, {
+    "errors" : 1,
+    "replay-share" : 8.247894800842045E-5,
+    "tool" : "browser_inspect",
+    "first-use-context-tokens" : {
+      "median" : 80753,
+      "p90" : 640307,
+      "sum" : 754510
+    },
+    "replay-tokens-est" : 470572,
+    "requests-in-using-sessions" : 1334,
+    "nested-calls" : 0,
+    "result-chars" : 8194,
+    "sessions-used" : 3,
+    "result-chars-per-call" : {
+      "p50" : 3557,
+      "p90" : 4367,
+      "max" : 4367
+    },
+    "arg-chars" : 330,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 4
+  }, {
+    "errors" : 1,
+    "replay-share" : 8.028714899605827E-5,
+    "tool" : "browser_nav",
+    "first-use-context-tokens" : {
+      "median" : 92243,
+      "p90" : 175383,
+      "sum" : 1296624
+    },
+    "replay-tokens-est" : 458067,
+    "requests-in-using-sessions" : 3147,
+    "nested-calls" : 135,
+    "result-chars" : 13808,
+    "sessions-used" : 13,
+    "result-chars-per-call" : {
+      "p50" : 200,
+      "p90" : 221,
+      "max" : 259
+    },
+    "arg-chars" : 7162,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 70
+  }, {
+    "errors" : 0,
+    "replay-share" : 7.148822838673448E-5,
+    "tool" : "fffind",
+    "first-use-context-tokens" : {
+      "median" : 65236,
+      "p90" : 156578,
+      "sum" : 1221513
+    },
+    "replay-tokens-est" : 407866,
+    "requests-in-using-sessions" : 1722,
+    "nested-calls" : 21,
+    "result-chars" : 22582,
+    "sessions-used" : 21,
+    "result-chars-per-call" : {
+      "p50" : 611,
+      "p90" : 2665,
+      "max" : 5073
+    },
+    "arg-chars" : 996,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 20
+  }, {
+    "errors" : 6,
+    "replay-share" : 6.77475347024615E-5,
+    "tool" : "lsp",
+    "first-use-context-tokens" : {
+      "median" : 92203,
+      "p90" : 138132,
+      "sum" : 1333949
+    },
+    "replay-tokens-est" : 386524,
+    "requests-in-using-sessions" : 1973,
+    "nested-calls" : 25,
+    "result-chars" : 10317,
+    "sessions-used" : 22,
+    "result-chars-per-call" : {
+      "p50" : 162,
+      "p90" : 621,
+      "max" : 4052
+    },
+    "arg-chars" : 2784,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 28
+  }, {
+    "errors" : 0,
+    "replay-share" : 5.74095347546689E-5,
+    "tool" : "source_check",
+    "first-use-context-tokens" : {
+      "median" : 535600,
+      "p90" : 535600,
+      "sum" : 535600
+    },
+    "replay-tokens-est" : 327542,
+    "requests-in-using-sessions" : 647,
+    "nested-calls" : 0,
+    "result-chars" : 4907,
+    "sessions-used" : 1,
+    "result-chars-per-call" : {
+      "p50" : 4907,
+      "p90" : 4907,
+      "max" : 4907
+    },
+    "arg-chars" : 349,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 1
+  }, {
+    "errors" : 7,
+    "replay-share" : 4.436495661024321E-5,
+    "tool" : "emacs_eval",
+    "first-use-context-tokens" : {
+      "median" : 195827,
+      "p90" : 627972,
+      "sum" : 4074788
+    },
+    "replay-tokens-est" : 253118,
+    "requests-in-using-sessions" : 4165,
+    "nested-calls" : 5,
+    "result-chars" : 8792,
+    "sessions-used" : 17,
+    "result-chars-per-call" : {
+      "p50" : 49,
+      "p90" : 227,
+      "max" : 2399
+    },
+    "arg-chars" : 23250,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 68
+  }, {
+    "errors" : 0,
+    "replay-share" : 2.383741363296837E-5,
+    "tool" : "session_search",
+    "first-use-context-tokens" : {
+      "median" : 92709,
+      "p90" : 455786,
+      "sum" : 597383
+    },
+    "replay-tokens-est" : 136001,
+    "requests-in-using-sessions" : 923,
+    "nested-calls" : 15,
+    "result-chars" : 10177,
+    "sessions-used" : 4,
+    "result-chars-per-call" : {
+      "p50" : 4507,
+      "p90" : 5410,
+      "max" : 5410
+    },
+    "arg-chars" : 86,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 3
+  }, {
+    "errors" : 0,
+    "replay-share" : 1.961646970528295E-5,
+    "tool" : "question",
+    "first-use-context-tokens" : {
+      "median" : 114878,
+      "p90" : 217495,
+      "sum" : 2683175
+    },
+    "replay-tokens-est" : 111919,
+    "requests-in-using-sessions" : 5405,
+    "nested-calls" : 0,
+    "result-chars" : 6425,
+    "sessions-used" : 22,
+    "result-chars-per-call" : {
+      "p50" : 40,
+      "p90" : 207,
+      "max" : 321
+    },
+    "arg-chars" : 56736,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 89
+  }, {
+    "errors" : 0,
+    "replay-share" : 9.522100355425861E-6,
+    "tool" : "web_enable",
+    "first-use-context-tokens" : {
+      "median" : 45855,
+      "p90" : 181971,
+      "sum" : 2395651
+    },
+    "replay-tokens-est" : 54327,
+    "requests-in-using-sessions" : 5289,
+    "nested-calls" : 6,
+    "result-chars" : 1863,
+    "sessions-used" : 31,
+    "result-chars-per-call" : {
+      "p50" : 69,
+      "p90" : 69,
+      "max" : 69
+    },
+    "arg-chars" : 54,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 27
+  }, {
+    "errors" : 0,
+    "replay-share" : 5.545488120921804E-6,
+    "tool" : "dataspex",
+    "first-use-context-tokens" : {
+      "median" : 139587,
+      "p90" : 139587,
+      "sum" : 175211
+    },
+    "replay-tokens-est" : 31639,
+    "requests-in-using-sessions" : 351,
+    "nested-calls" : 3,
+    "result-chars" : 1688,
+    "sessions-used" : 2,
+    "result-chars-per-call" : {
+      "p50" : 528,
+      "p90" : 608,
+      "max" : 608
+    },
+    "arg-chars" : 219,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 4
+  }, {
+    "errors" : 0,
+    "replay-share" : 2.965632889977462E-7,
+    "tool" : "tool_search",
+    "first-use-context-tokens" : {
+      "median" : 27728,
+      "p90" : 27728,
+      "sum" : 27728
+    },
+    "replay-tokens-est" : 1692,
+    "requests-in-using-sessions" : 9,
+    "nested-calls" : 0,
+    "result-chars" : 1200,
+    "sessions-used" : 1,
+    "result-chars-per-call" : {
+      "p50" : 380,
+      "p90" : 603,
+      "max" : 603
+    },
+    "arg-chars" : 108,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 3
+  }, {
+    "errors" : 0,
+    "replay-share" : 2.699216696551591E-8,
+    "tool" : "clojure_find_nrepl_port",
+    "first-use-context-tokens" : {
+      "median" : 130740,
+      "p90" : 130740,
+      "sum" : 130740
+    },
+    "replay-tokens-est" : 154,
+    "requests-in-using-sessions" : 37,
+    "nested-calls" : 0,
+    "result-chars" : 56,
+    "sessions-used" : 1,
+    "result-chars-per-call" : {
+      "p50" : 56,
+      "p90" : 56,
+      "max" : 56
+    },
+    "arg-chars" : 2,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 1
+  }, {
+    "errors" : 0,
+    "replay-share" : 1.998121450694035E-8,
+    "tool" : "context_compact",
+    "first-use-context-tokens" : {
+      "median" : 249091,
+      "p90" : 433563,
+      "sum" : 5230582
+    },
+    "replay-tokens-est" : 114,
+    "requests-in-using-sessions" : 9220,
+    "nested-calls" : 0,
+    "result-chars" : 494,
+    "sessions-used" : 20,
+    "result-chars-per-call" : {
+      "p50" : 13,
+      "p90" : 13,
+      "max" : 13
+    },
+    "arg-chars" : 215177,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 38
+  }, {
+    "errors" : 2,
+    "replay-share" : 1.069170249932773E-8,
+    "tool" : "bash_placeholder",
+    "first-use-context-tokens" : {
+      "median" : 59223,
+      "p90" : 59223,
+      "sum" : 102039
+    },
+    "replay-tokens-est" : 61,
+    "requests-in-using-sessions" : 15,
+    "nested-calls" : 0,
+    "result-chars" : 62,
+    "sessions-used" : 2,
+    "result-chars-per-call" : {
+      "p50" : 31,
+      "p90" : 31,
+      "max" : 31
+    },
+    "arg-chars" : 4,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 2
+  }, {
+    "errors" : 0,
+    "replay-share" : 0.0,
+    "tool" : "jira_get",
+    "first-use-context-tokens" : {
+      "median" : null,
+      "p90" : null,
+      "sum" : 0
+    },
+    "replay-tokens-est" : 0,
+    "requests-in-using-sessions" : 647,
+    "nested-calls" : 1,
+    "result-chars" : 0,
+    "sessions-used" : 1,
+    "result-chars-per-call" : {
+      "p50" : null,
+      "p90" : null,
+      "max" : null
+    },
+    "arg-chars" : 0,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 0
+  }, {
+    "errors" : 0,
+    "replay-share" : 0.0,
+    "tool" : "mcp__atlassian__atlassianUserInfo",
+    "first-use-context-tokens" : {
+      "median" : null,
+      "p90" : null,
+      "sum" : 0
+    },
+    "replay-tokens-est" : 0,
+    "requests-in-using-sessions" : 80,
+    "nested-calls" : 1,
+    "result-chars" : 0,
+    "sessions-used" : 1,
+    "result-chars-per-call" : {
+      "p50" : null,
+      "p90" : null,
+      "max" : null
+    },
+    "arg-chars" : 0,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 0
+  }, {
+    "errors" : 0,
+    "replay-share" : 0.0,
+    "tool" : "mcp__atlassian__editJiraIssue",
+    "first-use-context-tokens" : {
+      "median" : null,
+      "p90" : null,
+      "sum" : 0
+    },
+    "replay-tokens-est" : 0,
+    "requests-in-using-sessions" : 1158,
+    "nested-calls" : 14,
+    "result-chars" : 0,
+    "sessions-used" : 4,
+    "result-chars-per-call" : {
+      "p50" : null,
+      "p90" : null,
+      "max" : null
+    },
+    "arg-chars" : 0,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 0
+  }, {
+    "errors" : 0,
+    "replay-share" : 0.0,
+    "tool" : "mcp__atlassian__getAccessibleAtlassianResources",
+    "first-use-context-tokens" : {
+      "median" : null,
+      "p90" : null,
+      "sum" : 0
+    },
+    "replay-tokens-est" : 0,
+    "requests-in-using-sessions" : 2277,
+    "nested-calls" : 6,
+    "result-chars" : 0,
+    "sessions-used" : 6,
+    "result-chars-per-call" : {
+      "p50" : null,
+      "p90" : null,
+      "max" : null
+    },
+    "arg-chars" : 0,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 0
+  }, {
+    "errors" : 0,
+    "replay-share" : 0.0,
+    "tool" : "mcp__atlassian__getConfluencePage",
+    "first-use-context-tokens" : {
+      "median" : null,
+      "p90" : null,
+      "sum" : 0
+    },
+    "replay-tokens-est" : 0,
+    "requests-in-using-sessions" : 552,
+    "nested-calls" : 2,
+    "result-chars" : 0,
+    "sessions-used" : 2,
+    "result-chars-per-call" : {
+      "p50" : null,
+      "p90" : null,
+      "max" : null
+    },
+    "arg-chars" : 0,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 0
+  }, {
+    "errors" : 0,
+    "replay-share" : 0.0,
+    "tool" : "mcp__atlassian__getConfluencePageFooterComments",
+    "first-use-context-tokens" : {
+      "median" : null,
+      "p90" : null,
+      "sum" : 0
+    },
+    "replay-tokens-est" : 0,
+    "requests-in-using-sessions" : 472,
+    "nested-calls" : 1,
+    "result-chars" : 0,
+    "sessions-used" : 1,
+    "result-chars-per-call" : {
+      "p50" : null,
+      "p90" : null,
+      "max" : null
+    },
+    "arg-chars" : 0,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 0
+  }, {
+    "errors" : 0,
+    "replay-share" : 0.0,
+    "tool" : "mcp__atlassian__getConfluencePageInlineComments",
+    "first-use-context-tokens" : {
+      "median" : null,
+      "p90" : null,
+      "sum" : 0
+    },
+    "replay-tokens-est" : 0,
+    "requests-in-using-sessions" : 472,
+    "nested-calls" : 1,
+    "result-chars" : 0,
+    "sessions-used" : 1,
+    "result-chars-per-call" : {
+      "p50" : null,
+      "p90" : null,
+      "max" : null
+    },
+    "arg-chars" : 0,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 0
+  }, {
+    "errors" : 0,
+    "replay-share" : 0.0,
+    "tool" : "mcp__atlassian__getIssueLinkTypes",
+    "first-use-context-tokens" : {
+      "median" : null,
+      "p90" : null,
+      "sum" : 0
+    },
+    "replay-tokens-est" : 0,
+    "requests-in-using-sessions" : 80,
+    "nested-calls" : 1,
+    "result-chars" : 0,
+    "sessions-used" : 1,
+    "result-chars-per-call" : {
+      "p50" : null,
+      "p90" : null,
+      "max" : null
+    },
+    "arg-chars" : 0,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 0
+  }, {
+    "errors" : 0,
+    "replay-share" : 0.0,
+    "tool" : "mcp__atlassian__getJiraIssue",
+    "first-use-context-tokens" : {
+      "median" : null,
+      "p90" : null,
+      "sum" : 0
+    },
+    "replay-tokens-est" : 0,
+    "requests-in-using-sessions" : 1862,
+    "nested-calls" : 77,
+    "result-chars" : 0,
+    "sessions-used" : 6,
+    "result-chars-per-call" : {
+      "p50" : null,
+      "p90" : null,
+      "max" : null
+    },
+    "arg-chars" : 0,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 0
+  }, {
+    "errors" : 0,
+    "replay-share" : 0.0,
+    "tool" : "mcp__atlassian__getJiraIssueTypeMetaWithFields",
+    "first-use-context-tokens" : {
+      "median" : null,
+      "p90" : null,
+      "sum" : 0
+    },
+    "replay-tokens-est" : 0,
+    "requests-in-using-sessions" : 80,
+    "nested-calls" : 9,
+    "result-chars" : 0,
+    "sessions-used" : 1,
+    "result-chars-per-call" : {
+      "p50" : null,
+      "p90" : null,
+      "max" : null
+    },
+    "arg-chars" : 0,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 0
+  }, {
+    "errors" : 0,
+    "replay-share" : 0.0,
+    "tool" : "mcp__atlassian__getJiraProjectIssueTypesMetadata",
+    "first-use-context-tokens" : {
+      "median" : null,
+      "p90" : null,
+      "sum" : 0
+    },
+    "replay-tokens-est" : 0,
+    "requests-in-using-sessions" : 80,
+    "nested-calls" : 1,
+    "result-chars" : 0,
+    "sessions-used" : 1,
+    "result-chars-per-call" : {
+      "p50" : null,
+      "p90" : null,
+      "max" : null
+    },
+    "arg-chars" : 0,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 0
+  }, {
+    "errors" : 0,
+    "replay-share" : 0.0,
+    "tool" : "mcp__atlassian__getTransitionsForJiraIssue",
+    "first-use-context-tokens" : {
+      "median" : null,
+      "p90" : null,
+      "sum" : 0
+    },
+    "replay-tokens-est" : 0,
+    "requests-in-using-sessions" : 80,
+    "nested-calls" : 1,
+    "result-chars" : 0,
+    "sessions-used" : 1,
+    "result-chars-per-call" : {
+      "p50" : null,
+      "p90" : null,
+      "max" : null
+    },
+    "arg-chars" : 0,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 0
+  }, {
+    "errors" : 0,
+    "replay-share" : 0.0,
+    "tool" : "mcp__atlassian__searchJiraIssuesUsingJql",
+    "first-use-context-tokens" : {
+      "median" : null,
+      "p90" : null,
+      "sum" : 0
+    },
+    "replay-tokens-est" : 0,
+    "requests-in-using-sessions" : 80,
+    "nested-calls" : 35,
+    "result-chars" : 0,
+    "sessions-used" : 1,
+    "result-chars-per-call" : {
+      "p50" : null,
+      "p90" : null,
+      "max" : null
+    },
+    "arg-chars" : 0,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 0
+  }, {
+    "errors" : 0,
+    "replay-share" : 0.0,
+    "tool" : "mcp__context7__query_docs",
+    "first-use-context-tokens" : {
+      "median" : null,
+      "p90" : null,
+      "sum" : 0
+    },
+    "replay-tokens-est" : 0,
+    "requests-in-using-sessions" : 1767,
+    "nested-calls" : 8,
+    "result-chars" : 0,
+    "sessions-used" : 2,
+    "result-chars-per-call" : {
+      "p50" : null,
+      "p90" : null,
+      "max" : null
+    },
+    "arg-chars" : 0,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 0
+  }, {
+    "errors" : 0,
+    "replay-share" : 0.0,
+    "tool" : "mcp__context7__resolve_library_id",
+    "first-use-context-tokens" : {
+      "median" : null,
+      "p90" : null,
+      "sum" : 0
+    },
+    "replay-tokens-est" : 0,
+    "requests-in-using-sessions" : 2545,
+    "nested-calls" : 4,
+    "result-chars" : 0,
+    "sessions-used" : 4,
+    "result-chars-per-call" : {
+      "p50" : null,
+      "p90" : null,
+      "max" : null
+    },
+    "arg-chars" : 0,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 0
+  }, {
+    "errors" : 0,
+    "replay-share" : 0.0,
+    "tool" : "mcp__ms365__get_download_url",
+    "first-use-context-tokens" : {
+      "median" : null,
+      "p90" : null,
+      "sum" : 0
+    },
+    "replay-tokens-est" : 0,
+    "requests-in-using-sessions" : 375,
+    "nested-calls" : 3,
+    "result-chars" : 0,
+    "sessions-used" : 1,
+    "result-chars-per-call" : {
+      "p50" : null,
+      "p90" : null,
+      "max" : null
+    },
+    "arg-chars" : 0,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 0
+  }, {
+    "errors" : 0,
+    "replay-share" : 0.0,
+    "tool" : "mcp__ms365__get_drive_item",
+    "first-use-context-tokens" : {
+      "median" : null,
+      "p90" : null,
+      "sum" : 0
+    },
+    "replay-tokens-est" : 0,
+    "requests-in-using-sessions" : 375,
+    "nested-calls" : 1,
+    "result-chars" : 0,
+    "sessions-used" : 1,
+    "result-chars-per-call" : {
+      "p50" : null,
+      "p90" : null,
+      "max" : null
+    },
+    "arg-chars" : 0,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 0
+  }, {
+    "errors" : 0,
+    "replay-share" : 0.0,
+    "tool" : "mcp__ms365__get_drive_root_item",
+    "first-use-context-tokens" : {
+      "median" : null,
+      "p90" : null,
+      "sum" : 0
+    },
+    "replay-tokens-est" : 0,
+    "requests-in-using-sessions" : 375,
+    "nested-calls" : 1,
+    "result-chars" : 0,
+    "sessions-used" : 1,
+    "result-chars-per-call" : {
+      "p50" : null,
+      "p90" : null,
+      "max" : null
+    },
+    "arg-chars" : 0,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 0
+  }, {
+    "errors" : 0,
+    "replay-share" : 0.0,
+    "tool" : "mcp__ms365__get_sharepoint_site_by_path",
+    "first-use-context-tokens" : {
+      "median" : null,
+      "p90" : null,
+      "sum" : 0
+    },
+    "replay-tokens-est" : 0,
+    "requests-in-using-sessions" : 375,
+    "nested-calls" : 1,
+    "result-chars" : 0,
+    "sessions-used" : 1,
+    "result-chars-per-call" : {
+      "p50" : null,
+      "p90" : null,
+      "max" : null
+    },
+    "arg-chars" : 0,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 0
+  }, {
+    "errors" : 0,
+    "replay-share" : 0.0,
+    "tool" : "mcp__ms365__list_folder_files",
+    "first-use-context-tokens" : {
+      "median" : null,
+      "p90" : null,
+      "sum" : 0
+    },
+    "replay-tokens-est" : 0,
+    "requests-in-using-sessions" : 375,
+    "nested-calls" : 18,
+    "result-chars" : 0,
+    "sessions-used" : 1,
+    "result-chars-per-call" : {
+      "p50" : null,
+      "p90" : null,
+      "max" : null
+    },
+    "arg-chars" : 0,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 0
+  }, {
+    "errors" : 0,
+    "replay-share" : 0.0,
+    "tool" : "mcp__ms365__list_sharepoint_site_drives",
+    "first-use-context-tokens" : {
+      "median" : null,
+      "p90" : null,
+      "sum" : 0
+    },
+    "replay-tokens-est" : 0,
+    "requests-in-using-sessions" : 375,
+    "nested-calls" : 1,
+    "result-chars" : 0,
+    "sessions-used" : 1,
+    "result-chars-per-call" : {
+      "p50" : null,
+      "p90" : null,
+      "max" : null
+    },
+    "arg-chars" : 0,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 0
+  }, {
+    "errors" : 0,
+    "replay-share" : 0.0,
+    "tool" : "mcp__ms365__search_onedrive_files",
+    "first-use-context-tokens" : {
+      "median" : null,
+      "p90" : null,
+      "sum" : 0
+    },
+    "replay-tokens-est" : 0,
+    "requests-in-using-sessions" : 375,
+    "nested-calls" : 2,
+    "result-chars" : 0,
+    "sessions-used" : 1,
+    "result-chars-per-call" : {
+      "p50" : null,
+      "p90" : null,
+      "max" : null
+    },
+    "arg-chars" : 0,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 0
+  }, {
+    "errors" : 0,
+    "replay-share" : 0.0,
+    "tool" : "mcp__ms365__search_query",
+    "first-use-context-tokens" : {
+      "median" : null,
+      "p90" : null,
+      "sum" : 0
+    },
+    "replay-tokens-est" : 0,
+    "requests-in-using-sessions" : 375,
+    "nested-calls" : 3,
+    "result-chars" : 0,
+    "sessions-used" : 1,
+    "result-chars-per-call" : {
+      "p50" : null,
+      "p90" : null,
+      "max" : null
+    },
+    "arg-chars" : 0,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 0
+  }, {
+    "errors" : 0,
+    "replay-share" : 0.0,
+    "tool" : "mcp__searxng__searxng_web_search",
+    "first-use-context-tokens" : {
+      "median" : null,
+      "p90" : null,
+      "sum" : 0
+    },
+    "replay-tokens-est" : 0,
+    "requests-in-using-sessions" : 695,
+    "nested-calls" : 7,
+    "result-chars" : 0,
+    "sessions-used" : 4,
+    "result-chars-per-call" : {
+      "p50" : null,
+      "p90" : null,
+      "max" : null
+    },
+    "arg-chars" : 0,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 0
+  }, {
+    "errors" : 0,
+    "replay-share" : 0.0,
+    "tool" : "mcp__searxng__web_url_read",
+    "first-use-context-tokens" : {
+      "median" : null,
+      "p90" : null,
+      "sum" : 0
+    },
+    "replay-tokens-est" : 0,
+    "requests-in-using-sessions" : 980,
+    "nested-calls" : 29,
+    "result-chars" : 0,
+    "sessions-used" : 5,
+    "result-chars-per-call" : {
+      "p50" : null,
+      "p90" : null,
+      "max" : null
+    },
+    "arg-chars" : 0,
+    "replay-share-from-results-over-8k-chars" : 0.0,
+    "calls" : 0
+  } ],
+  "requests" : 26714,
+  "sessions-with-requests" : 286,
+  "files-scanned" : 286,
+  "root" : "/home/cormacc/.pi/agent/sessions",
+  "sessions" : 286,
+  "match" : null
+}
