@@ -387,7 +387,7 @@ The first column shows the two shortest string aliases for each canonical ID. A 
 | qwen-dense | lemonade/Qwen3.8-27B-GGUF-Q4_K_M | lemonade/Qwen3.8-27B-GGUF-Q4_K_M | lemonade/Qwen3.8-27B-GGUF-Q4_K_M |
 | gpt-luna   | openai-codex/gpt-6-luna          | gpt-6-luna                       | openai-codex/gpt-6-luna          |
 | gpt-terra  | openai-codex/gpt-6.1-terra       | gpt-6.1-terra                    | openai-codex/gpt-6.1-terra       |
-| gpt-astra  | openai-codex/gpt-6.2-astra       | gpt-6.2-astra                    | openai-codex/gpt-6.2-astra       |
+| gpt-astra  | openai-codex/gpt-6.3-astra       | gpt-6.3-astra                    | openai-codex/gpt-6.3-astra       |
 | gpt-sol    | openai-codex/gpt-6.2-sol         | gpt-6.2-sol                      | openai-codex/gpt-6.2-sol         |
 
 Pools (lowest rank is preferred):
