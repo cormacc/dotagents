@@ -421,6 +421,78 @@
           (is (= edited (slurp tasks-path)) "the human edit survives")
           (is (not (fs/exists? archive-path)) "nothing is archived"))))))
 
+(deftest archive-inserts-an-earlier-closure-before-later-archived-tasks
+  (with-temp-dir
+    (fn [root]
+      (let [id "11111111-2222-4333-8444-555555555555"
+            archive-path (str (fs/path root "TASKS.archive.org"))
+            preamble "#+TITLE: Archived Tasks\n\n"
+            later (str "* DONE Later\nCLOSED: [2026-03-02 Mon 09:00]\n"
+                       ":PROPERTIES:\n:CUSTOM_ID: later\n:END:\n")]
+        (spit (str (fs/path root "TASKS.org"))
+              (str "* Improvements\n** DONE Earlier\n"
+                   "CLOSED: [2026-03-01 Sun 09:00]\n"
+                   ":PROPERTIES:\n:CUSTOM_ID: " id "\n:END:\n"))
+        (spit archive-path (str preamble later))
+        (let [{:keys [exit]} (run-cli! "--root" root "--format" "json" "archive" id)
+              archive (slurp archive-path)]
+          (is (zero? exit))
+          (is (str/starts-with? archive preamble) "the preamble is kept")
+          (is (str/ends-with? archive later) "the later task is unchanged and last")
+          (is (< (str/index-of archive "Earlier") (str/index-of archive "Later"))))))))
+
+(deftest archive-refuses-an-archive-edit-made-after-it-was-read
+  (with-temp-dir
+    (fn [root]
+      (let [id "11111111-2222-4333-8444-555555555553"
+            tasks-path (str (fs/path root "TASKS.org"))
+            archive-path (str (fs/path root "TASKS.archive.org"))
+            original (str "* Improvements\n** DONE Closed task\n"
+                          "CLOSED: [2026-05-01 Fri 09:00]\n"
+                          ":PROPERTIES:\n:CUSTOM_ID: " id "\n:END:\n")
+            archive (str "#+TITLE: Archived Tasks\n\n* DONE Older\n"
+                         "CLOSED: [2026-04-01 Wed 09:00]\n"
+                         ":PROPERTIES:\n:CUSTOM_ID: older\n:END:\n")
+            edited (str archive "Human note.\n")
+            serialize parser/serialize-tasks-preserving-file]
+        (spit tasks-path original)
+        (spit archive-path archive)
+        (let [{:keys [err exit]}
+              (with-redefs [parser/serialize-tasks-preserving-file
+                            (fn [& args]
+                              (let [r (apply serialize args)]
+                                (spit archive-path edited)
+                                r))]
+                (run-cli! "--root" root "--format" "json" "archive" id))]
+          (is (= 1 exit))
+          (is (= "conflict" (:code (parse-json-error err))))
+          (is (= edited (slurp archive-path)) "the archive edit survives")
+          (is (= original (slurp tasks-path)) "the task stays active"))))))
+
+(deftest archive-refuses-a-selection-changed-after-graph-load
+  (with-temp-dir
+    (fn [root]
+      (let [id "11111111-2222-4333-8444-555555555554"
+            tasks-path (str (fs/path root "TASKS.org"))
+            local-path (str (fs/path root "TASKS.local.org"))
+            original (str "* Improvements\n** DONE Closed task\n"
+                          "CLOSED: [2026-05-01 Fri 09:00]\n"
+                          ":PROPERTIES:\n:CUSTOM_ID: " id "\n:END:\n")
+            reselected "#+SELECTED: another-task\n"
+            load-graph loader/load-graph]
+        (spit tasks-path original)
+        (spit local-path (str "#+SELECTED: " id "\n"))
+        (let [{:keys [err exit]}
+              (with-redefs [loader/load-graph (fn [& args]
+                                                (let [g (apply load-graph args)]
+                                                  (spit local-path reselected)
+                                                  g))]
+                (run-cli! "--root" root "--format" "json" "archive" id))]
+          (is (= 1 exit))
+          (is (= "conflict" (:code (parse-json-error err))))
+          (is (= reselected (slurp local-path)) "the new selection survives")
+          (is (= original (slurp tasks-path)) "the task stays active"))))))
+
 (deftest unpublish-removes-file-level-imported-root-from-its-own-file
   (with-temp-dir
     (fn [root]
@@ -468,6 +540,54 @@
             (is (= "2026-05-01 Fri 09:00" (:archivedAt r)))
             ;; Never appears in both the archive and `ot list`.
             (is (not (some #(= id (:id %)) rows)))))))))
+
+(deftest relocation-keeps-relative-imports-on-their-records
+  (testing "archive, unarchive and unpublish rebase a nested record's relative imports"
+    (with-temp-dir
+      (fn [root]
+        (let [id "11111111-2222-4333-8444-555555555556"
+              child "11111111-2222-4333-8444-555555555557"
+              nested (str (fs/path root "design" "log" "root.org"))
+              plan (str (fs/path root "design" "log" "plan.org"))
+              tasks-path (str (fs/path root "TASKS.org"))
+              rebased "[[file:design/log/plan.org]]"]
+          (fs/create-dirs (str (fs/path root "design" "log")))
+          (spit tasks-path "#+IMPORT: design/log/root.org\n\n* Improvements\n")
+          (spit nested (str "#+TITLE: Root\n"
+                            "** DONE Nested closed task\n"
+                            "CLOSED: [2026-05-01 Fri 09:00]\n"
+                            ":PROPERTIES:\n:CUSTOM_ID: " id "\n:END:\n"
+                            "#+IMPORT: [[file:plan.org]]\n"
+                            "*** DONE Child\n"
+                            ":PROPERTIES:\n:CUSTOM_ID: " child "\n:END:\n"
+                            "#+IMPORT: plan.org\n"))
+          (spit plan (str "#+TITLE: Plan\n#+PARENT: [[task:" id "]]\n"))
+          (spit (str (fs/path root "TASKS.local.org")) "#+SELECTED:\n")
+          (let [{:keys [out exit]} (run-cli! "--root" root "--format" "json" "archive" id)
+                archive (slurp (str (fs/path root "TASKS.archive.org")))]
+            (is (zero? exit) out)
+            (is (= 2 (count (re-seq (re-pattern (java.util.regex.Pattern/quote rebased)) archive))) archive)
+            (is (str/includes? (slurp plan) (str "[[archive:" id "]"))))
+          (let [{:keys [out exit]} (run-cli! "--root" root "--format" "json"
+                                             "unarchive" id "--section" "Improvements")]
+            (is (zero? exit) out)
+            (is (str/includes? (slurp tasks-path) rebased))
+            (is (str/includes? (slurp plan) (str "[[task:" id "]")) "the parent link is reversed"))))))
+  (testing "unpublish rebases a nested record's relative import"
+    (with-temp-dir
+      (fn [root]
+        (let [id "11111111-2222-4333-8444-555555555558"
+              nested (str (fs/path root "design" "log" "root.org"))]
+          (fs/create-dirs (str (fs/path root "design" "log")))
+          (spit (str (fs/path root "design" "log" "plan.org")) "#+TITLE: Plan\n")
+          (spit (str (fs/path root "TASKS.org")) "#+IMPORT: design/log/root.org\n\n* Improvements\n")
+          (spit nested (str "* Plan\n** TODO Nested\n:PROPERTIES:\n:CUSTOM_ID: " id "\n:END:\n"
+                            "#+IMPORT: [[file:plan.org]]\n"))
+          (spit (str (fs/path root "TASKS.local.org")) "#+SELECTED:\n")
+          (let [{:keys [out exit]} (run-cli! "--root" root "--format" "json" "unpublish" id)]
+            (is (zero? exit) out)
+            (is (str/includes? (slurp (str (fs/path root "TASKS.local.org")))
+                               "[[file:design/log/plan.org]]"))))))))
 
 (deftest unarchive-restores-archived-subtree-without-reopening
   (with-temp-dir

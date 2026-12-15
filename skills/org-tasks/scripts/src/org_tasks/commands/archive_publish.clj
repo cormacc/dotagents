@@ -2,6 +2,7 @@
   "`ot` publish / unpublish / archive command handlers."
   (:require [babashka.fs :as fs]
             [clojure.string :as str]
+            [org-tasks.effective :as effective]
             [org-tasks.lifecycle :as lifecycle]
             [org-tasks.insert :as insert]
             [org-tasks.links :as links]
@@ -39,6 +40,13 @@
   (or (some #(when (= path (:source-path %)) (:source-content %)) tasks)
       (loader/safe-slurp path)))
 
+(defn- rebase-imports-to
+  "Rebase the `task` subtree's imports for a move into `to-path`, whose
+  content is `to-content`."
+  [project-root task to-path to-content]
+  (links/rebase-imports project-root task to-path
+                        (effective/read-effective-org-content project-root to-path (or to-content ""))))
+
 (defn- move-locality-cmd [{:keys [opts] :as result}
                            {:keys [want-local? moved-fn to-key already-msg missing-msg verb]}]
   (let [{:keys [project-root tasks files selected-id]} (load-context opts)
@@ -61,7 +69,9 @@
           ;; file-level `#+IMPORT:` file rather than TASKS.org/.local.
           (let [from-path (:source-path target)
                 to-path (to-key files)
-                moved (-> target moved-fn
+                to-content (load-time-content tasks to-path)
+                moved (-> (rebase-imports-to project-root target to-path to-content)
+                          moved-fn
                           (assoc :line-number 0 :end-line 0
                                  :source-path to-path))
                 tree-new (tree/update-by-id tasks full-id (constantly moved))
@@ -70,7 +80,7 @@
                 ;; and the moved task's stale `:source-content` must
                 ;; not stand in for the destination file's baseline.
                 known-baselines {from-path (:source-content target)
-                                 to-path (load-time-content tasks to-path)}]
+                                 to-path to-content}]
             (when-not (:dry-run opts)
               (util/guard-write! opts
                 #(loader/save-source-roots project-root tree-new known-baselines)))
@@ -113,10 +123,26 @@
             (:property-lines task))
       "9999-12-31 Zzz 23:59"))
 
-(defn- sort-archived-tasks [tasks]
-  (->> (map-indexed vector tasks)
-       (sort-by (juxt #(archive-sort-timestamp (second %)) first))
-       (mapv second)))
+(defn- archive-with
+  "Return `existing` archive content with `archived` added in chronological
+  order: before the first root that closed later, otherwise at the end. The
+  renderer places a new root only at the end, so an earlier closure is spliced
+  in by line."
+  [existing existing-tasks archived archive-path]
+  (let [base (parser/serialize-tasks-preserving-file existing existing-tasks)
+        stamp (archive-sort-timestamp archived)
+        later (->> (:tasks (parser/parse-tasks base {:source-path archive-path}))
+                   (filter #(pos? (compare (archive-sort-timestamp %) stamp)))
+                   first)]
+    (if-not later
+      (parser/serialize-tasks-preserving-file existing (conj existing-tasks archived))
+      (let [lines (str/split-lines base)
+            at (dec (:line-number later))]
+        (str (str/join "\n" (concat (subvec lines 0 at)
+                                     (str/split-lines (parser/serialize-tasks [archived]))
+                                     [""]
+                                     (subvec lines at)))
+             "\n")))))
 
 (def ^:private default-archive-preamble
   (str/join "\n"
@@ -157,7 +183,7 @@
               (loader/atomic-write abs updated))))))))
 
 (defn archive-cmd [{:keys [opts] :as result}]
-  (let [{:keys [project-root tasks files selected-id]} (load-context opts)
+  (let [{:keys [project-root tasks files selected-id selected-content]} (load-context opts)
         id (positional-arg result :id)]
     (cond
       (or (nil? id) (str/blank? id))
@@ -197,28 +223,32 @@
                     ;; restoration take the explicit `--section` path.
                     archive-section (when (= (:source-path target) (:tasks files))
                                       (source-section source-content target))
-                    archive-copy (cond-> (-> target
+                    ;; `safe-slurp` throws `unreadable` on a read failure
+                    ;; (as opposed to a missing file) so a broken
+                    ;; TASKS.archive.org aborts here instead of silently
+                    ;; regenerating the preamble as if it were empty.
+                    archive-baseline (loader/safe-slurp archive-path)
+                    existing-archive (or archive-baseline "")
+                    archive-copy (cond-> (-> (rebase-imports-to
+                                               project-root target archive-path
+                                               (if (str/blank? existing-archive)
+                                                 default-archive-preamble
+                                                 existing-archive))
                                               (parser/set-drawer-property "ARCHIVED" (str "[" stamp "]"))
                                               (assoc :import-children nil
                                                      :line-number 0
                                                      :end-line 0
                                                      :source-path archive-path))
                                    archive-section (parser/set-drawer-property "ARCHIVE_OLPATH" archive-section))
-                    ;; `safe-slurp` throws `unreadable` on a read failure
-                    ;; (as opposed to a missing file) so a broken
-                    ;; TASKS.archive.org aborts here instead of silently
-                    ;; regenerating the preamble as if it were empty.
-                    existing-archive (or (loader/safe-slurp archive-path) "")
                     existing-tasks (if (str/blank? existing-archive)
                                      []
                                      (:tasks (parser/parse-tasks existing-archive
                                                                  {:source-path archive-path})))
-                    archived-tasks (sort-archived-tasks (conj existing-tasks archive-copy))
                     archive-content (if (str/blank? existing-archive)
                                       (str default-archive-preamble
-                                           (parser/serialize-tasks archived-tasks))
-                                      (parser/serialize-tasks-preserving-file
-                                        existing-archive archived-tasks))
+                                           (parser/serialize-tasks [archive-copy]))
+                                      (archive-with existing-archive existing-tasks
+                                                    archive-copy archive-path))
                     ;; Keep unrelated source bytes intact while removing the
                     ;; target from its own file, including file-level imports.
                     remaining-tasks (->> tasks
@@ -233,14 +263,18 @@
                                                      (contains? (subtree-task-ids target)
                                                                 selected-id)))]
                 (when-not (:dry-run opts)
-                  (loader/preflight-baselines! known-baselines)
+                  ;; The archive and selection baselines stay out of
+                  ;; `known-baselines`, which names the files to re-serialise.
+                  (loader/preflight-baselines!
+                    (cond-> (assoc known-baselines archive-path archive-baseline)
+                      selection-cleared? (assoc (:local files) selected-content)))
                   (do
                     (fs/create-dirs (fs/parent archive-path))
                     (loader/atomic-write archive-path archive-content))
                   (loader/save-source-roots-locality project-root remaining-tasks known-baselines)
                   (rewrite-plan-parent-link! project-root target)
                   (when selection-cleared?
-                    (loader/write-selected-id (:local files) nil)))
+                    (loader/write-selected-id (:local files) nil selected-content)))
                 (out/emit-result
                   opts
                   {:task (task/task->wire archive-copy nil
@@ -292,7 +326,8 @@
                 section-source (if explicit-section "--section" ":ARCHIVE_OLPATH:")
                 tasks-path (:tasks files)
                 tasks-content (or (loader/safe-slurp tasks-path) "")
-                restored (restore-copy target tasks-path)
+                restored (restore-copy (rebase-imports-to project-root target tasks-path tasks-content)
+                                       tasks-path)
                 subtree (parser/serialize-tasks [restored])
                 destination (when section (insert/insert-subtree-into-section tasks-content section subtree))
                 import-path (:import-path target)

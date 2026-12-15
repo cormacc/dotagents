@@ -28,3 +28,19 @@
                              (:source-content task)
                              "")
                          raw)))
+
+(defn rebase-imports
+  "Return the `task` subtree with each `#+IMPORT:` rewritten to name the same
+  file from `to-path`, whose link templates come from `to-effective-content`.
+  An import that does not resolve from its own file stays as written."
+  [project-root task to-path to-effective-content]
+  (letfn [(walk [t]
+            (let [raw (:import-path t)
+                  from (when raw (resolve-task-link-target project-root t raw))
+                  there (when raw (resolve-link-target project-root to-path to-effective-content raw))
+                  rebased (if (and from (not= (str from) (str there)))
+                            (let [rel (str (fs/relativize (fs/parent to-path) from))]
+                              (assoc t :import-path rel :import-raw (str "[[file:" rel "]]")))
+                            t)]
+              (update rebased :children #(mapv walk %))))]
+    (walk task)))
