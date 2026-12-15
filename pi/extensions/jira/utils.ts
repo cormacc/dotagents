@@ -4,6 +4,8 @@
  * packages that aren't installed in the test environment.
  */
 
+import { parseLinkTemplates } from "../tasks/parser.ts";
+
 /** Validation regex for Jira keys, e.g. `MBFW-123`. */
 export const JIRA_KEY_RE = /^[A-Z][A-Z0-9_]+-\d+$/;
 /** A bare integer (no project prefix) — resolves against `#+JIRA_PROJECT`. */
@@ -45,18 +47,6 @@ function getFirstNonEmptyFileKeyword(content: string, name: string): string | nu
     if (value !== "") return value;
   }
   return null;
-}
-
-export function parseLinkTemplates(content: string): Map<string, string> {
-  const templates = new Map<string, string>();
-  const re = /^[\t ]*#\+LINK[\t ]*:[\t ]*(\S+)[\t ]+(.+?)[\t ]*$/gim;
-  let match: RegExpExecArray | null;
-  while ((match = re.exec(content)) !== null) {
-    const prefix = match[1]?.trim();
-    const template = match[2]?.trim();
-    if (prefix && template && !templates.has(prefix)) templates.set(prefix, template);
-  }
-  return templates;
 }
 
 export function deriveJiraBaseUrl(template: string | null | undefined): string | null {

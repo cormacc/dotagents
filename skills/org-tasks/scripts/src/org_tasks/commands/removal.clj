@@ -87,7 +87,9 @@
          :prunedBlockers pruned
          :dryRun (boolean dry-run)))
 
-(defn- prune-inbound-blockers [tasks inbound]
+(defn- remove-blocker-refs
+  "Removes each `{:taskId :blocker}` reference from its owning task."
+  [tasks refs]
   (reduce
    (fn [updated {:keys [taskId blocker]}]
      (tree/update-by-id
@@ -97,7 +99,7 @@
          t
          (remove #(= (:raw blocker) (:raw %)) (parser/get-task-blockers t))))))
    tasks
-   inbound))
+   refs))
 
 (defn remove-cmd [{:keys [opts] :as result}]
   (let [{:keys [project-root tasks files selected-id selected-content]} (load-context opts)
@@ -146,7 +148,7 @@
                (fn []
                  (let [without-target (tree/remove-by-id tasks full-id)
                        updated (if prune?
-                                 (prune-inbound-blockers without-target inbound)
+                                 (remove-blocker-refs without-target inbound)
                                  without-target)
                        baselines (:baselines impact)]
                    ;; Check target source, every inbound owner, and the local
@@ -181,18 +183,6 @@
          :blocker (blocker->wire blocker)}))
     (tree/all-tasks tasks))))
 
-(defn- prune-dangling-blockers [tasks pruned]
-  (reduce
-   (fn [updated {:keys [taskId blocker]}]
-     (tree/update-by-id
-      updated taskId
-      (fn [t]
-        (parser/set-task-blockers
-         t
-         (remove #(= (:raw blocker) (:raw %)) (parser/get-task-blockers t))))))
-   tasks
-   pruned))
-
 (defn blocker-prune-cmd [{:keys [opts]}]
   (let [{:keys [project-root tasks]} (load-context opts)
         pruned (dangling-blocker-impact tasks)
@@ -215,7 +205,7 @@
       (util/guard-write!
        opts
        (fn []
-         (let [updated (prune-dangling-blockers tasks pruned)
+         (let [updated (remove-blocker-refs tasks pruned)
                baselines (source-baselines
                           (keep #(task/find-by-id tasks (:taskId %)) pruned))]
            (loader/preflight-baselines! baselines)

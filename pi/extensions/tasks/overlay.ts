@@ -13,7 +13,6 @@ import {
 import type { LinkedIssue, Task } from "./parser.ts";
 import { refreshedCursorIndex } from "./removal.ts";
 import {
-  parseLinkTemplates,
   getTaskBlockers,
   getTaskHandoff,
   getTaskId,
@@ -55,21 +54,16 @@ export class TasksOverlay {
 
   private collapsedSet = new WeakSet<Task>();
 
-  /** Cache of `#+LINK:` declarations per source-file content. Reset on `refreshTasks`. */
-  private linkTemplateCache = new Map<string, ReturnType<typeof parseLinkTemplates>>();
-
   /** UUID of the currently selected task (from TASKS.local.org), or null. */
   private selectedId: string | null;
 
   constructor(
     private tasks: Task[],
-    private cwd: string,
     private tasksPath: string,
     private readonly tui: TUI,
     theme: Theme,
     done: (value: undefined) => void,
     private onEdit?: (task: Task) => void,
-    private onTasksChanged?: (tasks: Task[]) => void,
     private onEditPlan?: (task: Task) => void,
     /** Request archiving after the expanded overlay closes so confirmation is visible. */
     private onArchive?: (task: Task) => void,
@@ -147,7 +141,6 @@ export class TasksOverlay {
       : null;
 
     this.tasks = newTasks;
-    this.linkTemplateCache = new Map();
     this.applyDefaultCollapseView();
     this.rebuildRows();
 
@@ -226,21 +219,8 @@ export class TasksOverlay {
     return [...task.children, ...(task.importChildren ?? [])];
   }
 
-  /** Resolve `#+LINK:` templates for a task by reading its `sourceContent`. */
-  private linkTemplatesFor(task: Task): ReturnType<typeof parseLinkTemplates> {
-    const content = task.effectiveSourceContent ?? task.sourceContent ?? "";
-    if (!content) return new Map();
-    const cached = this.linkTemplateCache.get(content);
-    if (cached) return cached;
-    const value = parseLinkTemplates(content);
-    this.linkTemplateCache.set(content, value);
-    return value;
-  }
-
-  /** Resolve `:LINKED_ISSUES:` for a task using cached `#+LINK:` templates. */
+  /** `ot list` resolves `:LINKED_ISSUES:` through `#+LINK:` templates. */
   private linkedIssuesFor(task: Task): LinkedIssue[] {
-    // `ot list` already resolves :LINKED_ISSUES: via #+LINK: templates and
-    // ships them on the wire, so the overlay just consumes them.
     return task.linkedIssues ?? [];
   }
 

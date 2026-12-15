@@ -812,10 +812,6 @@ export default function (pi: ExtensionAPI) {
           workflow.request = { type: "edit", task };
         };
 
-        const onTasksChanged = (_updatedTasks: Task[]) => {
-          // Compact state is intentionally hidden while expanded; refresh after close.
-        };
-
         const onEditPlan = (task: Task) => {
           workflow.request = { type: "plan", task };
         };
@@ -983,13 +979,11 @@ export default function (pi: ExtensionAPI) {
           (tui, theme, _kb, done) => {
             const overlay = new TasksOverlay(
               tasks,
-              ctx.cwd,
               loaded.files.tasks,
               tui,
               theme,
               done,
               onEdit,
-              onTasksChanged,
               onEditPlan,
               onArchive,
               onNewTask,

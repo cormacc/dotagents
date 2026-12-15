@@ -25,12 +25,12 @@ async function main() {
   let closed = 0;
   let requested: unknown;
   const overlayArgs = [
-    tasks, root, path, { requestRender() {} },
+    tasks, path, { requestRender() {} },
     { fg: (_token: string, text: string) => text, bg: (_token: string, text: string) => text,
       bold: (text: string) => text },
     () => { closed++; },
   ] as unknown as ConstructorParameters<typeof TasksOverlay>;
-  overlayArgs[23] = (t) => { requested = t; };
+  overlayArgs[21] = (t) => { requested = t; };
   const overlay = new TasksOverlay(...overlayArgs);
   overlay.handleInput("r");
   assert.equal(requested, task, "r queues the cursor task for the retitle workflow");

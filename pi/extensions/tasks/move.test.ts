@@ -35,12 +35,12 @@ async function main() {
   let closed = 0;
   let requestedSource: unknown;
   const overlayArgs = [
-    tasks, root, path, { requestRender() {} },
+    tasks, path, { requestRender() {} },
     { fg: (_token: string, text: string) => text, bg: (_token: string, text: string) => text,
       bold: (text: string) => text },
     () => { closed++; },
   ] as unknown as ConstructorParameters<typeof TasksOverlay>;
-  overlayArgs[22] = (task) => { requestedSource = task; };
+  overlayArgs[20] = (task) => { requestedSource = task; };
   const overlay = new TasksOverlay(...overlayArgs);
   assert.ok(overlay.render(160).some((line) => line.includes("Source")));
   overlay.handleInput("m");

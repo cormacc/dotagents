@@ -550,20 +550,7 @@ export class LspClient {
   ): Promise<void> {
     if (!this.indexingTracker || this.indexingDone) return;
 
-    return new Promise<void>((resolve, reject) => {
-      let settled = false;
-      const settle = (fn: () => void) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        signal?.removeEventListener("abort", onAbort);
-        fn();
-      };
-      const onAbort = () => settle(() => reject(new Error("Aborted")));
-      signal?.addEventListener("abort", onAbort, { once: true });
-      const timer = setTimeout(() => settle(resolve), timeoutMs);
-      this.indexingWaiters.push({ resolve: () => settle(resolve), timer });
-    });
+    return waitOnce(timeoutMs, signal, (waiter) => this.indexingWaiters.push(waiter));
   }
 
   /**
@@ -614,21 +601,35 @@ export class LspClient {
   ): Promise<void> {
     if (this.diagnosticsReceivedUris.has(uri)) return;
 
-    return new Promise<void>((resolve, reject) => {
-      let settled = false;
-      const settle = (fn: () => void) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        signal?.removeEventListener("abort", onAbort);
-        fn();
-      };
-      const onAbort = () => settle(() => reject(new Error("Aborted")));
-      signal?.addEventListener("abort", onAbort, { once: true });
-      const timer = setTimeout(() => settle(resolve), timeoutMs);
+    return waitOnce(timeoutMs, signal, (waiter) => {
       const waiters = this.diagnosticWaiters.get(uri) ?? [];
-      waiters.push({ resolve: () => settle(resolve), timer });
+      waiters.push(waiter);
       this.diagnosticWaiters.set(uri, waiters);
     });
   }
+}
+
+/**
+ * Resolves at the timeout or when the registered waiter's `resolve` runs,
+ * whichever comes first. Rejects on abort.
+ */
+function waitOnce(
+  timeoutMs: number,
+  signal: AbortSignal | undefined,
+  register: (waiter: { resolve: () => void; timer: ReturnType<typeof setTimeout> }) => void,
+): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const settle = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+      fn();
+    };
+    const onAbort = () => settle(() => reject(new Error("Aborted")));
+    signal?.addEventListener("abort", onAbort, { once: true });
+    const timer = setTimeout(() => settle(resolve), timeoutMs);
+    register({ resolve: () => settle(resolve), timer });
+  });
 }
