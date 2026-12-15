@@ -49,7 +49,7 @@ Optional description text.
 - Tags are semantic categories. There are no reserved operational tags.
 - Sibling task subtrees are separated by one blank line for readability.
 - `:CUSTOM_ID:` is a UUID v4 and required on every task/subtask. Use `ot create` or `ot uuid`. Never invent sequential/shared-prefix IDs.
-- `:CREATED:` is set on creation and is not backfilled on existing tasks.
+- `:CREATED:` is set on creation. `ot backfill` adds it, with a created LOGBOOK entry, only to a task that also has no `:CUSTOM_ID:`; it does not change a task that already has an ID.
 - `:STARTED:` caches the first STARTED transition; source of truth is the first matching LOGBOOK state entry.
 - `CLOSED:` is the current close timestamp for `DONE`/`CANCELLED`, on its own line between heading and `:PROPERTIES:`. It is cleared on reopen and rewritten on the next close.
 - `:LOGBOOK:` is append-only lifecycle history: one created entry plus one state entry per transition.

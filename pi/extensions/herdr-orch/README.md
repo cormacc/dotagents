@@ -26,7 +26,7 @@ Child usage (`usage.ts`): a delegated Pi child writes its cumulative usage per s
 
 - `oh roster` and `oh usage` own their renderings. The roster renderer also generates the org listings in [../../../skills/herdr-orch/README.org](../../../skills/herdr-orch/README.org), so this extension adds only the Herdr status line, placement of the usage block, and the usage notes (`help.ts`).
 
-- Argument completion offers the sections and actions, then `account add`, `tier clear` and the configured tier aliases. Alias completion runs `oh roster --format json` in the Pi process cwd and caches the result for 30 s.
+- Argument completion offers the sections and actions, then `account add`, and the `/oh model` arguments in [#Primary model selection and quota recovery](#primary-model-selection-and-quota-recovery). Model completion runs `oh roster --format json` in the Pi process cwd and caches the result for 30 s.
 - Listing output is a session entry (`appendEntry` with the `herdr-orch-help` type), so it never enters model context. Action reports are notifications, which also stay out of model context. The skill already gives the model this information.
 - In the TUI, `/oh usage` runs `oh usage` twice, with and without `--detail`; bare `/oh` also runs `oh roster` in both forms. The entry stores both renderings. The tool-output expand key (default `ctrl+o`) switches to the detail rendering: roster detail adds file paths, timeouts, retro gating, every model alias, and the resolution layers; usage detail adds safe scope bounds and reset times.
 - RPC mode shows the detail rendering as a notification. JSON and print modes do not render listings.

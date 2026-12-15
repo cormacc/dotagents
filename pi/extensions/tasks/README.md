@@ -311,9 +311,9 @@ with no `:LINKED_ISSUES:` are rendered unchanged.
 
 **Tracker-specific workflows** (claim, transition, comment, create) are
 intentionally *not* part of this extension. They live in companion
-extensions like `jira` that contribute slash commands and use
-`getDrawerProperty` / `setDrawerProperty` / `getLinkedIssues` from this
-extension's parser to read and write the property.
+extensions like `jira` that contribute slash commands. They read
+`linkedIssues` from `ot show` and write links with `ot issue add`; see
+`pi/extensions/jira/tools.ts`.
 
 ## Cross-extension primitives and CLI replacements
 

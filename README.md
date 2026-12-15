@@ -68,10 +68,7 @@ npx skills add cormacc/dotagents --skill org-tasks --agent claude-code
 
 ### Pi package
 
-The `pi` manifest in the root `package.json` declares four Pi extensions and four skills:
-
-- `pi/extensions/{tasks,jira,emacsclient,herdr-orch}`
-- `skills/{org-tasks,org-plan,org-jira,herdr-orch}`
+The `pi` manifest in the root `package.json` declares the Pi extensions and skills that the package ships.
 
 Subscription reporting uses an owned Babashka collector for Anthropic and OpenAI Codex, with no npm collector dependency. It reads the selected harness's credentials and leaves refresh to that harness. The `herdr-orch` extension runs the `oh` launcher of the bundled skill when `~/.agents/skills/herdr-orch` does not exist. The generic skill route uses the same collector without Pi or a separate setup step. See [skills/herdr-orch/scripts/docs/contract.md#Usage](skills/herdr-orch/scripts/docs/contract.md#usage).
 
@@ -117,7 +114,7 @@ This editable route intentionally preserves owner-local settings ownership: trac
 
 Changes in out-of-store links take effect after pi `/reload`; no Home Manager switch is required unless the wiring itself changes.
 
-The `simple` trait (`skills/herdr-orch/traits/simple/`), the `prune` trait (repository-root `traits/prune/`), and the `simplify` skill provide lean-code review adapted from the third-party `git:github.com/DietrichGebert/ponytail` package, which this setup does not install. `simple` records its ponytail source in `adapted-from:` metadata, and `simplify` records its ponytail sources in its Provenance section. To compare against upstream, run `pi install git:github.com/DietrichGebert/ponytail`, and `pi remove` the same source afterwards.
+The `simple` trait (`skills/herdr-orch/traits/simple/`), the `prune` trait (repository-root `traits/prune/`), and the `simplify` skill provide lean-code review adapted from the third-party `git:github.com/DietrichGebert/ponytail` package, which this setup does not install. `simple` records its ponytail source in `adapted-from:` metadata, and `simplify` records its ponytail sources in [skills/simplify/PROVENANCE.md](skills/simplify/PROVENANCE.md). To compare against upstream, run `pi install git:github.com/DietrichGebert/ponytail`, and `pi remove` the same source afterwards.
 
 ## Additional skill roots
 
