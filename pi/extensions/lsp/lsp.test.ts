@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -375,6 +376,28 @@ function refresher() {
     }
   });
 
+  await test("preview refuses a file whose text differs from the language server's copy", async () => {
+    const files = fixture();
+    try {
+      const path = files.path("shifted.ts");
+      writeFileSync(path, "\nconst old = 1;\n", "utf8");
+      const preview = previewRename(
+        { changes: { [pathToFileURL(path).href]: [edit(0, 6, 9, "neu")] } },
+        files.dir,
+        "stale",
+        () => "const old = 1;\n",
+      );
+      assert(
+        preview.problems.some((p) => p === `File differs from the text the language server renamed: ${path}`),
+        preview.problems.join("; "),
+      );
+      await refused(preview.plan, new RegExp(`File changed since the preview: ${path}`));
+      assert(readFileSync(path, "utf8") === "\nconst old = 1;\n", "stale rename was written");
+    } finally {
+      files.dispose();
+    }
+  });
+
   await test("apply refuses overlapping edits", async () => {
     const files = fixture();
     try {
@@ -413,6 +436,27 @@ function refresher() {
       await refused(plan, new RegExp(`outside the workspace root ${root.dir}: ${outer}`));
       assert(readFileSync(inner, "utf8") === "old\n", "inner file was written");
       assert(readFileSync(outer, "utf8") === "old\n", "outer file was written");
+    } finally {
+      root.dispose();
+      outside.dispose();
+    }
+  });
+
+  await test("apply refuses a link inside the root that resolves outside it", async () => {
+    const root = fixture();
+    const outside = fixture();
+    try {
+      const outer = outside.path("outer.ts");
+      const link = root.path("link.ts");
+      writeFileSync(outer, "old\n", "utf8");
+      symlinkSync(outer, link);
+      const preview = previewRename(
+        { changes: { [pathToFileURL(link).href]: [edit(0, 0, 3, "new")] } },
+        root.dir,
+      );
+      assert(preview.problems.some((p) => /outside the workspace root/.test(p)), preview.problems.join("; "));
+      await refused(preview.plan, new RegExp(`outside the workspace root ${root.dir}: ${link}`));
+      assert(readFileSync(outer, "utf8") === "old\n", "link target was written");
     } finally {
       root.dispose();
       outside.dispose();

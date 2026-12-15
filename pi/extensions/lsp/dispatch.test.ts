@@ -99,6 +99,9 @@ class FakeClient {
     }
     return pathToFileURL(path).href;
   }
+  openDocumentText(_path: string): string | undefined {
+    return undefined;
+  }
   async refreshDocument(path: string) {
     this.calls.push(["refreshDocument", path]);
     return pathToFileURL(path).href;
@@ -473,6 +476,60 @@ async function rejects(promise: Promise<unknown>, pattern: RegExp, message: stri
       assertEqual(client.getOpenDocumentPaths(), [t.path("a.h")], "open paths are file paths");
     } finally {
       await client.stop();
+      t.dispose();
+    }
+  });
+
+  await test("LspClient resends an open document whose file changed on disk", async () => {
+    const t = tree({ "a.h": "int a;\n" });
+    const server = fileURLToPath(new URL("./fixtures/fake-lsp-server.mjs", import.meta.url));
+    const client = new LspClient(
+      "c",
+      [{ command: process.execPath, args: [server], rootUri: pathToFileURL(t.dir).href }],
+      languages,
+    );
+    try {
+      await client.start();
+      await client.ensureDocumentOpen(t.path("a.h"));
+      writeFileSync(t.path("a.h"), "\nint b;\n", "utf8");
+      await client.ensureDocumentOpen(t.path("a.h"));
+      await client.ensureDocumentOpen(t.path("a.h"));
+      const events = (await client.workspaceSymbol("")) as Array<{ event: string; text?: string }>;
+      assertEqual(
+        events.map((e) => `${e.event}${e.text === undefined ? "" : `:${e.text}`}`),
+        ["open:int a;\n", "close", "open:\nint b;\n"],
+        "server events",
+      );
+      assertEqual(client.openDocumentText(t.path("a.h")), "\nint b;\n", "sent text");
+    } finally {
+      await client.stop();
+      t.dispose();
+    }
+  });
+
+  await test("LspClient diagnostics come from the current revision, and a timeout is not clean", async () => {
+    const t = tree({ "a.h": "first\n" });
+    const server = fileURLToPath(new URL("./fixtures/fake-lsp-server.mjs", import.meta.url));
+    const start = async (env: string | undefined) => {
+      if (env === undefined) delete process.env.FAKE_DIAGNOSTICS;
+      else process.env.FAKE_DIAGNOSTICS = env;
+      const client = new LspClient("c", [{ command: process.execPath, args: [server], rootUri: pathToFileURL(t.dir).href }], languages);
+      await client.start();
+      return client;
+    };
+    const publishing = await start("1");
+    const silent = await start(undefined);
+    const messages = (diags: unknown[] | null) =>
+      diags === null ? null : (diags as Array<{ message: string }>).map((d) => d.message);
+    try {
+      assertEqual(messages(await publishing.getDiagnostics(t.path("a.h"))), ["first"], "first revision");
+      writeFileSync(t.path("a.h"), "second\n", "utf8");
+      assertEqual(messages(await publishing.getDiagnostics(t.path("a.h"))), ["second"], "second revision");
+      assertEqual(await silent.getDiagnostics(t.path("a.h"), undefined, 50), null, "timeout");
+    } finally {
+      delete process.env.FAKE_DIAGNOSTICS;
+      await publishing.stop();
+      await silent.stop();
       t.dispose();
     }
   });

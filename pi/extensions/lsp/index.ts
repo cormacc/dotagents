@@ -1,7 +1,7 @@
 import { StringEnum } from "@earendil-works/pi-ai";
 import { generateDiffString } from "@earendil-works/pi-coding-agent";
 import { createHash, randomBytes } from "node:crypto";
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import {
   dirname,
   extname,
@@ -552,8 +552,17 @@ function sha256(content: string): string {
   return createHash("sha256").update(content, "utf8").digest("hex");
 }
 
+function realOrResolved(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return resolve(path);
+  }
+}
+
+/** Compares real paths, so that a link inside the root cannot name a file outside it. */
 function isInside(root: string, path: string): boolean {
-  const rel = relative(resolve(root), resolve(path));
+  const rel = relative(realOrResolved(root), realOrResolved(path));
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
 }
 
@@ -610,6 +619,7 @@ function formatRange(range: Range): string {
 function checkRenamePlan(
   plan: RenamePlan,
   read: (path: string) => string | null,
+  changed = "File changed since the preview",
 ): {
   problems: string[];
   next: Map<string, { oldContent: string; newContent: string; editCount: number }>;
@@ -632,7 +642,7 @@ function checkRenamePlan(
       continue;
     }
     if (sha256(content) !== file.fingerprint) {
-      problems.push(`File changed since the preview: ${file.path}`);
+      problems.push(`${changed}: ${file.path}`);
       continue;
     }
     try {
@@ -669,11 +679,16 @@ function diffsFor(
     }));
 }
 
-/** Fingerprint the target files and describe every edit. Writes no file. */
+/**
+ * Fingerprint the target files and describe every edit. Writes no file.
+ * `serverText` gives the text that the server holds for an open document; the
+ * edit ranges address that text, so it is the fingerprint when the server has one.
+ */
 export function previewRename(
   edit: WorkspaceEdit,
   workspaceRoot: string,
   id: string = randomBytes(4).toString("hex"),
+  serverText: (path: string) => string | undefined = () => undefined,
 ): RenamePreview {
   const { files, resourceOperations } = collectWorkspaceEditChanges(edit);
   const plan: RenamePlan = {
@@ -681,12 +696,16 @@ export function previewRename(
     workspaceRoot,
     resourceOperations,
     files: [...files.entries()].map(([path, edits]) => {
-      const content = readOrNull(path);
+      const content = serverText(path) ?? readOrNull(path);
       return { path, edits, fingerprint: content === null ? null : sha256(content) };
     }),
   };
 
-  const { problems, next } = checkRenamePlan(plan, readOrNull);
+  const { problems, next } = checkRenamePlan(
+    plan,
+    readOrNull,
+    "File differs from the text the language server renamed",
+  );
   const diffs = diffsFor(next);
   const editCount = plan.files.reduce((total, file) => total + file.edits.length, 0);
   const summary = `Rename plan ${id}: ${editCount} edit(s) in ${plan.files.length} file(s); no file written.`;
@@ -1241,7 +1260,9 @@ export default function (pi: ExtensionAPI, options: LspExtensionOptions = {}) {
             signal,
           )) as WorkspaceEdit | null;
           const preview = result
-            ? previewRename(result, workspaceRoot)
+            ? previewRename(result, workspaceRoot, undefined, (path) =>
+                client.openDocumentText(path),
+              )
             : null;
           if (
             !preview ||
@@ -1293,7 +1314,10 @@ export default function (pi: ExtensionAPI, options: LspExtensionOptions = {}) {
         case "diagnostics": {
           const file = requireFile(filePath);
           const diags = await client.getDiagnostics(file, signal);
-          resultText = formatDiagnostics(diags);
+          resultText =
+            diags === null
+              ? "No diagnostics received within 15s; the file's state is unknown."
+              : formatDiagnostics(diags);
           break;
         }
 

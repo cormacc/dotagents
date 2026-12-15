@@ -9,17 +9,21 @@ Language Server Protocol tool for definitions, references, renames, symbols, com
 
 ### Rename
 
-1. `rename` asks the server for the workspace edit and writes no file. It returns a plan identifier, each target file with its edit count and 1-based ranges, and the diffs. It records the SHA-256 of each target file's content.
+1. `rename` asks the server for the workspace edit and writes no file. It returns a plan identifier, each target file with its edit count and 1-based ranges, and the diffs. It records the SHA-256 of each target file's content. For a document that the server has open, it fingerprints the text that the server holds, because the edit ranges address that text; the request first reopens the renamed file if its disk content changed.
 2. `apply_rename` with `plan_id` applies the stored edits through pi's file-mutation queues, then refreshes the changed documents in the server.
 
 Inside the queues, apply checks every target again and writes nothing if one check fails:
 
 - a target file's content differs from the content that the preview fingerprinted;
 - edits in one file overlap;
-- a target file is outside the workspace root of the renamed file;
+- a target file's real path, with symbolic links resolved, is outside the workspace root of the renamed file;
 - the workspace edit contains a resource operation (create, rename or delete a file). The tool does not advertise resource-operation support, so a server such as clojure-lsp refuses a namespace rename instead.
 
 The preview lists the reasons when it can already see them. A plan is single-use: the first `apply_rename` removes it, also when apply refuses. Plans exist in memory only, and session shutdown discards them. The tool does not format or organise imports, and it applies only the rename workspace edit.
+
+### Diagnostics
+
+`diagnostics` reopens the file and waits up to 15 seconds for a publication about the reopened revision. When the server versions its publications, an unversioned one (clangd's empty list on close) does not count. If none arrives, the result says that the state is unknown; it does not report the file as clean.
 
 Location and reference previews are invalidated after an extension-driven file mutation and whenever the session shuts down, so replacement sessions cannot retain stale file content.
 

@@ -37,6 +37,8 @@ export class LspClient {
   private config: LspServerConfig | null = null;
   /** Open document URI to the language ID it was opened with. */
   private openDocuments = new Map<string, string>();
+  /** Open document URI to the text last sent to the server. */
+  private openText = new Map<string, string>();
   private languagePlugins: Record<
     string,
     { languageIdForPath: (filePath: string) => string | null }
@@ -57,6 +59,13 @@ export class LspClient {
   }
   private diagnostics = new Map<string, unknown[]>();
   private diagnosticsReceivedUris = new Set<string>();
+  /** Open document URI to the version last sent to the server. */
+  private openVersion = new Map<string, number>();
+  /**
+   * Set when the server versions its publications. Such a server's unversioned
+   * publication (clangd's empty list on didClose) does not describe an open revision.
+   */
+  private diagnosticsVersioned = false;
   private diagnosticWaiters = new Map<
     string,
     Array<{
@@ -142,6 +151,10 @@ export class LspClient {
     this.initialized = false;
     this.config = null;
     this.openDocuments.clear();
+    this.openText.clear();
+    this.openVersion.clear();
+    this.diagnostics.clear();
+    this.diagnosticsReceivedUris.clear();
     this.buffer = Buffer.alloc(0);
     this.clearIndexingWaiters();
   }
@@ -266,7 +279,13 @@ export class LspClient {
     }
 
     if (msg.method === "textDocument/publishDiagnostics") {
-      const params = msg.params as { uri: string; diagnostics: unknown[] };
+      const params = msg.params as { uri: string; version?: number; diagnostics: unknown[] };
+      if (params.version !== undefined) this.diagnosticsVersioned = true;
+      const current =
+        params.version === undefined
+          ? !this.diagnosticsVersioned
+          : params.version === this.openVersion.get(params.uri);
+      if (!current) return;
       this.diagnostics.set(params.uri, params.diagnostics);
       if (!this.diagnosticsReceivedUris.has(params.uri)) {
         this.diagnosticsReceivedUris.add(params.uri);
@@ -365,7 +384,9 @@ export class LspClient {
   /**
    * Open a document once. An explicit `languageId` that differs from the ID the
    * document was opened with reopens it, because a shared server (clangd) can
-   * receive one header as C in one request and as C++ in the next.
+   * receive one header as C in one request and as C++ in the next. A document
+   * whose file changed on disk is also reopened, so that positions and edit
+   * ranges address the current text.
    */
   async ensureDocumentOpen(filePath: string, languageId?: string): Promise<string> {
     const absPath = resolve(filePath);
@@ -373,7 +394,8 @@ export class LspClient {
     const openId = this.openDocuments.get(uri);
 
     if (openId !== undefined && (languageId === undefined || languageId === openId)) {
-      return uri;
+      const current = await readFile(absPath, "utf8");
+      if (current === this.openText.get(uri)) return uri;
     }
     if (openId !== undefined) return this.refreshDocument(absPath, languageId);
 
@@ -388,7 +410,13 @@ export class LspClient {
       },
     });
     this.openDocuments.set(uri, id);
+    this.openText.set(uri, content);
+    this.openVersion.set(uri, 1);
     return uri;
+  }
+
+  openDocumentText(filePath: string): string | undefined {
+    return this.openText.get(pathToFileURL(resolve(filePath)).href);
   }
 
   openDocumentLanguageId(filePath: string): string | undefined {
@@ -408,15 +436,20 @@ export class LspClient {
       });
     }
 
+    const version = Date.now();
+    this.diagnostics.delete(uri);
+    this.diagnosticsReceivedUris.delete(uri);
     this.notify("textDocument/didOpen", {
       textDocument: {
         uri,
         languageId: id,
-        version: Date.now(),
+        version,
         text: content,
       },
     });
     this.openDocuments.set(uri, id);
+    this.openText.set(uri, content);
+    this.openVersion.set(uri, version);
     return uri;
   }
 
@@ -520,15 +553,17 @@ export class LspClient {
     );
   }
 
+  /** Returns null when the server publishes nothing for the reopened document in time. */
   async getDiagnostics(
     filePath: string,
     signal?: AbortSignal,
-  ): Promise<unknown[]> {
+    timeoutMs = 15000,
+  ): Promise<unknown[] | null> {
     const absPath = resolve(filePath);
     const uri = pathToFileURL(absPath).href;
     await this.refreshDocument(filePath);
-    await this.waitForDocumentDiagnostics(uri, 15000, signal);
-    return this.diagnostics.get(uri) ?? [];
+    await this.waitForDocumentDiagnostics(uri, timeoutMs, signal);
+    return this.diagnostics.get(uri) ?? null;
   }
 
   isRunning(): boolean {
