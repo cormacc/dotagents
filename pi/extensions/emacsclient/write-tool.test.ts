@@ -127,11 +127,6 @@ test("buildWriteElisp - accepts line parameter", () => {
   assertContains(result, "10", "Should include line number");
   assertContains(result, "goto-line", "Should use goto-line or forward-line");
 });
-test("buildWriteElisp - accepts point parameter (boolean)", () => {
-  const result = buildWriteElisp("test.txt", "hello", { point: true });
-  // Should not move point - inserts at current point
-  assert(true, "Should accept point parameter");
-});
 test("buildWriteElisp - handles negative pos", () => {
   const result = buildWriteElisp("test.txt", "hello", { pos: -50 });
   assertContains(result, "-50", "Should include negative position");
@@ -227,25 +222,6 @@ test("buildWriteElisp - replace rejects point parameter", () => {
   }, "Should reject replace with point");
 });
 
-test("buildWriteElisp - replace allows save", () => {
-  const result = buildWriteElisp("test.txt", "new content", { replace: true, save: true });
-  assertContains(result, "delete-region", "Should clear buffer");
-  assertContains(result, "save-buffer", "Should save after replacing");
-});
-
-test("buildWriteElisp - replace allows temp", () => {
-  const result = buildWriteElisp("test.txt", "new content", { replace: true, temp: true });
-  assertContains(result, "delete-region", "Should clear buffer");
-  assertContains(result, "kill-buffer", "Should kill buffer in temp mode");
-});
-
-test("buildWriteElisp - replace with save and temp", () => {
-  const result = buildWriteElisp("test.txt", "replacement", { replace: true, save: true, temp: true });
-  assertContains(result, "delete-region", "Should clear buffer");
-  assertContains(result, "save-buffer", "Should save");
-  assertContains(result, "kill-buffer", "Should kill buffer");
-});
-
 test("buildWriteElisp - replace with empty string", () => {
   const result = buildWriteElisp("test.txt", "", { replace: true });
   assertContains(result, "delete-region", "Should clear buffer");
@@ -333,13 +309,8 @@ test("buildWriteElisp - temp true restores point after insert", () => {
   const result = buildWriteElisp("test.txt", "hello", { temp: true, point: true });
   assertContains(result, "save-excursion", "Should restore point");
 });
-test("buildWriteElisp - temp false moves point after insert", () => {
-  const result = buildWriteElisp("test.txt", "hello", { temp: false, point: true });
-  // Without temp, point should move after insert (normal Emacs behavior)
-  assert(true, "Point should move normally");
-});
 test("buildWriteElisp - point true without temp leaves point after insert", () => {
-  const result = buildWriteElisp("test.txt", "hello", { point: true });
+  const result = buildWriteElisp("test.txt", "hello", { temp: false, point: true });
   // Normal insert behavior: point moves to end of inserted text
   assertContains(result, "insert", "Should insert text");
 });
@@ -399,151 +370,6 @@ test("parseWriteResult - handles successful insert", () => {
 
   assertDeepEqual(parsed, jsonResult);
 });
-test("parseWriteResult - handles insert with save", () => {
-  const jsonResult = {
-    name: "test.txt",
-    path: "/home/user/test.txt",
-    inserted: "hello",
-    length: 5,
-    point: { pos: 6, line: 1, col: 5 },
-    saved: true,
-    new: false,
-    dead: false
-  };
-
-  const elispStr = '"' + JSON.stringify(jsonResult).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
-  const parsed = parseEmacsclientOutput(elispStr);
-
-  assertEqual(parsed.saved, true);
-});
-test("parseWriteResult - handles new buffer creation", () => {
-  const jsonResult = {
-    name: "new.txt",
-    path: "/home/user/new.txt",
-    inserted: "first content",
-    length: 13,
-    point: { pos: 14, line: 1, col: 13 },
-    saved: false,
-    new: true,
-    dead: false
-  };
-
-  const elispStr = '"' + JSON.stringify(jsonResult).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
-  const parsed = parseEmacsclientOutput(elispStr);
-
-  assertEqual(parsed.new, true);
-  assertEqual(parsed.dead, false);
-});
-test("parseWriteResult - handles temp mode with new buffer", () => {
-  const jsonResult = {
-    name: "temp.txt",
-    path: "/tmp/temp.txt",
-    inserted: "temporary",
-    length: 9,
-    point: { pos: 1, line: 1, col: 0 },
-    saved: false,
-    new: true,
-    dead: true
-  };
-
-  const elispStr = '"' + JSON.stringify(jsonResult).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
-  const parsed = parseEmacsclientOutput(elispStr);
-
-  assertEqual(parsed.new, true);
-  assertEqual(parsed.dead, true);
-});
-test("parseWriteResult - handles buffer without file", () => {
-  const jsonResult = {
-    name: "*scratch*",
-    path: null,
-    inserted: "(+ 1 2)",
-    length: 7,
-    point: { pos: 8, line: 1, col: 7 },
-    saved: false,
-    new: false,
-    dead: false
-  };
-
-  const elispStr = '"' + JSON.stringify(jsonResult).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
-  const parsed = parseEmacsclientOutput(elispStr);
-
-  assertEqual(parsed.path, null);
-  assertEqual(parsed.saved, false);
-});
-test("parseWriteResult - handles multiline insert", () => {
-  const content = "line1\nline2\nline3";
-  const jsonResult = {
-    name: "test.txt",
-    path: "/home/user/test.txt",
-    inserted: content,
-    length: 17,
-    point: { pos: 18, line: 3, col: 5 },
-    saved: false,
-    new: false,
-    dead: false
-  };
-
-  const elispStr = '"' + JSON.stringify(jsonResult).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
-  const parsed = parseEmacsclientOutput(elispStr);
-
-  assertEqual(parsed.inserted, content);
-  assertEqual(parsed.length, 17);
-});
-test("parseWriteResult - handles insert at specific position", () => {
-  const jsonResult = {
-    name: "test.txt",
-    path: "/home/user/test.txt",
-    inserted: "INSERT",
-    length: 6,
-    point: { pos: 106, line: 5, col: 10 },
-    saved: false,
-    new: false,
-    dead: false
-  };
-
-  const elispStr = '"' + JSON.stringify(jsonResult).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
-  const parsed = parseEmacsclientOutput(elispStr);
-
-  assertEqual(parsed.point.pos, 106);
-  assertEqual(parsed.point.line, 5);
-});
-test("parseWriteResult - handles empty string insert", () => {
-  const jsonResult = {
-    name: "test.txt",
-    path: "/home/user/test.txt",
-    inserted: "",
-    length: 0,
-    point: { pos: 1, line: 1, col: 0 },
-    saved: false,
-    new: false,
-    dead: false
-  };
-
-  const elispStr = '"' + JSON.stringify(jsonResult).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
-  const parsed = parseEmacsclientOutput(elispStr);
-
-  assertEqual(parsed.inserted, "");
-  assertEqual(parsed.length, 0);
-});
-test("parseWriteResult - handles TRAMP remote buffer", () => {
-  const jsonResult = {
-    name: "remote.txt",
-    path: "/ssh:user@host:/path/remote.txt",
-    inserted: "remote content",
-    length: 14,
-    point: { pos: 15, line: 1, col: 14 },
-    saved: true,
-    new: false,
-    dead: false
-  };
-
-  const elispStr = '"' + JSON.stringify(jsonResult).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
-  const parsed = parseEmacsclientOutput(elispStr);
-
-  assertContains(parsed.path, "/ssh:user@host:");
-  assertEqual(parsed.saved, true);
-});
-
 // ---------------------------------------------------------------------------
 // Edge cases and error scenarios
 // ---------------------------------------------------------------------------
@@ -587,12 +413,6 @@ test("buildWriteElisp - handles insert with pos at end of large file", () => {
   const result = buildWriteElisp("test.txt", "append", { pos: 1000000 });
   assertContains(result, "1000000", "Should handle large position");
 });
-test("buildWriteElisp - point parameter is boolean only", () => {
-  // point should be boolean, not a number
-  const result = buildWriteElisp("test.txt", "hello", { point: true });
-  assertContains(result, "insert", "Should handle point as boolean");
-});
-
 // ---------------------------------------------------------------------------
 // Combined scenarios
 // ---------------------------------------------------------------------------

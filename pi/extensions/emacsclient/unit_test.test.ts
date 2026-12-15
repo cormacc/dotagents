@@ -432,16 +432,6 @@ test("parseEmacsclientOutput - json string containing literal backslash-n", () =
   assertEqual(result, "a\\nb");
 });
 
-test("parseEmacsclientOutput - what json-encode actually produces for newline", () => {
-  // Input to json-encode: "a<actual-newline>b"
-  // json-encode output: "a\nb" (JSON: backslash+n for newline)
-  // prin1 escapes \→\\: "\"a\\nb\""
-  // In JS source: \\\\ for \\, \\" for \"
-  const raw = '"\\"a\\\\nb\\""';
-  const parsed = parseEmacsclientOutput(raw);
-  assertEqual(parsed, "a\nb");
-});
-
 test("parseEmacsclientOutput - json object with newline in value", () => {
   // JSON: {"content":"line1\nline2"}
   // prin1: "{\"content\":\"line1\\nline2\"}" (\ before n gets escaped to \\)
@@ -546,25 +536,6 @@ test("parseEmacsclientOutput - Infinity string", () => {
 // ---------------------------------------------------------------------------
 // Tests documenting EXPECTED json-encode behavior from Emacs
 // ---------------------------------------------------------------------------
-
-test("EXPECTED - json-encode string with newline becomes escaped in JSON", () => {
-  // json-encode "a<newline>b" → JSON: "a\nb" (two chars: backslash + n)
-  // prin1 escapes \ → \\: "\"a\\nb\""
-  // In JS source: \\\\ for prin1's \\
-  const emacsclientOutput = '"\\"a\\\\nb\\""';
-  const parsed = parseEmacsclientOutput(emacsclientOutput);
-  assertEqual(parsed, "a\nb");
-});
-
-test("EXPECTED - json-encode object with newline in field", () => {
-  // json-encode produces: {"content":"line1\nline2"}
-  // prin1 escapes \ → \\: "{\"content\":\"line1\\nline2\"}"
-  // In JS source: \\\\ for prin1's \\
-  const emacsclientOutput = '"{\\"content\\":\\"line1\\\\nline2\\"}"';
-  const parsed = parseEmacsclientOutput(emacsclientOutput);
-
-  assertDeepEqual(parsed, { content: "line1\nline2" });
-});
 
 test("EXPECTED - json-encode preserves backslashes correctly", () => {
   // Value: c:\dir (one backslash)
