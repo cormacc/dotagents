@@ -12,12 +12,17 @@ npm ci --ignore-scripts
 npm --prefix pi/extensions/chromium ci --ignore-scripts
 npm --prefix pi/extensions/pi-clojure ci --ignore-scripts
 
-printf '\n==> Babashka task tooling\n'
-bb test
+# The Babashka validator mirrors upstream quick_validate.py, which needs PyYAML. A clean
+# venv lets the parity test in `bb test` compare the two, so an upstream rule change is
+# not missed.
+python3 -m venv "$work/venv"
+"$work/venv/bin/python" -m pip install --quiet --disable-pip-version-check -r skills/skill-creator/requirements.txt
 
-# Each extension owns a `test.sh` that runs its own tsx suites. Until this loop existed,
-# no aggregate runner executed any TypeScript at all, so a regression in an extension test
-# passed the repository check green (reviewer finding P3).
+printf '\n==> Babashka task tooling, with skill validator parity\n'
+SKILL_CREATOR_PYTHON="$work/venv/bin/python" bb test
+
+# Each extension owns a `test.sh` that runs its own tsx suites; no other runner executes
+# the TypeScript.
 printf '\n==> Pi extension TypeScript suites\n'
 for suite in pi/extensions/*/test.sh; do
   printf -- '--> %s\n' "$suite"
@@ -32,12 +37,5 @@ scripts/check-section-links.bb \
 
 printf '\n==> skill frontmatter validation\n'
 scripts/validate-skills.bb
-
-# The Babashka validator mirrors upstream quick_validate.py, which needs PyYAML. A clean
-# venv lets the parity test compare the two, so an upstream rule change is not missed.
-printf '\n==> skill validator parity with upstream quick_validate.py\n'
-python3 -m venv "$work/venv"
-"$work/venv/bin/python" -m pip install --quiet --disable-pip-version-check -r skills/skill-creator/requirements.txt
-SKILL_CREATOR_PYTHON="$work/venv/bin/python" bb scripts/test-validate-skills.bb
 
 printf '\nAll repository checks passed.\n'
