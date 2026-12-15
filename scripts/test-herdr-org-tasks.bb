@@ -684,8 +684,9 @@
         ;; PROBE_MOVE_ID: the pane's ID after a move, as across workspaces.
         move-id (System/getenv "PROBE_MOVE_ID")
         ;; PROBE_INFO_FAILS: the first n process-info calls for an agent pane
-        ;; fail, as for a pane that closed after the snapshot.
+        ;; fail. The pane closes, as after the snapshot, unless PROBE_INFO_KEEPS_PANE.
         info-fails (or (env-long "PROBE_INFO_FAILS") 0)
+        info-keeps-pane? (some? (System/getenv "PROBE_INFO_KEEPS_PANE"))
         ;; PROBE_EVENTS: EDN events, each applied to the fake state when it is
         ;; delivered: {:after ms :event name :focus pane-id :focus-tab tab-id}.
         script (some-> (System/getenv "PROBE_EVENTS") not-empty read-string)
@@ -712,6 +713,9 @@
                                                             {:process_info {:shell_pid (.pid (java.lang.ProcessHandle/current))}}
                                                             (if (< @failed-infos info-fails)
                                                               (do (swap! failed-infos inc)
+                                                                  (when-not info-keeps-pane?
+                                                                    (let [gone (fn [ps] (filterv #(not= (last args) (:pane_id %)) ps))]
+                                                                      (swap! state #(-> % (update :panes gone) (update :agents gone)))))
                                                                   (throw (ex-info "Herdr request failed: pane not found" {:args args})))
                                                               {:process_info local-info}))
                                  ["pane" "rename"] (do (swap! renames conj (vec (drop 2 args))) {})
@@ -817,11 +821,32 @@
   ;; That sample is skipped; the supervisor keeps running.
   (temporary
    (fn [dir]
-     (let [out (run-supervisor-probe dir 3 {"PROBE_INFO_FAILS" "2"})]
-       (is (= 2 (:failed-infos out)) "control: two process-info requests failed")
-       ;; The failed samples are the first two, while A has focus; focus
-       ;; moves to B at the third snapshot.
-       (is (= [(str dir "/b")] (:directories out)) "the next sample publishes")))))
+     (let [out (run-supervisor-probe dir 3 {"PROBE_INFO_FAILS" "1"})]
+       (is (= 1 (:failed-infos out)) "control: the process-info request failed")
+       (is (nil? (:error out)))
+       ;; The failed sample is A's first; focus moves to B at the third snapshot.
+       (is (= [(str dir "/b")] (:directories out)) "a later sample publishes")))))
+
+(deftest ^:parallel supervisor-ends-when-a-live-source-pane-fails
+  ;; A failure for a pane that the next snapshot still lists is not a closed
+  ;; pane, so it must not keep the previous context alive.
+  (temporary
+   (fn [dir]
+     (let [out (run-supervisor-probe dir 3 {"PROBE_INFO_FAILS" "1" "PROBE_INFO_KEEPS_PANE" "1"})]
+       (is (= 1 (:failed-infos out)) "control: the process-info request failed")
+       (is (re-find #"pane not found" (str (:error out))))
+       (is (= "error" (:reason (:exit-record out))))))))
+
+(deftest ^:parallel supervisor-does-not-renew-the-old-tab-after-a-move
+  ;; After a move, every snapshot times out. The heartbeat must not keep the
+  ;; previous tab's project live in the new tab.
+  (temporary
+   (fn [dir]
+     (let [out (run-supervisor-probe dir 3 {"PROBE_FOCUS_TAB_AT" "5" "PROBE_NO_SWITCH" "1"
+                                            "PROBE_TIMEOUTS" (str/join "," (range 6 200))})]
+       (is (= 1 (count (:moves out))) "control: it moved")
+       (is (some #{"agent-a"} (:sources out)) "control: A was published before the move")
+       (is (nil? (last (:sources out))) "the last publication names no source")))))
 
 (deftest ^:parallel supervisor-closes-its-pane-when-alone-in-the-tab
   ;; Herdr closes a tab with its last pane. A compact pane left alone, after

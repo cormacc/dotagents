@@ -257,12 +257,16 @@
   "Sample the tab's live source and publish it with a heartbeat, or nil to
   skip this sample. The source pane can close between the snapshot and its
   process-info request, which then fails; the next snapshot no longer lists
-  it, so the next sample picks the new source."
+  it, so the next sample picks the new source. A failure for a pane that a
+  new snapshot still lists is rethrown."
   [snapshot record previous last-context pending plugin-roots hint-lines]
   (let [candidate (source snapshot (:tab record) (:pane record) previous plugin-roots)
         info (if candidate
                (try (process! (:pane_id candidate))
-                    (catch clojure.lang.ExceptionInfo _ ::failed))
+                    (catch clojure.lang.ExceptionInfo e
+                      (if (or (timeout? e) (pane (snapshot!) (:pane_id candidate)))
+                        (throw e)
+                        ::failed)))
                nil)]
     (when-not (= ::failed info)
       (let [[value pending] (settle last-context (context-value candidate info) pending (now))]
@@ -659,7 +663,13 @@
                            (and focus (not= focus (:tab_id current)))
                            (when-let [moved (binding [*request-timeout-ms* 2000]
                                               (follow! (:id st) focus snapshot config))]
-                             (let [st (assoc st :id (:pane_id moved) :tab (:tab_id moved) :previous nil :due true)]
+                             ;; The previous tab's context must not renew in the new tab
+                             ;; while its first sample is pending.
+                             (let [st (assoc st :id (:pane_id moved) :tab (:tab_id moved) :previous nil :due true
+                                             :pending nil
+                                             :context (publish (:context st) instance (context-value nil nil)
+                                                               hint-lines (now)))]
+                               (atomic! file (:context st))
                                (session-lock root #(do (atomic! owner-file (assoc (record-of st) :updatedAt (now)))
                                                        (atomic! index (record-of st))))
                                (binding [*request-timeout-ms* 2000] (resize! (record-of st) config))
