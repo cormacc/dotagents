@@ -64,7 +64,7 @@ Activation links the platform's key table as `keys.json`. It binds `org-tasks.pi
 | macOS | [keys.darwin.json](keys.darwin.json) | `cmd-shift-t` | `cmd-alt-t` | `cmd-shift-o` |
 | Linux | [keys.linux.json](keys.linux.json) | `ctrl-alt-t` | `ctrl-alt-p` | `ctrl-alt-shift-t` |
 
-Linux does not use the `ctrl-shift-` forms of the macOS keys: the app's Linux defaults bind `ctrl-shift-t` to `tab.new` and `ctrl-shift-o` to `pane.split:right`. The `ctrl-alt-` chords do not take keys from terminal programs, such as `M-t` in readline and Emacs. The link is out-of-store, so key changes made in the app appear here for review. The app writes a default `keys.json` whenever the file is missing, so activation moves a plain file at that path aside as `keys.json.pre-hm-<time>` before it links the tracked file; a foreign symlink still fails activation.
+Linux does not use the `ctrl-shift-` forms of the macOS keys: the app's Linux defaults bind `ctrl-shift-t` to `tab.new` and `ctrl-shift-o` to `pane.split:right`. The `ctrl-alt-` chords do not take keys from terminal programs, such as `M-t` in readline and Emacs. The link is out-of-store, so key changes made in the app appear here for review. The app writes a default `keys.json` whenever the file is missing, so activation replaces a plain file at that path with the link to the tracked file, without a backup; a foreign symlink still fails activation.
 
 ## Emacs tabs
 
