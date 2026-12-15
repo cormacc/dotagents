@@ -282,14 +282,9 @@
 ;; The closing sentence is the one lifecycle rule a child must be *told*, because it is the
 ;; one the CLI cannot enforce: only an entry's owner may close it, and for a grandchild that
 ;; owner is this child. It lives here, composed once for every spawner, rather than repeated
-;; in each persona that happens to delegate.
-;; Closeout fix (P2): the close-before-publish sentence this used to carry is deleted, not
-;; reworded -- `assert-children-discharged!` now refuses `publish` mechanically while a
-;; child still owns an open round, and that refusal already names the exact remedy
-;; (`collect`, then `close` or `prune`) at the one moment it is actionable, which is a
-;; guard added while its prose survived doing the identical job worse: standing advice a
-;; child can ignore, versus a refusal it cannot. Restating it here would be exactly the
-;; failure phase 2 existed to prevent.
+;; in each persona that happens to delegate. It does not tell a child to close before it
+;; publishes: `assert-children-discharged!` refuses `publish` while a child still owns an
+;; open round, and that refusal names the remedy when it is actionable.
 (defn delegation-guidance [spawns]
   (if (seq spawns)
     (str "You may spawn at most one blocking " (str/join " or " spawns)
@@ -865,21 +860,12 @@
 ;; discriminated by `kind` (a path or an opaque id). Every hook is best-effort: it never
 ;; fails a spawn or demotes a captured result.
 ;;
-;; First-write-wins used to mean every later hook merely deferred to whichever observation
-;; got here first, so a session recorded before a crash-and-resume stayed on the entry
-;; forever even once every subsequent hook -- each wait tick, then a
-;; capture-time backfill -- was observing the *new* session the resumed process actually
-;; ran under (measured on this record's own phase-2 round: entry `21f8fbb1` still named the
-;; session that crashed). Last-write-wins would trade one wrong reference for another in
-;; the other direction, discarding whichever session held real work. So this compares
-;; instead of merely backfilling: an unset `:child-session` is still simply set (unchanged
-;; from before), an observation matching the current one is a no-op, and a genuinely
-;; different observation replaces `:child-session` while the superseded value moves onto
-;; `:child-session-history` -- appended only if not already present, so a session that is
-;; observed again after another has intervened is not duplicated. Nothing is ever discarded,
-;; and every existing reader (`compact`, the live smoke, contract.md) keeps resolving the
-;; *newest* observation through the same stable `:child-session` key it always has; only a
-;; reader that has actually seen a mismatch need consult the history.
+;; A resumed process runs under a new session, and the earlier session can hold real work,
+;; so neither the first nor the last observation alone is enough. An unset `:child-session`
+;; is set; a matching observation is a no-op; a different one replaces `:child-session` and
+;; moves the superseded value onto `:child-session-history` (once). Readers resolve the
+;; newest observation through `:child-session`; only a reader that sees a mismatch needs the
+;; history.
 ;;
 ;; The no-op case is checked *before* `ledger/update!`, not merely inside the function it
 ;; runs: `ledger/update!` (`ledger.clj:43`) writes its `f`'s return value unconditionally,
@@ -2707,13 +2693,11 @@
     (boolean (and shell fg (not= shell fg)))))
 ;; A resumed process releases its herdr agent name, so the ordinary name-and-pane match
 ;; can never see it again -- `agent list` shows, at best, a bare re-started agent at the
-;; same pane, under no name at all or a different one. `gone` used to conflate two facts
-;; that need telling apart: the pane is genuinely absent (leave it alone), and the pane is
-;; still live but the name was released (a remedy exists). This is the split: a vanished
-;; pane is reported `pane-absent`; a live one falls back to the shell_pid witness recorded
-;; at spawn (task ca6fecef) -- the pane's shell outlives the agent that occupied it, so a
-;; match means this is still the shell we provisioned for this round, which is exactly the
-;; granularity a decision to take the pane needs. The fallback never relaxes the ownership
+;; same pane, under no name at all or a different one. A released name therefore does not
+;; prove that the pane is absent. A vanished pane is reported `pane-absent`; a live one
+;; falls back to the shell_pid witness recorded at spawn. The pane's shell outlives the
+;; agent that occupied it, so a match means this is still the shell provisioned for this
+;; round. The fallback never relaxes the ownership
 ;; or newest-round guards `assert-closable!` already applied before this ever runs, and it
 ;; never fires when the name *is* present -- see `close-observed!` below.
 (defn- released-name-close [entry agents]
