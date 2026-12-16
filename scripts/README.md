@@ -4,7 +4,7 @@ The scripts in this directory are repository-level development checks and runner
 
 ## Isolated test run
 
-The root `bb test` task loads `isolated-test-run.bb` and calls `run-suites` with the org-tasks and herdr-orch Clojure suites and the script test suites. It runs each suite as `bb -Djava.io.tmpdir=<root>` with `TMPDIR=<root>`, where `<root>` is one new `/tmp/dotagents-test-*` directory for the run. Babashka's `fs/create-temp-dir` reads `java.io.tmpdir` and ignores `TMPDIR`; Node's `os.tmpdir()` reads `TMPDIR`. The root is outside the checkout because several tests need a directory outside any git repository. The task deletes the root afterwards; set `DOTAGENTS_KEEP_TEST_TMP=1` to keep it for debugging. It also removes the caller's session variables (`HC_*`, `HERDR_*` and the Pi session variables listed in `caller-session-env`) from each suite's environment, because `oh` selects its runtime from them: without this, a run inside herdr-app, Herdr or Pi gives different results from a run in a plain terminal.
+The root `bb test` task loads `isolated-test-run.bb` and calls `run-suites` with the suites listed in the `test` task of `bb.edn`: the org-tasks and herdr-orch Clojure suites, the herdr-orch Pi adapter suites, the design-source snippet check, and the script tests of the repository, `emacs/herdr-tabs/` and individual skills. It runs each suite as `bb -Djava.io.tmpdir=<root>` with `TMPDIR=<root>`, where `<root>` is one new `/tmp/dotagents-test-*` directory for the run. Babashka's `fs/create-temp-dir` reads `java.io.tmpdir` and ignores `TMPDIR`; Node's `os.tmpdir()` reads `TMPDIR`. The root is outside the checkout because several tests need a directory outside any git repository. The task deletes the root afterwards; set `DOTAGENTS_KEEP_TEST_TMP=1` to keep it for debugging. It also removes the caller's session variables (`HC_*`, `HERDR_*` and the Pi session variables listed in `caller-session-env`) from each suite's environment, because `oh` selects its runtime from them: without this, a run inside herdr-app, Herdr or Pi gives different results from a run in a plain terminal.
 
 Every suite runs even when an earlier one fails, and the task then lists each failed command with its exit code, so one failing suite cannot hide the results of the others. `scripts/test-isolated-test-run.bb` checks this.
 
@@ -41,7 +41,7 @@ A runnable gate is UTF-8 Markdown with these elements in this order:
 
 Missing, duplicated, empty, or out-of-order required sections fail with the full gate path before either agent runs. The grammar belongs to this development runner only: trait resolution still considers only `<layer>/<name>.md` and `<layer>/<name>/prompt.md`, so sibling `gate.md` files remain inert.
 
-The repository-wide `bb test` task runs these checks after the org-tasks and herdr-orch Clojure suites. Run only the focused runner checks with:
+The repository-wide `bb test` task runs these checks. Run only the focused runner checks with:
 
 ```sh
 scripts/test-run-trait-gate.bb
