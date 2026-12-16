@@ -20,6 +20,10 @@ Label each value with its metric, unit, source, statistic, population or test co
 - Retain the project's agreed targets. Verify published metric definitions and thresholds against current authoritative documentation when using them; a Lighthouse score is not interchangeable with a Core Web Vital.
 - Separate local benchmark improvement from a claim about user experience. Field evidence must support the latter; supplied field evidence does not by itself isolate one code change's causal effect.
 
+## Platform guidance
+
+After you measure a bottleneck, you can look up a current browser mechanism for it (for example, INP causes, long tasks, fetch or resource priority) in Modern Web Guidance: `npx -y modern-web-guidance@1.0.5 search "<2-5 word capability>"`, then `retrieve "<id>"`. Keep the version pinned. A guide gives a candidate mechanism for the experiment, not evidence that it helps this workload.
+
 ## Tool availability
 
 Use supplied reports when available. Otherwise verify what the current browser tools actually expose before planning a capture. A DOM inspector and screenshot tool do not imply access to a performance trace, Lighthouse or a field-data API. Report the missing capability and request an artefact or an authorised capture; do not fabricate tool names or install a new browser integration automatically.
