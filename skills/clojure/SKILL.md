@@ -39,6 +39,8 @@ Before you rely on an unfamiliar macro or Java API:
 - Expand the macro with `macroexpand-1` (one step) or `macroexpand` (until the head is not a macro).
 - List a Java class's members with `clojure.reflect/reflect`. Select methods with `(filter :return-type)`, not `(instance? clojure.reflect.Method %)`: Babashka 1.13.228 returned the same members as the JVM for `java.time.LocalDateTime` but could not resolve the `clojure.reflect.Method` class symbol. A listed member does not prove that Babashka can call it; probe the call as in workflow step 4.
 - Before you add a dependency for a Java API, check whether the project already depends on a Clojure wrapper for it.
+- To read a library's source at the version that the project pins, evaluate `(slurp (clojure.java.io/resource "nexus/core.cljc"))` in the project's JVM REPL; `(str (clojure.java.io/resource ...))` names the jar. Do not unzip jars found by searching `~/.m2` or `~/.gitlibs`: the search can return another version.
+- To run an ad-hoc JVM script on the project's classpath, use the aliases of the project's test runner, for example `clojure -A:<aliases> -M .tmp/probe.clj`, instead of a hand-built `java -cp` or a scratch `deps.edn`.
 
 ## ClojureScript
 

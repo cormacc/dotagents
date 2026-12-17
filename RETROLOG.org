@@ -607,3 +607,14 @@ One session twice issued a =read= of a file in the same parallel batch as the =b
 :SIGNAL_SOURCE: pi/claude-opus-5-5
 :END:
 Three sessions spent about 3 to 5 calls each on =.result.tasks= or =.title= before =.result.rows= and =.summary=, and on the field names of =ot doctor= findings; two then searched =ot list= for a task that they had just created. =references/ot-cli.md= documents the shapes, but the skill body did not name the row fields.
+
+* 2026-12-17 Connect portal wide retro
+
+** clojure skill / Debugging and discovery -- library source and ad-hoc classpath
+:PROPERTIES:
+:KIND: rule
+:PREVENTS: Unzipping dependency jars found by searching =~/.m2= or =~/.gitlibs=, and hand-built classpaths for ad-hoc JVM scripts.
+:SIGNAL_SOURCE: pi/claude-opus-5-5
+:SIGNAL: Sessions read library source through =clojure.java.io/resource= and run ad-hoc scripts with the test runner's aliases.
+:END:
+The Connect portal wide retro (2026-12-09..2026-12-17) found about 60 calls in about 10 sessions spent finding and unzipping nexus, replicant, reitit and shadow-cljs jars, and about 35 calls building classpaths. =(clojure.java.io/resource "nexus/core.cljc")= in the shadow-cljs JVM nREPL resolved the pinned nexus, replicant, reitit-frontend and shadow-cljs jars.
