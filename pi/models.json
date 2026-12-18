@@ -4,21 +4,23 @@
   // `composeModelProvider`), so it can correct what the lemonade-pi-plugin
   // reports without patching the plugin.
   "providers": {
-    // Qwen4 on the DGX Spark, from the prestonlogan/Qwen4-35B-Single-DGX-Spark
-    // recipe, served by services.qwen4 (cormacc/nixos-spark-recipes) in fast
-    // mode (Hibana) or standard mode (vLLM). Both modes serve the same id and
-    // API on port 8000. One model, no API key (the
-    // servers ignore the dummy). Reached by LAN hostname, never by address.
+    // The model servers on the DGX Spark (hosts/spark/models.nix in
+    // cormacc/dotfiles). They share port 8000 and at most one runs, so each
+    // model below answers only while it is the running one. The `spark`
+    // extension shows which one runs, refuses a /model selection of another,
+    // and switches with /spark. The servers ignore the dummy API key. Reached
+    // by LAN hostname, never by address.
     "spark": {
       "baseUrl": "http://spark.internal:8000/v1",
       "api": "openai-completions",
       "apiKey": "spark",
       "models": [
         {
+          // prestonlogan/Qwen4-35B-Single-DGX-Spark, services.qwen4 in fast
+          // mode (Hibana).
           "id": "Qwen4-35B-A3B",
           "name": "Qwen4 35B-A3B (spark)",
-          // Both modes serve a 262144-token context; prompt and output share
-          // it.
+          // Prompt and output share the 262144-token context.
           "contextWindow": 262144,
           "maxTokens": 16384,
           "reasoning": true,
@@ -44,21 +46,10 @@
             "maxTokensField": "max_tokens",
             "requiresReasoningContentOnAssistantMessages": true
           }
-        }
-      ]
-    },
-    // Qwen3.8-Flash-Next on the DGX Spark, from the
-    // prestonlogan/Qwen3.8-Flash-Next-Single-DGX-Spark-Ultrafast recipe,
-    // served by services.flashnext (cormacc/nixos-spark-recipes) on port
-    // 8888. It shares the unified memory with services.qwen4, so only one of
-    // the two spark providers answers at a time. Hibana accepts any model id
-    // and no API key.
-    "spark-flashnext": {
-      "baseUrl": "http://spark.internal:8888/v1",
-      "api": "openai-completions",
-      "apiKey": "spark",
-      "models": [
+        },
         {
+          // prestonlogan/Qwen3.8-Flash-Next-Single-DGX-Spark-Ultrafast,
+          // services.flashnext (Hibana), which accepts any model id.
           "id": "Qwen3.8-Flash-Next",
           "name": "Qwen3.8 Flash-Next (spark)",
           // services.flashnext.contextLength; prompt and output share it.
@@ -90,6 +81,38 @@
               "enable_thinking": { "$var": "thinking.enabled" },
               "reasoning_effort": { "$var": "thinking.effort", "omitWhenOff": true },
               "preserve_thinking": true
+            },
+            "maxTokensField": "max_tokens",
+            "requiresReasoningContentOnAssistantMessages": true
+          }
+        },
+        {
+          // christopherowen/spark-ds41f (vLLM, tp1 shape), which serves this
+          // id only.
+          "id": "deepseek-v4.1-flash",
+          "name": "DeepSeek V4.1 Flash (spark)",
+          // The tp1 overlay's --max-model-len; its KV cache holds about 3.7
+          // full contexts.
+          "contextWindow": 262144,
+          "maxTokens": 32768,
+          "reasoning": true,
+          // The chat template takes `thinking` (alias of thinking_mode) and
+          // reasoning_effort as minimal | low | medium | high | xhigh | max
+          // (budgets 50, 50, 75, 75, 75, 100). xhigh adds nothing over high,
+          // so only max is offered above it. Earlier reasoning stays in the
+          // prompt whenever tools are present.
+          "thinkingLevelMap": {
+            "minimal": "minimal",
+            "low": "low",
+            "medium": "medium",
+            "high": "high",
+            "max": "max"
+          },
+          "compat": {
+            "thinkingFormat": "chat-template",
+            "chatTemplateKwargs": {
+              "thinking": { "$var": "thinking.enabled" },
+              "reasoning_effort": { "$var": "thinking.effort", "omitWhenOff": true }
             },
             "maxTokensField": "max_tokens",
             "requiresReasoningContentOnAssistantMessages": true
