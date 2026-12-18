@@ -58,6 +58,8 @@ The same body rules apply to an MR (or PR) description. Reviewers read the indiv
 - Then, only if needed, a short list of changes that the commit subjects do not make obvious: changed IDs or API shapes, cross-cutting clean-ups, a regression fixed on the way. One line each, with the reason.
 - State a known gap in one sentence and point to its follow-up.
 - Do not include test results (the merge gate enforces a passing suite), file or per-function inventories, added/removed ledgers, or detail that one commit already carries.
+- Do not state the MR's stacking or retargeting ("Stacked on !N; retarget to `develop` after it merges"). The forge shows the target branch and dependency, and the statement becomes false when the stack changes.
+- Do not flag unreviewed translations or other review debt that applies to the whole codebase. A release gate handles it, not the MR.
 
 Show the full draft for approval, as for a commit. The user may post it manually.
 
