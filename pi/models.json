@@ -48,6 +48,35 @@
           }
         },
         {
+          // The same model on Hyperflare (spark-model name hyperflare), with
+          // the JMNI-Labs gb10-tp1 core, served under its own name. Slower
+          // than the Hibana entry above, but with a 1,048,576-token context.
+          "id": "Qwen4-35B-A3B-flare",
+          "name": "Qwen4 35B-A3B 1M (spark, Hyperflare)",
+          "contextWindow": 1048576,
+          "maxTokens": 32768,
+          "reasoning": true,
+          // Same template rules as the Hibana entry (checked on the server).
+          "thinkingLevelMap": {
+            "minimal": "low",
+            "low": "low",
+            "medium": "high",
+            "high": "high",
+            "xhigh": "xhigh",
+            "max": "xhigh"
+          },
+          "compat": {
+            "thinkingFormat": "chat-template",
+            "chatTemplateKwargs": {
+              "enable_thinking": { "$var": "thinking.enabled" },
+              "reasoning_effort": { "$var": "thinking.effort", "omitWhenOff": true },
+              "preserve_thinking": true
+            },
+            "maxTokensField": "max_tokens",
+            "requiresReasoningContentOnAssistantMessages": true
+          }
+        },
+        {
           // prestonlogan/Qwen3.8-Flash-Next-Single-DGX-Spark-Ultrafast,
           // services.flashnext (Hibana), which accepts any model id.
           "id": "Qwen3.8-Flash-Next",

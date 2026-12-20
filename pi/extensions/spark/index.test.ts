@@ -19,7 +19,7 @@ const parsed = parseStatus(json);
 assert(parsed.active === "ds41f" && parsed.state === "activating", `parse: ${JSON.stringify(parsed)}`);
 console.log("ok - status JSON gives the active model and its unit state");
 
-assert(nameOf("deepseek-v4.1-flash") === "ds41f" && nameOf("Qwen4-35B-A3B") === "qwen4", "nameOf maps ids");
+assert(nameOf("deepseek-v4.1-flash") === "ds41f" && nameOf("Qwen4-35B-A3B") === "qwen4" && nameOf("Qwen4-35B-A3B-flare") === "hyperflare", "nameOf maps ids");
 assert(nameOf("other") === undefined, "nameOf ignores unknown ids");
 console.log("ok - model ids map to spark-model names");
 
