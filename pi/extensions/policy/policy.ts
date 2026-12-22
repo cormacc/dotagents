@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
 export type Action = "deny" | "ask" | "off";
 
@@ -74,14 +75,24 @@ export function loadRules(defaultFile: string, userFile: string): Loaded {
   return { rules: [...byId.values()].filter((r) => r.action !== "off"), warnings };
 }
 
-/** Expands `~`, `$HOME` and `${HOME}`, strips Pi's leading `@`, and resolves against `cwd`. */
+/**
+ * Resolves as Pi's file tools do (`~`, `file://` URLs, a leading `@` kept), and
+ * also expands `$HOME` and `${HOME}` for rules and shell words.
+ */
 export function expand(raw: string, cwd: string): string {
-  let p = raw.startsWith("@") ? raw.slice(1) : raw;
+  let p = raw;
   const home = homedir();
   if (p === "~" || p === "$HOME" || p === "${HOME}") p = home;
   else if (p.startsWith("~/")) p = home + p.slice(1);
   else if (p.startsWith("$HOME/")) p = home + p.slice(5);
   else if (p.startsWith("${HOME}/")) p = home + p.slice(7);
+  else if (p.startsWith("file://")) {
+    try {
+      p = fileURLToPath(p);
+    } catch {
+      // Pi rejects a malformed URL too, so no file is reached.
+    }
+  }
   return isAbsolute(p) ? resolve(p) : resolve(cwd, p);
 }
 
@@ -130,10 +141,11 @@ function matchesPath(rule: Rule, target: string, cwd: string): boolean {
 
 /**
  * Words of a shell command that could be paths. Quotes, redirections and
- * `--opt=value` are split off; `$VAR` other than `$HOME` is not expanded.
+ * `--opt=value` are split off; `$VAR` other than `$HOME` is not expanded. A
+ * leading `@` is dropped, because `curl -d @file` reads `file`.
  */
 export function commandWords(command: string): string[] {
-  return command.split(/[\s;|&<>()'"`=,]+/).filter((w) => w.length > 0);
+  return command.split(/[\s;|&<>()'"`=,]+/).map((w) => w.replace(/^@/, "")).filter((w) => w.length > 0);
 }
 
 /** Paths named by a tool input: `path` and `file` arguments. */

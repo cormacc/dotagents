@@ -17,16 +17,22 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import { governingContextFiles } from "./discovery.ts";
 
 const WRITE_TOOLS = new Set(["edit", "write"]);
 
-/** Pi's own path handling for its file tools: strip a leading `@`, expand `~`. */
+/** Pi's own path handling for its file tools: expand `~` and `file://` URLs, keep a leading `@`. */
 export function toolPath(raw: unknown): string | undefined {
   if (typeof raw !== "string" || raw.length === 0) return undefined;
-  const path = raw.startsWith("@") ? raw.slice(1) : raw;
-  if (path === "~") return homedir();
-  return path.startsWith("~/") ? homedir() + path.slice(1) : path;
+  if (raw === "~") return homedir();
+  if (raw.startsWith("~/")) return homedir() + raw.slice(1);
+  if (!raw.startsWith("file://")) return raw;
+  try {
+    return fileURLToPath(raw);
+  } catch {
+    return undefined; // Pi's tool reports the malformed URL.
+  }
 }
 
 export function render(cwd: string, files: Array<{ path: string; content: string }>): string {

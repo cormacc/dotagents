@@ -45,7 +45,7 @@ Extensions are case-sensitive: `.c` is C and `.C` is C++.
 
 ### Language selection
 
-The caller selects the language explicitly; the extension does not infer it. A supplied `file` must have an extension of the selected language, otherwise the request fails before any server starts. Relative and `@`-prefixed paths resolve against the session working directory.
+The caller selects the language explicitly; the extension does not infer it. A supplied `file` must have an extension of the selected language, otherwise the request fails before any server starts. Relative paths resolve against the session working directory; a leading `@` is part of the path, as in the file tools of pi 1.11.0 and later.
 
 ### C and C++
 
@@ -74,7 +74,7 @@ The extension has no custom keybindings and requires the relevant language serve
 
 ## Development prerequisite
 
-The focused LSP suite imports pi's public `generateDiffString` API, so the root development dependencies include `@earendil-works/pi-coding-agent`, pinned to 1.7.0. The supported Pi minimum is 1.5.0.
+The focused LSP suite imports pi's public `generateDiffString` API, so the root development dependencies include a pinned `@earendil-works/pi-coding-agent`. The supported Pi minimum is 1.5.0.
 
 Test tooling: [../test/README.md](../test/README.md). `test.sh` runs `languages.test.ts` (catalogue characterisation), `lsp.test.ts` (rename preview and apply, refusal checks, mutation queues and result rendering) and `dispatch.test.ts` (language and file validation, shared clangd routing, by-name ranking and fallback, truncation notices, the `rename`/`apply_rename` tool flow, and client document IDs and indexing waits against `fixtures/fake-lsp-server.mjs`). No test starts a real language server.
 

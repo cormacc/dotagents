@@ -223,7 +223,6 @@ async function rejects(promise: Promise<unknown>, pattern: RegExp, message: stri
       const { clients, run } = harness();
       const cases: Array<[Record<string, unknown>, RegExp]> = [
         [{ language: "clojure", action: "diagnostics", file: "Renderable.c" }, /does not match language clojure/],
-        [{ language: "clojure", action: "diagnostics", file: "@Renderable.c" }, /does not match language clojure/],
         [{ language: "c", action: "diagnostics", file: t.path("core.clj") }, /does not match language c /],
         [{ language: "cpp", action: "diagnostics", file: "./Renderable.c" }, /does not match language cpp/],
         [{ language: "cobol", action: "diagnostics", file: "core.clj" }, /Unsupported language: cobol/],
@@ -237,14 +236,14 @@ async function rejects(promise: Promise<unknown>, pattern: RegExp, message: stri
     }
   });
 
-  await test("relative and @-prefixed files resolve against the session cwd", async () => {
-    const t = tree({ "go.mod": "module x\n", "pkg/a.go": "package pkg\n" });
+  await test("relative files resolve against the session cwd, with a leading @ kept", async () => {
+    const t = tree({ "go.mod": "module x\n", "@pkg/a.go": "package pkg\n" });
     try {
       const { clients, run } = harness();
       await run(t.dir, { language: "go", action: "definition", file: "@pkg/a.go", line: 1, character: 1 });
       const call = clients[0].calls.find(([name]) => name === "definition");
-      assertEqual(call?.[1], t.path("pkg/a.go"), "definition path");
-      assertEqual(clients[0].openLog[0], [t.path("pkg/a.go"), "go"], "explicit document ID");
+      assertEqual(call?.[1], t.path("@pkg/a.go"), "definition path");
+      assertEqual(clients[0].openLog[0], [t.path("@pkg/a.go"), "go"], "explicit document ID");
     } finally {
       t.dispose();
     }

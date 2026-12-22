@@ -123,7 +123,7 @@ const LspParams = Type.Object({
 
 function requireFile(file?: string): string {
   if (!file) throw new Error("'file' parameter is required for this action");
-  return file.startsWith("@") ? file.slice(1) : file;
+  return file;
 }
 
 function requirePosition(
@@ -896,7 +896,7 @@ function resolveLanguageFile(
   cwd: string,
   file: string,
 ): string {
-  const path = resolve(cwd, file.startsWith("@") ? file.slice(1) : file);
+  const path = resolve(cwd, file);
   if (!plugin.languageIdForPath(path)) {
     throw new Error(
       `File ${file} does not match language ${plugin.languageId} (extensions: ${[...plugin.fileExtensions].join(", ")})`,
@@ -928,7 +928,7 @@ export default function (pi: ExtensionAPI, options: LspExtensionOptions = {}) {
     file?: string,
   ): string {
     const startDir = file
-      ? dirname(resolve(ctx.cwd, file.startsWith("@") ? file.slice(1) : file))
+      ? dirname(resolve(ctx.cwd, file))
       : ctx.cwd;
 
     const plugin = languages[language];

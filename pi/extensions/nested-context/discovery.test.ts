@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { directoriesBelow, governingContextFiles, runGit, type Git } from "./discovery.ts";
+import { toolPath } from "./index.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const scratch = join(here, "..", "..", "..", ".tmp");
@@ -127,6 +128,9 @@ const rel = (files: string[]) => files.map((f) => f.slice(root.length + 1));
       } finally {
         rmSync(bare, { recursive: true, force: true });
       }
+    });
+    await test("tool paths keep a leading @ and decode file:// URLs, as Pi does", () => {
+      assertEqual(["@types/a.ts", "file:///x/a%20b.ts"].map(toolPath), ["@types/a.ts", "/x/a b.ts"]);
     });
     await test("directoriesBelow lists only directories strictly below the working directory", () => {
       assertEqual(directoriesBelow(root, "a/b/c/file.txt").map((d) => d.slice(root.length + 1)), ["a", "a/b", "a/b/c"]);

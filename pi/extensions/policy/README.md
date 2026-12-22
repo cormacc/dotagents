@@ -27,8 +27,8 @@ Rule fields: `id`, `action` (`deny`, `ask` or `off`), and at least one of `paths
 
 ## Matching
 
-- Tools with a `path` or `file` argument: the argument is resolved against the working directory. A rule matches the lexical path or its real path, so a symlink into `~/.ssh` is denied, and a symlink from outside into the policy root counts as inside.
-- `bash`: each word of the command text, split at whitespace, quotes, redirections, `=` and `,`, is treated as a path. This gives false positives (a commit message that names `.env`) and false negatives (a path built at run time). `outsideRoot` rules do not apply to `bash`.
+- Tools with a `path` or `file` argument: the argument is resolved against the working directory as in the file tools of pi 1.11.0 and later: a leading `@` is part of the path, and a `file://` URL is decoded. A rule matches the lexical path or its real path, so a symlink into `~/.ssh` is denied, and a symlink from outside into the policy root counts as inside.
+- `bash`: each word of the command text, split at whitespace, quotes, redirections, `=` and `,`, is treated as a path, without a leading `@` (`curl -d @file`). This gives false positives (a commit message that names `.env`) and false negatives (a path built at run time). `outsideRoot` rules do not apply to `bash`.
 - Calls nested in `codemode` pass through `tool_call` like model-issued calls, so the same rules apply.
 - A deny wins over an ask in the same call.
 
