@@ -23,6 +23,7 @@ export const MODELS: Record<string, string> = {
   flashnext: "Qwen3.8-Flash-Next",
   ds41f: "deepseek-v4.1-flash",
   hyperflare: "Qwen4-35B-A3B-flare",
+  glimmer: "muse-glimmer-1.5-30b",
 };
 
 export interface SparkStatus {
