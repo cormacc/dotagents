@@ -15,8 +15,8 @@ The task also fails when the run adds or removes a git worktree or a `refs/heads
 Run a trait's adversarial gate in the host harness, with a Pi model ID (`provider/id`, optionally `:<thinking>`):
 
 ```sh
-scripts/run-trait-gate.bb prune --model anthropic/claude-sonnet-5-5
-scripts/run-trait-gate.bb focused --model anthropic/claude-sonnet-5-5 --persona scout
+scripts/run-trait-gate.bb prune --model anthropic/claude-sonnet-5-6
+scripts/run-trait-gate.bb focused --model anthropic/claude-sonnet-5-6 --persona scout
 ```
 
 `run-trait-gate.bb` reads `traits/<name>/gate.md`, derives both arm sources from its one scaffold, and asserts that removing one exact `%<name>` token line is their only source difference. It calls the existing `skills/herdr-orch/scripts/traits` CLI with the repository trait store (`traits/`) and the packaged skill store (`skills/herdr-orch/traits/`) as layers to interpolate the treated arm, so a gate-only fragment at repository root and a real packaged fragment resolve alike; it does not implement interpolation or extend that CLI. A probe measures a trait's marginal effect in the environment where the trait is used, so each arm runs in the host harness, Pi, with its complete deployed resource context: home `AGENTS.md`, every installed skill and extension, and MCP servers. Each arm is sent as a direct prompt to a separate `pi -p --no-session --mode json --model <id>` process, so no durable configuration fixture is created. Each arm starts in its own new directory outside the checkout, so no project `AGENTS.md` loads and no `gate.md` is in the working tree. The arm runs without the caller's `HC_*`, `HERDR_*`, `ORCH_*` and Pi session variables, so the child does not report itself to the caller's Herdr pane or session. Authentication is the caller's normal Pi authentication; the runner does not copy credentials.

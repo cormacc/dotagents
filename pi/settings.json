@@ -15,7 +15,7 @@
     "+tool_search"
   ],
   "defaultProvider": "anthropic",
-  "defaultModel": "claude-opus-5-5",
+  "defaultModel": "claude-opus-5-6",
   "extensions": [
     "-./extensions/tasks/index.ts",
     "./extensions/tasks/agent.ts"

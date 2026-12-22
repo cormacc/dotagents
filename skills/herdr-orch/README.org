@@ -253,7 +253,7 @@ The tab stays in the parent's workspace or herdr-app space and preserves focus. 
 Preview a spawn without running it:
 
 #+begin_src sh
-oh task run scout --task x --model anthropic/claude-opus-5-5 --print-prompt
+oh task run scout --task x --model anthropic/claude-opus-5-6 --print-prompt
 #+end_src
 
 The preview reports:
@@ -279,7 +279,7 @@ oh usage --provider anthropic --fresh       # bypass successful cache TTL, not b
 oh usage --harness codex --provider openai-codex  # explicit native credential context
 #+end_src
 
-Reporting reads the selected harness's credentials; routing uses the destination harness's store. Missing or expired selected credentials grant no numeric credit and never cause a fallback to another harness. The collector never refreshes or writes credentials, starts a vendor CLI or prompts for authentication; normal harness operation owns refresh. A routed Pi launch first runs the Pi inventory loader, which asks Pi to refresh each expired OAuth account that has a refresh token, so an account that no session uses can still be chosen. A credential-context cache provides TTL reuse, negative caching, provider backoff and concurrent request coalescing. Stale windows are diagnostic only. Native OS-store access is unavailable without prompting; see [[file:scripts/docs/contract.md]] section 'Owned credential boundary'. For a native non-Pi kind, a string alias or canonical ID (=--model opus=, =--model anthropic/claude-opus-5-5=) is never routed and makes no usage call; for Pi it routes across accounts of that same model.
+Reporting reads the selected harness's credentials; routing uses the destination harness's store. Missing or expired selected credentials grant no numeric credit and never cause a fallback to another harness. The collector never refreshes or writes credentials, starts a vendor CLI or prompts for authentication; normal harness operation owns refresh. A routed Pi launch first runs the Pi inventory loader, which asks Pi to refresh each expired OAuth account that has a refresh token, so an account that no session uses can still be chosen. A credential-context cache provides TTL reuse, negative caching, provider backoff and concurrent request coalescing. Stale windows are diagnostic only. Native OS-store access is unavailable without prompting; see [[file:scripts/docs/contract.md]] section 'Owned credential boundary'. For a native non-Pi kind, a string alias or canonical ID (=--model opus=, =--model anthropic/claude-opus-5-6=) is never routed and makes no usage call; for Pi it routes across accounts of that same model.
 
 The selected account reaches fresh, forked and measurement Pi launches. Same-kind concrete inheritance retains it without rerouting. A named account is the Pi provider =anthropic-<N>=, with N a positive integer without leading zeros; the default =anthropic= account has no number. A credential under a retired =anthropic-account-<name>= key needs a one-off key rename in =auth.json= or a fresh login; [[file:../../pi/extensions/herdr-orch/README.md]] section 'Named Anthropic subscription accounts' gives the steps. Named accounts reuse the Herdr Pi extension's native OAuth registration, including in offline loaders; a bare skill without that extension's account module has no named account providers. No credential swapping or second token store is used.
 
@@ -382,8 +382,8 @@ The first column shows the two shortest string aliases for each canonical ID. A 
 |------------+----------------------------------+----------------------------------+----------------------------------|
 | fable      | fable                            | anthropic/claude-fable-5-2       | anthropic/claude-fable-5-2       |
 | haiku      | haiku                            | anthropic/claude-haiku-5-5       | anthropic/claude-haiku-5-5       |
-| opus       | opus                             | anthropic/claude-opus-5-5        | anthropic/claude-opus-5-5        |
-| sonnet     | sonnet                           | anthropic/claude-sonnet-5-5      | anthropic/claude-sonnet-5-5      |
+| opus       | opus                             | anthropic/claude-opus-5-6        | anthropic/claude-opus-5-6        |
+| sonnet     | sonnet                           | anthropic/claude-sonnet-5-6      | anthropic/claude-sonnet-5-6      |
 | qwen-dense | lemonade/Qwen3.8-27B-GGUF-Q4_K_M | lemonade/Qwen3.8-27B-GGUF-Q4_K_M | lemonade/Qwen3.8-27B-GGUF-Q4_K_M |
 | gpt-luna   | openai-codex/gpt-6-luna          | gpt-6-luna                       | openai-codex/gpt-6-luna          |
 | gpt-terra  | openai-codex/gpt-6.1-terra       | gpt-6.1-terra                    | openai-codex/gpt-6.1-terra       |

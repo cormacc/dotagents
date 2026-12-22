@@ -46,8 +46,8 @@
   "openai-codex" {:quota-provider "codex"}
   "lemonade"     {}}
  :models {"anthropic/claude-fable-5-2"  {:claude "fable"}
-          "anthropic/claude-opus-5-5"   {:claude "opus"}
-          "anthropic/claude-sonnet-5-5" {:claude "sonnet"}
+          "anthropic/claude-opus-5-6"   {:claude "opus"}
+          "anthropic/claude-sonnet-5-6" {:claude "sonnet"}
           "anthropic/claude-haiku-5-5"  {:claude "haiku"}
           "openai-codex/gpt-6.3-astra"  {:codex "gpt-6.3-astra"}
           "openai-codex/gpt-6.2-sol"    {:codex "gpt-6.2-sol"}
@@ -59,8 +59,8 @@
          "feather" {:rank 4 :models [{:model "haiku"  :rank 1} {:model "gpt-luna"  :rank 1} {:model "qwen-dense" :rank 2}]}}
  :aliases {"qwen-dense"        "lemonade/Qwen3.8-27B-GGUF-Q4_K_M"
            "fable"             "anthropic/claude-fable-5-2"
-           "opus"              "anthropic/claude-opus-5-5"
-           "sonnet"            "anthropic/claude-sonnet-5-5"
+           "opus"              "anthropic/claude-opus-5-6"
+           "sonnet"            "anthropic/claude-sonnet-5-6"
            "haiku"             "anthropic/claude-haiku-5-5"
            "gpt-astra"         "openai-codex/gpt-6.3-astra"
            "gpt-sol"           "openai-codex/gpt-6.2-sol"
