@@ -248,7 +248,7 @@ When a session is known, `ot record create` also writes a `#+SESSION:` line for 
 
 `#+SPEC:` is a single keyword naming relevant specification documents, used in two contexts (disambiguated by file) and always carrying its value as a bare `[[proj:PATH]]` org link (repo-root relative, so the path is directly navigable in Emacs from TASKS.org and from records):
 
-- In `TASKS.org` it declares where the project's living specs live -- the *discovery input*: repeatable, optional, each value a `[[proj:PATH]]` link to a spec file or folder. See the org-plan skill for the discovery model (default root, implicit specs, rooted/transitive traversal).
+- In `TASKS.org` it declares where the project's living specs live -- the *discovery input*: repeatable, optional, each value a `[[proj:PATH]]` link to a spec file or folder. See [#`ot spec list`](#ot-spec-list) for the discovery model.
 - In a change-record it lists the specs relevant to that change (cite individual sub-specs). Whether each was actually impacted is a closeout determination recorded in `** Shipped`. `ot doctor` reconciles the list against git only as an advisory nudge:
 
 ```org
@@ -260,7 +260,7 @@ Use `#+NO_SPEC: true` when the project has no durable contract layer, the task i
 
 ## `ot spec list`
 
-`ot spec list` (alias `ot spec discover`) is a read-only report of the org-plan discovery traversal (see org-plan [../../org-plan/SKILL.md#Spec discovery (`#+SPEC:`)](../../org-plan/SKILL.md#spec-discovery-spec)): `#+SPEC:` roots declared in TASKS.org, or the default root `./design/SPEC.org` when none are declared; implicit specs (root `README.*`, `AGENTS.md`, the skills directory); folder roots expanded recursively; org `[[file:...]]`/`[[proj:...]]` links, Markdown `[text](path)` links, and org `#+INCLUDE:` directives all followed transitively with a visited-set cycle guard (external `http`/`https` targets are never followed). Complete segments `.git`, `.direnv`, `.devenv`, `.cache`, `node_modules`, `target`, `build`, `dist`, and `.next` are excluded. Candidates with a NUL byte are omitted. Invalid control-data targets yield non-fatal `spec-link-invalid` warnings with source and raw target, and `ot doctor` emits the same ordered warning finding. Prints the discovered path set with root provenance (e.g. `#+SPEC: ...`, `default root: ...`, `implicit: ...`, `link from ...`).
+`ot spec list` (alias `ot spec discover`) is a read-only report of the discovery traversal that org-plan uses: `#+SPEC:` roots declared in TASKS.org, or the default root `./design/SPEC.org` when none are declared; implicit specs (root `README.*`, `AGENTS.md`, the skills directory); folder roots expanded recursively; org `[[file:...]]`/`[[proj:...]]` links, Markdown `[text](path)` links, and org `#+INCLUDE:` directives all followed transitively, relative to the linking document (`[[proj:...]]` stays repo-root relative), with a visited-set cycle guard (external `http`/`https` targets are never followed). Complete segments `.git`, `.direnv`, `.devenv`, `.cache`, `node_modules`, `target`, `build`, `dist`, and `.next` are excluded. Candidates with a NUL byte are omitted. Invalid control-data targets yield non-fatal `spec-link-invalid` warnings with source and raw target, and `ot doctor` emits the same ordered warning finding. Prints the discovered path set with root provenance (e.g. `#+SPEC: ...`, `default root: ...`, `implicit: ...`, `link from ...`).
 
 `ot doctor` emits these task, change-record, and spec findings:
 

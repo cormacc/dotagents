@@ -64,6 +64,8 @@ Run the live smoke only from the repository root and from a Herdr-managed pane. 
 ORCH_LIVE_SMOKE=1 ORCH_LIVE_SMOKE_MODEL=<model> bb smoke-subagent
 ```
 
+The `context-modes` path has its own approval gate and limits: read [docs/context-smoke.md](docs/context-smoke.md) before you propose it.
+
 A smoke leg that tests inherited or forwarded context gives the child a task that appears nowhere in the inherited history, and requires an answer that only that context supplies, such as a generated code word.
 
 The live smoke starts an agent. Do not run it in CI. Maintainer rationale and smoke coverage notes are in `../design.org`.

@@ -4,6 +4,17 @@ Use these recipes from the root orchestrator. The root chooses context, validate
 
 For delegated delivery of an accepted Org change-record, use [org-execute](../../org-execute/SKILL.md). It composes these recipes with `org-plan` and `org-tasks`; the recipes below also apply to work without an Org plan.
 
+## Contents
+
+- Isolated Herdr investigations
+- Ordinary staged delegation
+- Independent regression-test authorship
+- Bounded decision review
+- Reference checkouts for read-only reviewers
+- Repeated measurements
+- Guard shared repository config and the devShell
+- Process retrospectives
+
 ## Isolated Herdr investigations
 
 Use this recipe for an authorised reproduction that needs a disposable server, not for ordinary delegation. Keep the vendored [Herdr skill](../../herdr/SKILL.md) unchanged.
@@ -119,24 +130,6 @@ Linked worktrees share the repository-local Git config in `$(git rev-parse --git
 4. The override changes what Git reads. It does not stop `git config <key> <value>` from writing the file: measured with git 2.56.0, the write succeeded and the file changed, while `git config --get` kept returning the override. The hash check in step 2 stays necessary.
 
 When children run a flake devShell whose `shellHook` writes to the repository (config, managed files, generated files), do not run `nix develop` many times concurrently or from an export directory. Enter it once from the worktree root, or capture `nix print-dev-env` once and source that file in each child command. The primary checkout normally enters the devShell through direnv and is not affected.
-
-## Guarded live context smoke -- approval required
-
-Do not run this smoke until the root explicitly approves a live provider request. It uses the existing guarded harness and requires a root Pi Herdr pane. The exact proposed invocation is:
-
-```sh
-HERDR_ENV=1 ORCH_LIVE_SMOKE=1 ORCH_LIVE_SMOKE_MODEL=openai-codex/gpt-6-luna bb smoke-subagent context-modes
-```
-
-The `context-modes` path exercises two fresh children (named and persona-less), then a fresh worker whose synthetic-only session is the source for both an inherited worker snapshot fork and a `scout` overlay fork, then two isolated measurements (headless and `--tab` monitor). The worker's first round only records a generated code word and publishes; a `continue` round then launches both forks. A fork inherits only completed turns, so both forks see that first round and nothing of the round that launched them. Each must report the code word, and the harness checks that the fork's own launch prompt has the synthetic task without the word. Seven model sessions is the intended count, not an enforced maximum; the worker session receives two assignments and the others one each: the worker can launch extra rounds before the post-hoc shape/count check rejects them. The fork source is the fresh worker session, not the root's live conversation; all assignments and the generated measurement treatment are synthetic. Both nested commands explicitly select the same approved model and require a matching `--print-prompt` preview before launch. The harness checks recorded `model`, `model-canonical` and native `model-args`, both fork treatments, source identity, captured terminal COMPLETE results and owner closure. Offline resolver checks confirm the proposed OpenAI model spelling and routing, not provider availability, authentication or live compliance. The reusable harness accepts its explicitly selected model; this proposal does not add a global provider restriction.
-
-Interactive waits are non-destructive budgets, not execution deadlines. With the current resolved roles, the fresh scout, persona-less child and scout overlay each have a 600000 ms wait budget; the bridge worker and inherited worker snapshot fork each have 1800000 ms. Each measurement collect has a 600000 ms wait budget, while only the two measurements have the generated 120000 ms hard execution limit (no tools or expected outputs). Direct children are started and recorded before one bounded collect for each round using their previewed budget. WAITING or pending returns end the smoke with outstanding recovery evidence; no automatic retry, extra collect, stop or force-close occurs. The bridge is instructed to retain pending fork IDs rather than continue spawning. Its own wait can expire before nested work finishes. These waits do not bound total session time or model consumption, and underlying CLI lifecycle calls do not have an overall deadline.
-
-The 120-character summary check is post-hoc validation of captured summaries, not a generation, output-token or monetary cap. There is no enforced token, money or total-session bound. Approval must accept these actual limits; no such approval is recorded here.
-
-Before each validation or cleanup, the harness accumulates task IDs, start/capture data, ledger provenance, measurement evidence paths and lifecycle dispositions in `<assignment-root>/.tmp/herdr-orch/context-smoke/<run-uuid>/manifest.json`. It retains the generated measurement configuration beside the manifest. A manifest flush failure stops the smoke before another leg, but retains in-memory recovery evidence and still attempts guarded cleanup for captured terminals; its structured failure names the manifest, persistence errors and accumulated evidence even when the file is stale. The success envelope and failure data name this recovery manifest. Earlier legs remain recorded after a later failure. Captured terminal failures and successes use the existing guarded close; only stopped, clean, owned measurement checkouts can be removed. Refusals are retained as recovery-required, not overridden. All descendants proved by the synthetic bridge's recorded session links are included even on bridge failure; they remain owned by their recorded parent session, so the root cannot directly close them. Use the recorded IDs and existing owner/orphan policy for recovery; do not bulk-close root/user peers. Copy required evidence before later scratch cleanup.
-
-This smoke is not CI and must not be run against private assignments, real project artefacts, secrets or a real parent conversation. No live consent is granted by this recipe.
 
 ## Process retrospectives
 

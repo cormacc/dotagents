@@ -2,6 +2,17 @@
 
 A change-record is an org file linked from a task by `#+IMPORT:`. It starts as a plan and becomes the durable record of what shipped. Prefer `ot record create <task-id>` to scaffold one; use `--mode retrospective` when creating it after work started or finished.
 
+## Contents
+
+- Section order
+- Section definitions: required, optional
+- Minimal skeleton
+- Optional section examples, and acceptance criteria citation
+- Spec keyword
+- Session keyword
+- `#+STATUS:` lifecycle
+- Subtask migration
+
 ## Section order
 
 `* Intent` → `* Summary` → optional `* User story` → optional `* Behavior` → optional `* Context` → `* Plan` → `* Implementation` → optional `* Validation` → optional `* Open questions`.
@@ -18,7 +29,7 @@ Required: `* Intent`, `* Summary`, `* Plan`, `* Implementation`. Optional sectio
 
 - `** Scope` (required) -- `*** In scope` and `*** Out of scope` lists. Both lists. Out-of-scope items prevent feature creep and feed the premortem ("are we sure we don't need X?").
 - `** Acceptance` -- the consolidated ISC (user-confirmed definition of done), grouped into `*** Core functionality`, `*** Edge cases`, `*** Anti-criteria`. See [../SKILL.md#Acceptance criteria](../SKILL.md#acceptance-criteria).
-- `** Decisions` -- strategic durable design choices that constrain future work, not every tactical coding call. Captures the chosen approach plus rejected alternatives bulleted underneath. When a decision knowingly conflicts with the project constitution (AGENTS.md + skills -- see [../SKILL.md#The project constitution](../SKILL.md#the-project-constitution)), record the conflict and rationale explicitly rather than silently diverging. An entry may end with a provenance label: `(settled: user-directed -- over <alternative>)` when the user chose between options shown to them, or `(settled: user-approved)` when the agent proposed with the tradeoff shown and the user assented. No label means agent-inferred. Labelling rules are in [../SKILL.md#Approach exploration](../SKILL.md#approach-exploration).
+- `** Decisions` -- strategic durable design choices that constrain future work, not every tactical coding call. Captures the chosen approach plus rejected alternatives bulleted underneath. When a decision knowingly conflicts with the project constitution (each `AGENTS.md` that applies, and the relevant skills), record the conflict and rationale explicitly rather than silently diverging. An entry may end with a provenance label: `(settled: user-directed -- over <alternative>)` when the user chose between options shown to them, or `(settled: user-approved)` when the agent proposed with the tradeoff shown and the user assented. No label means agent-inferred. Labelling rules are in [../SKILL.md#Approach exploration](../SKILL.md#approach-exploration).
 - `** Shipped` -- user-visible / protocol / code outcomes, populated as work lands. When a planned or discovered contract doc changes, prefix bullets with `ADDED`, `MODIFIED`, or `REMOVED` and name the contract doc. This is the post-hoc outcome, not the planning-time `#+SPEC:` declaration.
 - `** Gotchas` -- project-side surprises future implementers should not rediscover. Library/API/protocol facts belong in the relevant skill/reference when one exists.
 - `** Risks` -- drafted from premortem; durable risks considered and accepted. Distinct from `** Gotchas` (post-hoc surprise) and `* Open questions` (deferred-not-decided).
@@ -132,7 +143,7 @@ Acceptance criteria:
 - Concrete observable outcome.
 - Must not: side effect we want to prevent.
 
-See `src/services/AuthService.ts:15-40` for the existing pattern.
+See `src/services/AuthService.ts` `refreshToken` for the existing pattern.
 
 * Implementation
 - Tactical outcomes, tricky details, and maintenance context discovered while executing.
@@ -166,18 +177,28 @@ As a [role], I want [capability], so that [outcome].
 
 ### Acceptance criteria citation
 
-Optional: cite the spec clause and/or test a criterion depends on with a `→` suffix (`spec:[[proj:PATH]]`, `test:REF` and/or a runnable ``cmd:`COMMAND` ``). Cite tests by file path plus `deftest`/test name (optionally with a short quoted assertion anchor) rather than a bare line number, which drifts. See org-plan [../SKILL.md#Spec/test citation on acceptance criteria](../SKILL.md#spectest-citation-on-acceptance-criteria).
+An `** Acceptance` criterion may optionally cite the spec clause it satisfies and/or the test that asserts it, appended after the criterion text with a `→` separator: `spec:[[proj:PATH]]` and/or `test:` followed by a test reference. Prefer a stable test reference: the file path plus the `deftest`/test name, optionally with a short quoted source anchor from the assertion (`test/widget_test.clj` `dark-mode-render` `"is dark"`). Reserve a bare line number or range for cheap-to-re-derive one-off pointers -- it drifts silently as unrelated tests land above it. Both tokens are optional and independent; citing a spec without a test is fine for `*** Anti-criteria` (the anti-criterion itself is the evidence) but for `*** Core functionality` / `*** Edge cases` a spec-citing criterion should also cite a `test:` -- `ot doctor` nudges (never blocks) when one is missing. Citations are opt-in: an uncited criterion produces no finding.
 
 ```org
-*** Core functionality
 - [ ] Widget renders in dark mode → spec:[[proj:design/specs/theming.org]] test:`test/widget_test.clj` `dark-mode-render`
 ```
+
+A criterion may instead, or also, cite a runnable evidence command as `cmd:` followed by an inline-code command, for example ``cmd:`bb test-clojure widget-test` ``. Write it from the request when you draft the criterion, before the plan exists, so that later research or planning cannot narrow what it measures. The command must:
+
+- exit 0 only when the outcome holds;
+- measure the outcome itself, not a record that says it is done, such as a checkbox or table cell;
+- be read-only and self-contained: no tree mutation, no network, no state outside the repository;
+- be able to pass without a person, a paired device or another manual step.
+
+Use no `cmd:` when only a person can observe the outcome. A command that fails before implementation is expected. Closure verification runs each `cmd:`; see [closure.md](closure.md). For `ot doctor`, a `cmd:` counts as evidence in the same way as a `test:`.
+
+The `ot doctor` finding that this feeds is in [../../org-tasks/references/ot-cli.md#Spec keyword and checks](../../org-tasks/references/ot-cli.md#spec-keyword-and-checks).
 
 ## Spec keyword
 
 One keyword, `#+SPEC:`, used in two contexts (disambiguated by the file it appears in), always carrying a bare `[[proj:PATH]]` org link (repo-root relative, navigable in Emacs from both TASKS.org and records; the labelled `[[proj:PATH][label]]` form, bare non-link paths, and absolute/`..`-escaping paths are malformed):
 
-- In `TASKS.org` -- *discovery input*: zero or more repeatable declarations of where a project's living specs live (a spec file or a folder, recursive). Project-wide, not per-record. See org-plan [../SKILL.md#Spec discovery (`#+SPEC:`)](../SKILL.md#spec-discovery-spec) for the default root, implicit specs, and rooted/transitive discovery rules.
+- In `TASKS.org` -- *discovery input*: zero or more repeatable declarations of where a project's living specs live (a spec file or a folder, recursive). Project-wide, not per-record. See org-tasks [../../org-tasks/references/ot-cli.md#`ot spec list`](../../org-tasks/references/ot-cli.md#ot-spec-list) for the default root, implicit specs, and rooted/transitive discovery rules. An agent may also honour a `#+SPEC:` in gitignored `TASKS.local.org`; `ot doctor` checks only the `TASKS.org` declarations.
 - In a change-record -- *planning-time relevance declaration*: which individual specs from the discovered set are relevant to this particular change; `ot doctor` may nudge at closure if a listed spec is unchanged in git.
 
 Use repeated `#+SPEC:` declarations when work is expected to change durable behaviour, public APIs, protocols, domain models, or agent/operator workflow:
@@ -206,7 +227,7 @@ Opt out with `#+NO_SPEC: true`. See org-plan [../SKILL.md#Spec planning](../SKIL
 
 ## `#+STATUS:` lifecycle
 
-`#+STATUS:` is advisory only. Task-level state remains owned by org-tasks. Advance it manually as the record matures -- `Draft` while planning, `Review` when handing off for sign-off, `Accepted` once approved, `Active` during execution, `Complete` at closure. Nothing enforces these transitions. Leaving it at `Draft` is acceptable for solo work.
+`#+STATUS:` is advisory only. Task-level state remains owned by org-tasks. Advance it manually as the record matures -- `Draft` while planning, `Review` when handing off for sign-off, `Accepted` once approved, `Active` during execution, `Complete` at closure. Nothing enforces these transitions. Set `Accepted` when the user accepts the draft: `org-execute` delivers only an accepted record.
 
 | Status | Meaning |
 |--------|---------|

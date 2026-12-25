@@ -8,7 +8,9 @@
 | [[file:SKILL.md][SKILL.md]]                       | Delegation, trust, and pane-safety policy that an agent loads at runtime     |
 | [[file:references/traits.md][references/traits.md]]           | Trait store, admission bar, probing protocol, and their measured rationale   |
 | [[file:scripts/README.md][scripts/README.md]]              | CLI invocation and raw passthrough                                           |
-| [[file:references/workflow-recipes.md][references/workflow-recipes.md]] | Root-owned staged delegation, measurements, and approved live smoke          |
+| [[file:references/workflow-recipes.md][references/workflow-recipes.md]] | Root-owned staged delegation, reviews and measurements                      |
+| [[file:references/worktrees.md][references/worktrees.md]] | Worktree isolation, integration and teardown rules |
+| [[file:scripts/docs/context-smoke.md][scripts/docs/context-smoke.md]] | Approval-gated live smoke of the context modes, for maintainers |
 | [[file:scripts/AGENTS.md][scripts/AGENTS.md]]              | Maintainer tests, smoke, fixtures, and README regeneration                   |
 | [[file:scripts/docs/contract.md][scripts/docs/contract.md]]       | Every mechanical contract                                                    |
 
@@ -44,7 +46,7 @@ The parent owns both ends of a round: it chooses where the child works, and it o
 
 The parent integrates. =oh= never merges, rebases, pushes, or commits in the shared checkout, and deletes a branch only on request after integration. Isolation keeps concurrent writers out of each other's index, but does not prove that their edits compose, so remeasure the combined tree. =orch/*= branches stay until the parent integrates them and runs =oh worktree remove --branch=, or deletes them.
 
-[[file:references/workflow-recipes.md][references/workflow-recipes.md]] shows root-owned staging, independent validation, repeated headless measurements, evidence retention and the gated live context smoke.
+[[file:references/workflow-recipes.md][references/workflow-recipes.md]] shows root-owned staging, independent validation, repeated headless measurements and evidence retention. The gated live context smoke is in [[file:scripts/docs/context-smoke.md][scripts/docs/context-smoke.md]].
 
 [[file:scripts/docs/contract.md]] section 'Worktree reconciliation and teardown' gives the reconciliation shape, the removal guards, and recovery after =.tmp/= is cleared before a child publishes. Section 'Close' gives the close guards.
 

@@ -1,5 +1,7 @@
 # `oh` contract
 
+Contents: Preconditions; Start and prompt outcomes; Home view; JSON output; Environment; Checkout target resolution; Persona discovery; Model resolution; Roster; Usage; Ledger and completion; Worktree reconciliation and teardown; Close; Poke; Orphans; Continue; Fan-in; Pruning; Retention; Parent push; Delivery watcher; Artifact links; Retro gating; History compaction guidance; Timeout resolution; Context modes; Pi fork adapter; Pi measurement adapter; Spawn gating; Labels and geometry; Placement.
+
 ## Preconditions
 
 The supported runtimes are Herdr TUI and herdr-app over local herdr-core (`hc`). Delegation requires `HERDR_ENV=1` or `HC_TERMINAL_ID`, qualified by the caller gate below. The verbs, flags, ledger and `herdr-orch/v1` envelopes have one meaning across runtimes. Native operations implement that contract; they do not select a different delegation workflow.
