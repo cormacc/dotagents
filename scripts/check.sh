@@ -32,8 +32,7 @@ done
 printf '\n==> section references resolve\n'
 scripts/check-section-links.bb \
   --exclude skills/herdr/ \
-  --exclude skills/gitlab-cli-skills/ \
-  --exclude skills/convert-documents-to-markdown/
+  --exclude skills/gitlab-cli-skills/
 
 printf '\n==> skill frontmatter validation\n'
 scripts/validate-skills.bb

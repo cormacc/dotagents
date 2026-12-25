@@ -54,7 +54,7 @@ Find the expected load in the repository (README, deployment or build configurat
 
 Run the narrowest relevant tests, type checks, linters, or reproduction commands. Report the commands and the failures. A passing suite does not prove correctness. Check whether the tests assert the changed semantics. Do not claim a failure unless you reproduce it or trace a concrete reachable path.
 
-A must-not assertion can pass without exercising the guard that it claims to prove. This happens when setup or ordering already excludes the case, when an overlapping general guard fires first, or when a fixture logs a flag but does not honour it. For load-bearing negative guarantees only, break the guarded condition, confirm that the focused test fails, then restore the condition.
+A must-not assertion can pass without exercising the guard that it claims to prove. This happens when setup or ordering already excludes the case, when an overlapping general guard fires first, or when a fixture logs a flag but does not honour it. For load-bearing negative guarantees only, break the guarded condition in a disposable copy under the repository's scratch directory, never in the reviewed tree, and confirm that the focused test fails.
 
 **A guard is unverified until you see its trigger fire.** Three shapes recur. All of them look correct and pass a green suite:
 

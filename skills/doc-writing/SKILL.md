@@ -22,7 +22,7 @@ Precedence: a project's own `AGENTS.md` conventions override this skill. Do not 
 The standalone-document rules below do not apply here. In particular, follow the code's line length: comments and docstrings are hard-wrapped like the code around them.
 
 - Follow the language's docstring format. Language skills hold the detail, for example the `clojure` skill's `references/idioms.md`.
-- A docstring states the contract: what the function takes, returns, throws and changes. It does not describe the implementation. Update it in the same change as the code.
+- A docstring gives only the part of the contract that the name and signature do not make clear, for example units, nil handling, exceptions or side effects. It does not describe the implementation. Update it in the same change as the code.
 - A comment says why: a constraint, a non-obvious decision, a trap. Do not restate what the next line does.
 - Describe the current code, not its history. Do not write "now", "previously" or "was changed to"; version control holds the history.
 - Mark a deliberately accepted limit with a `known-limit:` comment that names the limit and the trigger to revisit it.

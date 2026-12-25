@@ -24,12 +24,12 @@ This is not a formal test suite. It is a visual check that the page is correct.
 
 ### Getting Started
 
+Load the **chromium** skill first. It is the command and workflow reference, and says how to load the `browser_*` tools.
+
 1. Use `browser_tabs` to inspect the available tabs.
 2. Use `browser_nav` to open the target URL when necessary.
 3. Use `browser_inspect` or `browser_eval` to understand the page structure before you interact with it.
 4. Use `browser_screenshot` to verify the visual state.
-
-Load the **chromium** skill. It is the command and workflow reference.
 
 ---
 
@@ -79,7 +79,7 @@ Test at the key breakpoints:
 | Tablet  | 768   | 1024   |
 | Desktop | 1280  | 800    |
 
-When the app supports responsive test controls, use `browser_eval` to set the viewport dimensions through the page. Otherwise, resize the visible browser window manually. Capture each target size with `browser_screenshot`, and report the dimensions that you actually tested.
+For each size, call `browser_viewport` with `width` and `height`, then `browser_screenshot`. When you finish, call `browser_viewport` with `clear: true`, because the override stays on the tab. Report the sizes that you tested.
 
 Use your judgement. Not every page needs all breakpoints.
 
@@ -154,6 +154,5 @@ Before you write the report, restore any page state that you changed for testing
 ## Tips
 
 - **Take many screenshots.** Take one before and one after each interaction.
-- **Use accessibility snapshots** to understand the structure.
 - **Test the main path first.** Test the basic flow before edge cases.
 - **Use common sense.** Not every page needs all breakpoints and dark mode.

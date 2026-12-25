@@ -49,7 +49,7 @@ Format: `<type>[(scope)][!]: <description>` followed by an optional body and foo
 
 ## Merge request descriptions
 
-The same body rules apply to an MR (or PR) description. Reviewers read the individual commits for detail; the description gives only the shape of the change.
+The same body rules apply to an MR (or PR) description, except the 72-character wrap: write one line for each paragraph and list item. Reviewers read the individual commits for detail; the description gives only the shape of the change.
 
 - Title: the change in plain words, not a conventional-commit subject.
 - Open with one short paragraph: what changed and why. Link the change-record.
@@ -89,16 +89,11 @@ MR description:
 ```
 Dispatch async effect continuations from one interceptor
 
-Async effects used to dispatch their own :then, and some also handled their
-own :on-error. Both continuations now live in one nexus interceptor: an effect
-returns its promise, and the interceptor does the rest. Design and decisions:
-design/log/2026-10-06-async-effect-interceptor.org.
+Async effects used to dispatch their own :then, and some also handled their own :on-error. Both continuations now live in one nexus interceptor: an effect returns its promise, and the interceptor does the rest. Design and decisions: design/log/2026-10-06-async-effect-interceptor.org.
 
 `error-dispatch-interceptor` is renamed `async-effect-interceptor`.
 
 Additional changes
-- A datahike connect failure is notified as :datahike.fx/connect, not
-  :datahike/connect.
-- The webserial and webbluetooth wrappers return promises instead of taking
-  :on-success/:on-error callbacks, for consistency.
+- A datahike connect failure is notified as :datahike.fx/connect, not :datahike/connect.
+- The webserial and webbluetooth wrappers return promises instead of taking :on-success/:on-error callbacks, for consistency.
 ```

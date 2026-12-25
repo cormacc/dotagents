@@ -34,6 +34,8 @@ openclaw:
 
 # GitLab CLI Skills
 
+> Examples in this skill can be wrong for the installed version. Run `glab <command> --help` before you use a flag or subcommand from it. If the help is for the parent command, the subcommand does not exist.
+
 Comprehensive GitLab CLI (glab) command reference and workflows.
 
 ## Quick start

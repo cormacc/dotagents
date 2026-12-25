@@ -61,9 +61,9 @@ Jira workflows silently ignore tokens that match neither -- a task that carries 
 Prefer `#+JIRA_CLOUDID` from the file. If absent:
 
 1. Call `getAccessibleAtlassianResources` (pi: `mcp__atlassian__getAccessibleAtlassianResources`).
-2. Pick the resource whose `url` field equals the base URL derived from `#+LINK: jira .../browse/%s`. The same site can be listed more than once (once per scope set), so de-duplicate by `id`.
-3. Without a `#+LINK: jira` base URL, use the only distinct `id`; with several, ask the user to set `#+JIRA_CLOUDID`.
-4. Use the `id` as the `cloudId` for subsequent calls.
+2. Read `data.resources[]` and pick the resource whose `url` field equals the base URL derived from `#+LINK: jira .../browse/%s`. The same site can be listed more than once (once per scope set), so de-duplicate by `cloudId`.
+3. Without a `#+LINK: jira` base URL, use the only distinct `cloudId`; with several, ask the user to set `#+JIRA_CLOUDID`.
+4. Use that `cloudId` for subsequent calls.
 
 ## Requirements exploration
 

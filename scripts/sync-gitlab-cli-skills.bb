@@ -154,6 +154,17 @@
                     (println "re-applied local router description")
                     [:router-description]))))))
 
+;; Local override: some upstream examples name flags and subcommands that glab lacks.
+(def help-note
+  "> Examples in this skill can be wrong for the installed version. Run `glab <command> --help` before you use a flag or subcommand from it. If the help is for the parent command, the subcommand does not exist.")
+
+(let [f (fs/file (fs/path candidate "SKILL.md"))
+      heading "# GitLab CLI Skills\n"
+      before (slurp f)]
+  (when-not (str/includes? before heading) (die "router heading changed -- cannot place the --help note"))
+  (spit f (str/replace-first before heading (str heading "\n" help-note "\n")))
+  (println "added the --help note"))
+
 (spit (fs/file (fs/path candidate ".vendor.edn"))
       (with-out-str
         (pp/pprint {:source (format "https://github.com/%s" (:repo opts))
@@ -161,7 +172,7 @@
                     :commit commit
                     :synced (str (java.time.LocalDate/now))
                     :layout :nested-router
-                    :local-overrides overrides
+                    :local-overrides (conj overrides :router-help-note)
                     :sync-command "scripts/sync-gitlab-cli-skills.bb --apply"})))
 
 ;; Report the candidate diff before replacing anything.
