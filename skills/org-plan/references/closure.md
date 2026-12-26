@@ -6,7 +6,7 @@ Record closure is not itself a retro trigger, but it is the checkpoint to check 
 
 ## Refresh
 
-1. Refresh `* Summary` so the effort line, `** Scope`, `** Shipped`, and `** Gotchas` reflect what actually landed. Compare `#+SPEC:` with actual `ADDED` / `MODIFIED` / `REMOVED` shipped bullets; include any discovered contract impact that was missed during planning.
+1. Refresh `* Summary` (format: [change-record-format.md#Section definitions](change-record-format.md#section-definitions)) so the effort line, `** Scope`, `** Shipped`, and `** Gotchas` reflect what actually landed. Compare `#+SPEC:` with actual `ADDED` / `MODIFIED` / `REMOVED` shipped bullets; include any discovered contract impact that was missed during planning.
 2. Verify each item in `** Acceptance` (the consolidated ISC) and every anti-criterion. Run each `cmd:` evidence command against the final tree from the repository root; a non-zero exit fails its criterion. A criterion the work reversed rather than met is recorded as reversed, with its date and reason, not deleted -- a record that silently drops a bar reads as though it met one. Relaxing a criterion you authored after your own work failed it needs independent review before closure.
    If a `* Validation` section exists, refresh it to match what actually ran; drop it if it has decayed to just "the suites pass" (an implicit pre-merge requirement).
 3. Ensure every `#+SPEC:` path was reviewed and updated when needed, or explain why the spec was relevant but unchanged -- update the impacted spec files themselves (not just the declaration) to reflect the change scope before marking `DONE`.

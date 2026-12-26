@@ -1,5 +1,7 @@
 # `ot` CLI reference
 
+Contents: install; machine output; common commands; task bodies; status transitions; tags; headings; moving; blockers and issues; removing and pruning; archiving; interactive TUI; root resolution; change-record scaffolding; session references; spec keyword and checks; `ot spec list`.
+
 `ot` is the Babashka org-tasks protocol engine under `skills/org-tasks/scripts/`. It owns durable graph reads and writes: parsing, serialization, setupfile/link resolution, lifecycle writes, archive mechanics, selection, linked issues, blockers, handoff notes, section reads, summary scans, change-record scaffolding, and a standalone terminal task browser.
 
 Bare `ot` launches the standalone TUI when an interactive terminal is available. `ot --help`, `ot -h`, and `ot help` render the command index; `ot <command> --help` (or `ot help <command>`) renders that command's specific options plus the globals. Bare non-TTY `ot` and bare `ot --format json` emit the persisted selected-task JSON envelope without launching the TUI.
@@ -143,6 +145,18 @@ Inbound task blockers prevent removal with `inbound-blockers`. Pass `--prune-blo
 
 `ot blocker prune --dry-run` reports unresolved explicit `task:` and legacy bare-full-UUID blockers across the active graph. `ot blocker prune --yes` removes only those entries; valid or ambiguous task references and human, URL, Jira, and other blockers remain. Both commands use compact `org-tasks/v1` envelopes and the global `--dry-run`.
 
+## Archiving
+
+Only top-level `DONE` and `CANCELLED` tasks can be archived. `ot archive <id> --yes` moves the subtree to `TASKS.archive.org` and keeps its ID, content, LOGBOOK and import link. A relative link is rewritten so that it still names the same record from the new file; `unarchive`, `publish` and `unpublish` do the same. To reopen a restored task, use `ot status`.
+
+Native Emacs `org-archive-subtree` may leave `#+SELECTED:` pointing at the archived active subtree because that local keyword is outside the archived file. Queries stay read-only: use `ot selected`/`ot doctor` to observe it, then `ot select --clear-stale` to atomically clear only an unresolved pointer. Normal `ot archive` already clears a selected archived subtree itself.
+
+`ot archive` leaves unrelated imported records byte-identical and does not write them. Its write set is limited to the task's source file, the archive, its own linked record for the parent-link rewrite, and `TASKS.local.org` when clearing a selection inside the archived subtree. Archiving the source file's last task still removes that task; `--dry-run` writes nothing.
+
+`ot show <id>` resolves only the active graph (`TASKS.org`, local tasks, and linked imports), so a successfully archived id returns `unknown-task`. Verify archive visibility with `ot scan --scope archived --format json`; use `ot unarchive` when the archived subtree itself must be restored for active-graph inspection or mutation.
+
+`ot unarchive <id>` resolves exact IDs and unique prefixes from `TASKS.archive.org` only. It restores the archived subtree into an existing shared `TASKS.org` level-1 section, preferring explicit `--section` over the `:ARCHIVE_OLPATH:` stamped by `ot archive`; legacy entries and roots archived from a file-level `#+IMPORT:` record carry no `:ARCHIVE_OLPATH:`, so they require `--section` rather than being guessed. It removes `:ARCHIVED:` / `:ARCHIVE_OLPATH:`, reverses a matching linked record parent from `archive:` to `task:`, and does not change status, `CLOSED:`, or LOGBOOK. `--dry-run` reports the source, destination, section, and proposed parent rewrite without writing.
+
 ## Interactive TUI
 
 Bare `ot` on an interactive terminal launches the standalone task browser. It is harness-agnostic: any human or agent with a TTY can use it -- no pi extension required. The pi tasks extension is a pi-specific overlay with the same currently-exposed key map; both surfaces dispatch their exposed mutations through the same `ot` commands (`status --cycle`, `priority --cycle`, `select`, `archive`, and others). Both expose removal on `D`: the standalone TUI previews the impact and requires a second `D` on the same cursor task, while pi uses its modal confirmation. Confirmed `D` removal requests inbound-blocker pruning; neither UI exposes a separate blocker-prune key.
@@ -169,14 +183,6 @@ Key map:
 | `Ctrl-d` / `Ctrl-u` | scroll details pane |
 | `Esc` / `Alt-t` | quit |
 
-Native Emacs `org-archive-subtree` may leave `#+SELECTED:` pointing at the archived active subtree because that local keyword is outside the archived file. Queries stay read-only: use `ot selected`/`ot doctor` to observe it, then `ot select --clear-stale` to atomically clear only an unresolved pointer. Normal `ot archive` already clears a selected archived subtree itself.
-
-`ot archive` leaves unrelated imported records byte-identical and does not write them. Its write set is limited to the task's source file, the archive, its own linked record for the parent-link rewrite, and `TASKS.local.org` when clearing a selection inside the archived subtree. Archiving the source file's last task still removes that task; `--dry-run` writes nothing.
-
-`ot show <id>` resolves only the active graph (`TASKS.org`, local tasks, and linked imports), so a successfully archived id returns `unknown-task`. Verify archive visibility with `ot scan --scope archived --format json`; use `ot unarchive` when the archived subtree itself must be restored for active-graph inspection or mutation.
-
-`ot unarchive <id>` resolves exact IDs and unique prefixes from `TASKS.archive.org` only. It restores the archived subtree into an existing shared `TASKS.org` level-1 section, preferring explicit `--section` over the `:ARCHIVE_OLPATH:` stamped by `ot archive`; legacy entries and roots archived from a file-level `#+IMPORT:` record carry no `:ARCHIVE_OLPATH:`, so they require `--section` rather than being guessed. It removes `:ARCHIVED:` / `:ARCHIVE_OLPATH:`, reverses a matching linked record parent from `archive:` to `task:`, and does not change status, `CLOSED:`, or LOGBOOK. `--dry-run` reports the source, destination, section, and proposed parent rewrite without writing.
-
 `r` opens a one-line prompt (standalone TUI) or Pi's editor (pi overlay), prefilled with the cursor task's title. A blank or unchanged title, or `Esc`, cancels without a write; otherwise both browsers send the trimmed title to `ot retitle` and show its validation error if it refuses.
 
 `m` opens a relation picker followed by a same-file task destination picker, or an input for an existing section name. The task list excludes the source subtree. `Enter` confirms a choice; `Esc` cancels without a move. Both browsers send the chosen destination to `ot move`, refresh the graph and retain the cursor task where possible. The core CLI validates the destination again before writing.
@@ -199,7 +205,7 @@ External task, local selection and imported-plan edits refresh without reopening
 
 ## Root resolution
 
-`ot` resolves the project root from explicit `--root` first. Without `--root`, it starts at the process current working directory and walks parent directories to the nearest `TASKS.org`, falling back to the current directory when none exists. The walk continues to the filesystem root. The nearest ancestor may be outside `$HOME`.
+`ot` resolves the project root from explicit `--root` first. Without `--root`, it starts at the process current working directory and walks parent directories to the nearest `TASKS.org`, falling back to the current directory when none exists. The walk continues to the filesystem root. The nearest ancestor may be outside `$HOME`. `ot init` follows the same rule: inside an existing project it adds missing protocol files at the ancestor. To start separate task memory for a sub-project, pass `--root .`.
 
 The in-tree, directory-symlink, and bare-skill launchers preserve the caller's working directory. A relative `--root` therefore resolves from that caller directory in every launcher form.
 

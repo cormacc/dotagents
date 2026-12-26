@@ -85,9 +85,13 @@ The active task is stored in gitignored `TASKS.local.org`:
 
 Absent file or empty value means no selection. `TASKS.local.org` may also contain task headings and imports that remain local until `ot publish` moves them to `TASKS.org`.
 
+## Editing by hand
+
+If a script rewrites line prefixes in a task subtree, exclude the `:PROPERTIES:` and `:LOGBOOK:` drawers. Their entries also begin with `- `, so a pattern such as `(?m)^- ` silently rewrites the logged state transitions. Run `ot doctor` after each repair.
+
 ## Line wrapping
 
-Do not hard-wrap prose in generated or edited org task files. Each paragraph is one logical line. Editors should soft-wrap visually. Keep natural line breaks in code/quote/example blocks, tables, drawers, `#+KEYWORD:` lines, and one-list-item-per-line lists. When touching old hard-wrapped prose, unwrap only the paragraph you are already editing.
+Do not hard-wrap prose in generated or edited org task files. Each paragraph is one logical line. Editors should soft-wrap visually. Keep natural line breaks in code/quote/example blocks, tables, drawers, `#+KEYWORD:` lines, and one-list-item-per-line lists. When touching old hard-wrapped prose, unwrap only the paragraph you are already editing. A script that unwraps a whole file is in [../../doc-writing/SKILL.md#Line wrapping](../../doc-writing/SKILL.md#line-wrapping).
 
 ## Extension points and non-goals
 

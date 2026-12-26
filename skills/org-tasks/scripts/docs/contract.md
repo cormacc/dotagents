@@ -1,6 +1,6 @@
 # `ot` machine-output contract
 
-This document defines the JSON / EDN contract for `ot --format json|edn` and its consumers. Compatibility policy belongs to [../../SKILL.md#Compatibility policy](../../SKILL.md#compatibility-policy).
+This document defines the JSON / EDN contract for `ot --format json|edn` and its consumers. Compatibility policy belongs to [../AGENTS.md](../AGENTS.md) section 'Invariants (verify before committing)'.
 
 ## Schema version
 
