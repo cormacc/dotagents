@@ -64,7 +64,7 @@ Herdr personas resolve project (`<git-root>/.agents/subagents/`), then home (`~/
 
 #### The pi-settings clean filter
 
-Pi writes runtime keys into the tracked `pi/settings.json`. A clone-local git clean filter removes `lastChangelogVersion`, `extensionChangelogVersions`, `deviceId` and `radiusIntroShown` when you stage the file. `defaultProvider` and `defaultModel` stay tracked; Pi saves them only on Ctrl+S in `/model`.
+Pi writes runtime keys into the tracked `pi/settings.json`. A clone-local git clean filter removes them when you stage the file; [install-git-filter.sh](install-git-filter.sh) lists the keys. `defaultProvider` and `defaultModel` stay tracked; Pi saves them only on Ctrl+S in `/model`.
 
 Run `./install-git-filter.sh` once in each clone (Home Manager activation does this). It needs `jq`. `git stash`, `git reset --hard` and `git checkout -- pi/settings.json` restore the committed copy, without the removed keys.
 
