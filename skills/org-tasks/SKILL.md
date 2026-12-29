@@ -22,7 +22,7 @@ Use the `ot` CLI for every operation that it supports. Do not hand-edit IDs, sta
 ```shell
 # Resume and inspect
 ot selected --format json       # {"selected": null} and exit 0 when nothing is selected
-ot list --status-filter STARTED --format json   # {root, selectedId, count, rows}
+ot list --status-filter STARTED --format json   # {root, selectedId, count, rows}; each row has id, parentId, status, priority, summary
 ot show <id>                    # includes the task body
 ot ready <id>                   # read the output: it exits 0 when the task is not ready
 ot section <record> Summary --format json
@@ -49,6 +49,7 @@ ot archive <id> --yes
 
 `ot --help` lists the other commands. Before you use `move`, `remove`, `blocker prune`, `unarchive`, `tag`, `spec list` or `tui`, read its section in [references/ot-cli.md](references/ot-cli.md). JSON schemas are in [scripts/docs/contract.md](scripts/docs/contract.md).
 
+- JSON output holds its data under `.result`, for example `.result.rows[].summary`.
 - Commands accept a full UUID or a unique prefix of at least four characters. They also find tasks inside imported records, and write to the file that owns the task.
 - `ot create` prints the new ID (`.result.id` in JSON). If you cannot parse its output, do not run it again: the task exists, and a second run makes a duplicate.
 - Write a full UUID into a link or a blocker only from a `:CUSTOM_ID:` that you read in the same command, for example `ot show <prefix> --format json | jq -r .result.task.id`. Never retype it or extend it from a prefix.

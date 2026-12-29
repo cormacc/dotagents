@@ -46,6 +46,28 @@ pi-anthropic-auth 3.7.0 (gotgenes/pi-anthropic-auth#91) adds an `entrypoint` key
 :END:
 On 2026-12-11 we evaluated conao3/rust-cljember (v0.6.2, Apache-2.0, flake `github:conao3/rust-cljember`) and deferred it. Gap it fills: `test run-changed` (reloads changed namespaces in topological order and runs only affected tests plus `clj-kondo` on a managed warm nREPL) and `code slice` (zero-JVM tree-sitter call graph and `:kw` flow). `clojure_eval`, `clojure_find_nrepl_port`, `clojure_paren_repair` and `lsp` already cover the rest. Reasons for deferral: (1) the repository was created on 2026-12-09, with 0 stars, one author plus a Devin bot, and 5 releases in about 18 hours; (2) the benchmarks are self-reported and not reproduced; (3) by default it attaches to an existing `.nrepl-port` (`src/daemon.rs`, the `discover_dot_nrepl_port` call) and reloads namespaces in the user editor REPL unless `--fresh-session` is given; (4) `agent init-config` supports only `--target claude|codex|gemini`, and its hooks read Claude Code `tool_input` JSON, so pi needs an adapter; (5) `agent hook-pre-bash` blocks cold `clojure`/`lein`/`bb` test runs, which conflicts with workflow step 3 of `skills/clojure/SKILL.md`; (6) `deps.edn` only, with no Leiningen, `bb.edn` or CLJS-only namespace support. Re-evaluate when: the project has several months of maintained releases with a stable CLI, or independent users or reproduced benchmarks exist, or Babashka/shadow-cljs support lands. Proposed adoption if accepted: install through a flake input, and add an optional entry to `skills/clojure/references/tool-guide.md` for affected-test runs that always passes `--fresh-session`; do not install its hooks. Acceptance: a measured comparison against our current workflow on one local `deps.edn` project, and a decision to adopt or cancel.
 
+** TODO Show path-attached notes to an agent before it edits the file :pi:
+:PROPERTIES:
+:CUSTOM_ID: 5726d1a6-489d-4c72-a77a-f2a50f5907d8
+:CREATED: [2026-12-29 Tue 11:22]
+:END:
+:LOGBOOK:
+- Created [2026-12-29 Tue 11:22]
+:END:
+A gotcha about one file reaches an agent only if it is in an always-loaded AGENTS.md, or if the agent finds the relevant record. Desired outcome: a short note recorded against a file path is shown to an agent that is about to edit that file, so that file-specific lessons do not add to the fixed context of every session.
+
+Idea from [[https://github.com/badmonkeyai/agentspaces-pws][AgentSpaces PWS]], which shows the notes that carry a file's path before a session edits that file. Borrow the idea only: its peer-to-peer store, resident, hooks and MCP server are not wanted here.
+
+Candidate approach, not yet designed: a small pi extension that reads a tracked notes file in the project.
+
+To settle in planning:
+- Whether a nested AGENTS.md or a comment in the file already meets the need. Collect real cases from RETROLOG.org first.
+- Whether the pi extension API can show a note to the model before the edit runs, or only with the edit result.
+- Storage format, and matching by exact path or by glob.
+- How a note becomes stale and who removes it, including after a file is renamed.
+- A limit on note length, and at most one display of each note in a session.
+- Whether Claude Code and Codex children need the same behaviour.
+
 * Improvements
 
 ** TODO [#C] Claude Code and Codex UserPromptSubmit trait adapters :herdr_orch:
@@ -202,16 +224,6 @@ The value is fewer compactions, not price. pi compacts near 240k on a 256K windo
 - Idle trigger: it assumes the prompt cache has expired after `cacheTtlSeconds`. llama.cpp is believed to keep a slot's prefix until another request uses the slot, with no TTL; unverified, and Lemonade not checked. If so, the idle trigger causes avoidable re-prefills; a large `cacheTtlSeconds` disables it.
 - Proxy measurement available now: replay the Opus sessions with `effectiveContextCap` near 256000 and count requests over 240k with and without masking. It gives no local prefill time.
 
-** TODO Trim the skills catalogue in the system prompt :skills:
-:PROPERTIES:
-:CUSTOM_ID: 8c23022c-75db-4c4e-8110-2af731046a06
-:CREATED: [2026-12-10 Thu 20:28]
-:END:
-:LOGBOOK:
-- Created [2026-12-10 Thu 20:28]
-:END:
-From the measurement in [[plan:2026-12-10-harness-improvements-from-jev-note.org]]: the available-skills list is 20,671 of 49,035 system-prompt characters, the largest fixed item on every request. Shorten skill descriptions without loss of trigger accuracy, or load some skills only in matching projects.
-
 ** TODO [#C] Report vendored skill faults upstream: glab examples and the hosted OCR instruction :skill:gitlab_cli_skills:
 :PROPERTIES:
 :CUSTOM_ID: 542b8171-eef4-46a6-8cd8-d4645a0ec612
@@ -333,3 +345,43 @@ Origin:
 
 Evidence:
 Wide retro of the Connect portal, window 2026-12-09..2026-12-17: 4 of 6 batches, about 170 calls. One branch split reintroduced a removed button until the user asked why; two stash pops conflicted and files were restored from backups; the user corrected the stacked-branch rewrite scope twice.
+
+** TODO nested-context: do not block an edit of a file that pi already loaded as context :ext:nested_context:
+:PROPERTIES:
+:CUSTOM_ID: dfa2fa21-3fb6-4e30-acc5-97534dca7ed2
+:CREATED: [2026-12-29 Tue 12:35]
+:END:
+:LOGBOOK:
+- Created [2026-12-29 Tue 12:35]
+:END:
+The nested-context extension blocks the first write under a directory with a nested context file. It does not compare that file with the context files that pi already loaded. `home/AGENTS.md` is also the global `~/.pi/agent/AGENTS.md` through a symlink, so its text is delivered twice and the edit must be issued again. Desired outcome: skip a nested file whose real path is a context file that pi has already loaded. Settle first how an extension can learn which files pi loaded.
+
+Origin:
+- cwd: /home/cormacc/dotfiles/agents
+- git: git@github.com:cormacc/dotagents.git @ main
+- timestamp: [2026-12-29 Tue 12:35]
+- sender: agent
+
+Evidence:
+In the 2026-12-29 wide retro, an edit of `home/AGENTS.md` was blocked as unseen, and its whole edit batch was issued again. `governingContextFiles` in `pi/extensions/nested-context/discovery.ts` selects files by directory and Git tracking only.
+
+** TODO herdr-orch: write the upstream review procedure beside the API reviews table :skill:herdr_orch:
+:PROPERTIES:
+:CUSTOM_ID: 4fb2a05f-68c1-470f-a049-bd297e0e189a
+:CREATED: [2026-12-29 Tue 12:35]
+:END:
+:LOGBOOK:
+- Created [2026-12-29 Tue 12:35]
+:END:
+A review of new pi, herdr-app, herdr-core or Herdr releases starts each time by finding the installed versions, the source locations, the scope of the last review and the checks to run. Desired outcome: a short procedure in `skills/herdr-orch/design.org`, section 'API reviews', that gives for each upstream where to read the installed version and changelog, which checks to run, and what to record. `pi/skills/ext-dev/SKILL.md` already says how to find the installed pi package: link to it.
+
+Include a way to type-check the extensions against another pi SDK version without a change to the tracked root manifests.
+
+Origin:
+- cwd: /home/cormacc/dotfiles/agents
+- git: git@github.com:cormacc/dotagents.git @ main
+- timestamp: [2026-12-29 Tue 12:35]
+- sender: agent
+
+Evidence:
+In the 2026-12-29 wide retro, scouts counted about 40 calls in one review session and at least 10 in another on these steps. One session changed the root manifests to type-check against a new pi SDK, and then restored them.

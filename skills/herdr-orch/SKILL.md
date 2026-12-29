@@ -21,6 +21,7 @@ OH="<skill-dir>/scripts/oh"
 ```
 
 - Give the complete UUID from the latest `run`, `start` or `continue` of that child. `oh` does not resolve prefixes.
+- Run `oh task start` or `run` from the directory where the child must work: the child starts there, and its artifacts go there.
 - `oh` adds the persona, identity and publication instructions to your assignment. Do not write them yourself. Use `--prompt-extra` for an exceptional constraint, and `--print-prompt` to preview without a launch.
 
 ## Roster and routing

@@ -14,6 +14,9 @@ This file defines project rules for agents that work on this repository. It does
 - Pi rewrites tracked `pi/settings.json` at runtime. The clone-local `pi-settings` clean filter strips the volatile keys during staging. README.md documents the filter.
 - If the volatile keys appear in a diff, the filter is not installed. Run `./install-git-filter.sh`. Do not manually revert `pi/settings.json`.
 
+## Tests
+- Add a test only for a contract or regression that no existing test covers. Do not add variants of a covered case.
+
 # Prose conventions
 ## Line wrapping
 - Apply [home/AGENTS.md#Prose](home/AGENTS.md#prose) to repository-owned prose.

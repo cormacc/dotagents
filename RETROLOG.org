@@ -642,3 +642,37 @@ Three sessions spent about 3 to 5 calls each on =.result.tasks= or =.title= befo
 :SIGNAL: Sessions read library source through =clojure.java.io/resource= and run ad-hoc scripts with the test runner's aliases.
 :END:
 The Connect portal wide retro (2026-12-09..2026-12-17) found about 60 calls in about 10 sessions spent finding and unzipping nexus, replicant, reitit and shadow-cljs jars, and about 35 calls building classpaths. =(clojure.java.io/resource "nexus/core.cljc")= in the shadow-cljs JVM nREPL resolved the pinned nexus, replicant, reitit-frontend and shadow-cljs jars.
+
+* 2026-12-29 Tue -- wide retro
+
+** Wide retro
+:PROPERTIES:
+:KIND: wide-run
+:WINDOW: 2026-12-11..2026-12-29
+:END:
+
+** Tooling quick reference (org-tasks) -- ot JSON shapes
+:PROPERTIES:
+:KIND: miss
+:PREVENTS: calls spent guessing =ot= JSON field paths
+:SIGNAL_SOURCE: pi/claude-opus-5-6
+:END:
+A session read =.rows[].title= from =ot list= instead of =.result.rows[].summary=, and had to query again. The 2026-12-10 rule had named the row fields in the skill body, but the reorganisation in =cacc769= removed them, so the failure is a lost rule and not an ignored one. The fields were restored, with the =.result= envelope.
+
+** Tests (dotagents AGENTS.md)
+:PROPERTIES:
+:KIND: rule
+:PREVENTS: tests that repeat covered behaviour, which the user then asks to have pruned
+:SIGNAL: the user does not ask for less test coverage, and reviews of new changes report no redundant tests
+:SIGNAL_SOURCE: pi/claude-opus-5-6
+:END:
+The user asked for less test coverage in two sessions: on 2026-12-14 as part of a repository review, and on 2026-12-22 for the pi 1.11.0 extension updates, where they called earlier coverage excessive. No instruction file held a rule on test volume.
+
+** Herdr subagents (herdr-orch) -- directory of oh task start
+:PROPERTIES:
+:KIND: rule
+:PREVENTS: children that start in the parent's scratch directory, and artifacts that land in a nested =.tmp/=
+:SIGNAL: children start at the checkout root, and their commands need no =../..= prefix
+:SIGNAL_SOURCE: pi/claude-opus-5-5
+:END:
+On 2026-12-14 a parent ran =oh task start= from =.tmp/review-a00aefd=. Its four children started there, most of their commands needed =../..=, and the parent then had to look for reports under =.tmp/review-a00aefd/.tmp/=. The contract documents the inherited directory, but the skill body did not.

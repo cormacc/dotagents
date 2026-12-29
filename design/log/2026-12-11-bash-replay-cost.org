@@ -98,7 +98,10 @@ Acceptance criteria:
 Acceptance criteria:
 - Before and after: bash and read replay share, processed tokens per request, and the cache-write share of processed tokens.
 - Count of `cm_recall` calls and of edits that failed on placeholder text.
+- Decide whether to change the thresholds for children that load a large corpus at once (evidence below).
 - Keep or remove the extension, with the reason recorded under ** Decisions.
+
+Evidence from the 2026-12-29 wide retro: six =claude-opus-5-6= skill reviewers on 2026-12-22 made 51 `cm_recall` calls and received about 960,000 characters again. In the two sessions traced request by request, results were masked soon after they were read, in one case after a single request, when context passed about 115k-120k tokens (0.30 of the 400000 cap is 120k). The reviewers then recalled the masked results in full, and context returned to 129k-151k tokens on the next request. Session IDs start with =01a29da0= and =01a29da5=.
 
 * Implementation
 ** Measurement (30 days to 2026-12-10)

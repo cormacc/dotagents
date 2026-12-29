@@ -7141,3 +7141,19 @@ CLOSED: [2026-12-11 Fri 11:10]
 :END:
 #+IMPORT: [[plan:2026-12-10-harness-improvements-from-jev-note.org]]
 Source: Jev Engineering for Coding Agents (https://jevforagents.com/media/Jev-Engineering-for-Coding-Agents.pdf), a speculative synthesis of TypeSafe design notes. Seven candidate improvements, each measured or scoped before adoption.
+
+** DONE Trim the skills catalogue in the system prompt :skills:
+CLOSED: [2026-12-29 Tue 11:24]
+:PROPERTIES:
+:CUSTOM_ID: 8c23022c-75db-4c4e-8110-2af731046a06
+:CREATED: [2026-12-10 Thu 20:28]
+:ARCHIVED: [2026-12-29 Tue 11:24]
+:ARCHIVE_OLPATH: Improvements
+:END:
+:LOGBOOK:
+- Created [2026-12-10 Thu 20:28]
+- State "DONE" from "TODO" [2026-12-29 Tue 11:24]
+:END:
+From the measurement in [[plan:2026-12-10-harness-improvements-from-jev-note.org]]: the available-skills list is 20,671 of 49,035 system-prompt characters, the largest fixed item on every request. Shorten skill descriptions without loss of trigger accuracy, or load some skills only in matching projects.
+
+Outcome [2026-12-29 Tue]: descriptions shortened in 6bf946b, and six that matched the wrong requests corrected in 5743806. The 33 skills in this repository went from 11,050 to 8,436 description characters. The catalogue on this host is about 16,200 characters (38 skills, computed from the SKILL.md files), against 20,671 before. Trigger accuracy was reviewed by reading, not by an eval. The alternative, loading the four nmd-dev skills (about 1,900 characters) only in Neuromod projects, was not done.
