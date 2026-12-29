@@ -94,7 +94,7 @@ Delivered. Items 1, 4, 5 and 7 shipped; items 3 and 6 cancelled; item 2 deferred
 
 ** Follow-ups
 - [[task:42710095-bb56-4ff2-983d-7faea86ce472][Route delegated work by data sensitivity]] (item 2, deferred).
-- [[task:d296402d-c8f6-4eb1-89cd-bf86142c1afc][Reduce replay cost of large bash results]] (from item 4).
+- [[archive:d296402d-c8f6-4eb1-89cd-bf86142c1afc][Reduce replay cost of large bash results]] (from item 4).
 - [[task:8c23022c-75db-4c4e-8110-2af731046a06][Trim the skills catalogue in the system prompt]] (from items 3 and 4).
 
 * Plan

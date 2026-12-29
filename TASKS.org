@@ -137,14 +137,13 @@ Follow-up to [[archive:42aea94a-20fe-4fb4-9af7-4978d9a189e5][Tidy the single age
 :PROPERTIES:
 :CUSTOM_ID: d5aadd08-7218-4c6c-a7d2-77bf0d09552e
 :CREATED: [2026-12-07 Mon 15:22]
-:BLOCKED-BY: task:e91d0262-5e19-4f61-a1da-f96d577bc77f
 :END:
 :LOGBOOK:
 - Created [2026-12-07 Mon 15:22]
 :END:
 Test whether a model-visible meter (`pi/extensions/meter/`) makes Opus 5.6 (the default model) manage its own context without the 150k compaction rule in `home/AGENTS.md` section Context management. Evidence for the rule: commit `e64b53b` (Opus compacted 4 times in 26 sessions without it). The model sees no count without the meter or `context_timeline`: Anthropic's context awareness covers only Sonnet 4.5 and Haiku 4.5, and Pi 1.8.0 does not send task budgets (checked 2026-12-08). Needs replay tasks long enough to pass 150k context; the replay set in [[plan:2026-12-06-lean-frontier-profile.org]] peaks well below that. Arms: rule without meter (current) against meter without rule; measure compactions, context-edit calls, peak context and pass rate.
 
-Blocked by the masking trial: condensed-milk-pi also changes how context grows, so its settings must be fixed first.
+Run both arms with condensed-milk-pi at its present settings (`effectiveContextCap` 400000), because masking also changes how context grows.
 
 ** TODO Route delegated work by data sensitivity :herdr_orch:
 :PROPERTIES:
@@ -156,31 +155,15 @@ Blocked by the masking trial: condensed-milk-pi also changes how context grows, 
 :END:
 Deferred from [[plan:2026-12-10-harness-improvements-from-jev-note.org]]. Gap: a project .agents/subagents/config.edn can replace pools, but an explicit --model, or a pool that the project file does not redefine, still reaches any provider. merge-with merge lets a higher layer widen a set. Candidate: an :allowed-providers key intersected across layers, refused before ledger or pane mutation. Delegated children only; the root pi session model comes from pi settings.
 
-** STARTED Reduce replay cost of large bash results :pi:
-:PROPERTIES:
-:CUSTOM_ID: d296402d-c8f6-4eb1-89cd-bf86142c1afc
-:CREATED: [2026-12-10 Thu 20:28]
-:STARTED: [2026-12-11 Fri 11:52]
-:END:
-:LOGBOOK:
-- Created [2026-12-10 Thu 20:28]
-- State "STARTED" from "TODO" [2026-12-11 Fri 11:52]
-:END:
-#+IMPORT: [[plan:2026-12-11-bash-replay-cost.org]]
-From the tool-usage measurement in [[plan:2026-12-10-harness-improvements-from-jev-note.org]] (30 days to 2026-12-10): bash results are an estimated 27% of processed input tokens, mostly file reads through sed, grep and cat; results over 8,000 characters give 34% of that. Evaluate a lower bash output limit (pi keeps the full output in a temporary file when it truncates) or guidance to read narrower ranges. Measure with `bb tool-usage` before and after.
-
-Findings, the condensed-milk-pi review and the trial plan are in the change-record.
-
 ** TODO [#C] Evaluate condensed-milk-pi settings for local models with a 256K window :pi:
 :PROPERTIES:
 :CUSTOM_ID: 70185499-42b8-4285-bf6d-d704fdb84c98
 :CREATED: [2026-12-11 Fri 12:18]
-:BLOCKED-BY: task:e91d0262-5e19-4f61-a1da-f96d577bc77f
 :END:
 :LOGBOOK:
 - Created [2026-12-11 Fri 12:18]
 :END:
-Follow-on from [[plan:2026-12-11-bash-replay-cost.org]]. Start when the trial ends in a decision to keep the extension, and local models are used for development work and their sessions give data. Cancel this task if the trial ends in removal. 256K is not the only local window: two models in `pi/models.json` have 1,048,576 tokens. The 1M-window choice (effectiveContextCap 400000) does not transfer: a local prefix cache has no per-token price, a mask event costs a re-prefill of the context after the first masked message, and replayed cached tokens cost decode-time attention, not money. Candidates: the built-in qwen-vllm profile (thresholds [0.20, 0.35, 0.55], coverage [0.50, 0.75, 0.92], effectiveContextCap 131072, maskOldThinking with-coverage), or a custom profile. The bench harness (bench/replay-cost.mjs) prices calls as claude-opus-5-5, so it measures tokens and mask events, not local latency. A profile is chosen per config file, not per model.
+Follow-on from [[plan:2026-12-11-bash-replay-cost.org]]. The trial ended on 2026-12-29 in a decision to keep the extension. Start when local models are used for development work and their sessions give data. 256K is not the only local window: two models in `pi/models.json` have 1,048,576 tokens. The 1M-window choice (effectiveContextCap 400000) does not transfer: a local prefix cache has no per-token price, a mask event costs a re-prefill of the context after the first masked message, and replayed cached tokens cost decode-time attention, not money. Candidates: the built-in qwen-vllm profile (thresholds [0.20, 0.35, 0.55], coverage [0.50, 0.75, 0.92], effectiveContextCap 131072, maskOldThinking with-coverage), or a custom profile. The bench harness (bench/replay-cost.mjs) prices calls as claude-opus-5-5, so it measures tokens and mask events, not local latency. A profile is chosen per config file, not per model.
 
 The value is fewer compactions, not price. pi compacts near 240k on a 256K window (window minus the 16,384 `reserveTokens`); 38% of claude-opus-5-5 requests in the 30 days to 2026-12-10 had more than 240k context tokens. Masking frees context recoverably (`cm_recall`), where compaction loses detail; both cost a re-prefill. Optimise for few, large mask events that keep sessions below the compaction point.
 - Idle trigger: it assumes the prompt cache has expired after `cacheTtlSeconds`. llama.cpp is believed to keep a slot's prefix until another request uses the slot, with no TTL; unverified, and Lemonade not checked. If so, the idle trigger causes avoidable re-prefills; a large `cacheTtlSeconds` disables it.
@@ -208,6 +191,16 @@ gitlab-cli-skills: these examples fail on glab 1.138.0, and upstream =main= at 2
 - 466 words on multi-agent identities come before the routing list; ask to move them to =glab-auth=.
 
 convert-documents-to-markdown (firecrawl/anydoc): the skill tells the agent to rerun with =--ocr hosted=, which uploads the document to Firecrawl, without a consent step. Ask for: "Ask the user before you use it."
+
+** TODO Apply the condensed-milk settings on every host :pi:
+:PROPERTIES:
+:CUSTOM_ID: fdfaab66-8ada-4be6-bd5a-fa5bc3043703
+:CREATED: [2026-12-29 Tue 13:21]
+:END:
+:LOGBOOK:
+- Created [2026-12-29 Tue 13:21]
+:END:
+The extension is in the tracked `pi/settings.json`, so each host that uses it gets the package. Its settings are only in `~/.config/condensed-milk.json` on xps15; another host uses the defaults, where masking starts at 30% of the model window instead of at 120k tokens. Decide whether Home Manager links a tracked file (`agents.nix`, as for `herdr/config.toml`). Cost: the extension commands `/compress-config` and `/compress-profile` rewrite the file, so their changes then appear in the repository.
 
 * Fixes
 ** TODO Fix: /mcp login sign-in URL does not copy to the clipboard from herdr-app on macOS to xps15 :herdr:

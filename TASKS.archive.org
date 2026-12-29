@@ -7371,3 +7371,22 @@ Most skills have no evals, so the 2026-12 text reductions rest on review, not on
 - git-commit :: in a worktree with foreign edits, only the task's paths are staged.
 
 Outcome [2026-12-29 Tue]: nine cases, with a fixture script for each case that needs a repository. Each ran once with and once without its skill on claude-opus-5-6 at medium effort (2026-12-29); org-plan ran twice. All pass with the skill. Without it, all pass except git-commit (no conventional commit type) and herdr-orch (invented oh commands), so the other cases guard against regressions but do not show that the skill text is needed on this model.
+
+** DONE Reduce replay cost of large bash results :pi:
+CLOSED: [2026-12-29 Tue 13:21]
+:PROPERTIES:
+:CUSTOM_ID: d296402d-c8f6-4eb1-89cd-bf86142c1afc
+:CREATED: [2026-12-10 Thu 20:28]
+:STARTED: [2026-12-11 Fri 11:52]
+:ARCHIVED: [2026-12-29 Tue 13:21]
+:ARCHIVE_OLPATH: Improvements
+:END:
+:LOGBOOK:
+- Created [2026-12-10 Thu 20:28]
+- State "STARTED" from "TODO" [2026-12-11 Fri 11:52]
+- State "DONE" from "STARTED" [2026-12-29 Tue 13:21]
+:END:
+#+IMPORT: [[plan:2026-12-11-bash-replay-cost.org]]
+From the tool-usage measurement in [[plan:2026-12-10-harness-improvements-from-jev-note.org]] (30 days to 2026-12-10): bash results are an estimated 27% of processed input tokens, mostly file reads through sed, grep and cat; results over 8,000 characters give 34% of that. Evaluate a lower bash output limit (pi keeps the full output in a temporary file when it truncates) or guidance to read narrower ranges. Measure with `bb tool-usage` before and after.
+
+Findings, the condensed-milk-pi review and the trial plan are in the change-record.
