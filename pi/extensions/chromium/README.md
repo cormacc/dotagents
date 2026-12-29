@@ -23,7 +23,7 @@ When a connection fails, a TCP probe and the `/json/version` status select the e
 The tools are registered with `exposure: "deferred"` in the `browser` namespace: they are not declared to the model until `tool_search` loads them, for example with the query `browser screenshot`. Most sessions use no browser, so this keeps about 1,800 schema tokens out of every request. `pi/settings.json` enables `tool_search`. The break-even measurement is in [../../../design/log/2026-12-10-harness-improvements-from-jev-note.org](../../../design/log/2026-12-10-harness-improvements-from-jev-note.org).
 
 - `browser_nav`: navigate the selected tab/frame, or open and select a new tab with `newTab: true`.
-- `browser_eval`: evaluate asynchronous JavaScript in the selected frame, including cross-origin frames.
+- `browser_eval`: evaluate asynchronous JavaScript in the selected frame, including cross-origin frames. The code is one expression, or statements that `return` a value.
 - `browser_tabs`: list stable tab IDs grouped by browser window; supply `tabId` to select its main frame and enumerate its frames.
 - `browser_screenshot`: capture the selected tab viewport or iframe element, optionally after navigation or a selector wait in that frame. Its verification guideline applies to browser-rendered web UI changes, not terminal UI changes.
 - `browser_inspect`: query rendered text, explicit raw text, HTML, attributes, counts, visibility, or existence in the selected frame.

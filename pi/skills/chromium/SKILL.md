@@ -57,24 +57,20 @@ node browser-start.js --profile   # Copy your default profile (cookies, logins)
 
 ## Using browser_eval
 
-`browser_eval` takes one expression. Wrap statements in an IIFE with no trailing semicolon, and batch related interactions in one call:
+`browser_eval` takes one expression, or statements that `return` a value. Statements without `return` give `undefined`. Batch related interactions in one call:
 
 ```javascript
-(function() {
-  ["btn1", "btn2"].forEach(id => document.getElementById(id).click());
-  return document.querySelector("#status").textContent;
-})()
+["btn1", "btn2"].forEach(id => document.getElementById(id).click());
+return document.querySelector("#status").textContent;
 ```
 
 Wait for a condition, not a time. Pass `waitFor` to `browser_inspect` or `browser_screenshot`, or poll with a deadline:
 
 ```javascript
-(async () => {
-  const deadline = Date.now() + 5000;
-  while (Date.now() < deadline) {
-    if (document.querySelector(".saved")) return "saved";
-    await new Promise(r => setTimeout(r, 50));
-  }
-  return "timed out";
-})()
+const deadline = Date.now() + 5000;
+while (Date.now() < deadline) {
+  if (document.querySelector(".saved")) return "saved";
+  await new Promise(r => setTimeout(r, 50));
+}
+return "timed out";
 ```

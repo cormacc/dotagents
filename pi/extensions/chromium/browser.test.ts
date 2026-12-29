@@ -135,6 +135,7 @@ test("real CDP: cross-origin iframe routing, screenshots, picking, cookies and s
     const evaluated = await call("browser_eval", { code: "document.title" });
     assert.match(evaluated.content[0].text, /\nChild frame$/);
     assert.deepEqual(evaluated.details.target, childTarget);
+    assert.match((await call("browser_eval", { code: "const title = document.title; return title;" })).content[0].text, /\nChild frame$/);
 
     await page.setCookie(
       { name: "parentCookie", value: "parent", url: mainUrl },

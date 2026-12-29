@@ -31,6 +31,25 @@ const BROWSER_NAMESPACE = {
   description: "Chromium browser automation over CDP: navigate, evaluate JavaScript, screenshot, inspect DOM, cookies, viewport, pick elements.",
 };
 
+/**
+ * Runs `code` as an expression, or as an async function body when it does not
+ * parse as one. Puppeteer sends the source of this function to the page, so it
+ * must not refer to anything outside itself.
+ */
+export function evaluateCode(code: string): Promise<unknown> {
+  const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
+  let run: () => Promise<unknown>;
+  try {
+    // `document.title;` must stay an expression: as a body it would lose its value.
+    run = new AsyncFunction(`return (${code.replace(/[;\s]+$/, "")}\n)`);
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    run = new AsyncFunction(code);
+  }
+  // Outside the try: a SyntaxError that the code throws must not run it twice.
+  return run();
+}
+
 export default function (pi: ExtensionAPI) {
   let browser: Browser | null = null;
   let connecting: Promise<Browser> | null = null;
@@ -142,15 +161,12 @@ export default function (pi: ExtensionAPI) {
     executionMode: "sequential",
     parameters: Type.Object({
       ...targetParameters,
-      code: Type.String({ description: "JavaScript code to evaluate. Runs in async context." }),
+      code: Type.String({ description: "One expression, whose value is returned, or statements that `return` a value. `await` works in both." }),
     }),
     async execute(_toolCallId, params) {
       const { frame, target } = await targets.resolve(params);
 
-      const result = await frame.evaluate((code) => {
-        const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
-        return new AsyncFunction(`return (${code})`)();
-      }, params.code);
+      const result = await frame.evaluate(evaluateCode, params.code);
 
       let text: string;
       if (result === undefined) {

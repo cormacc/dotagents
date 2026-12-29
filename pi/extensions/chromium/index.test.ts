@@ -6,7 +6,7 @@ import { once } from "node:events";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
-import register from "./index.ts";
+import register, { evaluateCode } from "./index.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -106,6 +106,24 @@ function fixture() {
 function value(result: any): string {
   return result.content[0].text.split("\n").slice(1).join("\n");
 }
+
+test("browser_eval code is an expression or a function body", async () => {
+  for (const [code, expected] of [
+    ["1 + 1", 2],
+    ["await Promise.resolve(3);\n", 3],
+    ["1 + 1 // comment", 2],
+    ["(() => { const a = 1; return a; })();", 1],
+    ["return 1 + 1", 2],
+    ["const a = await Promise.resolve(1); return a;", 1],
+    ["const a = 1; a", undefined],
+  ] as const) assert.equal(await evaluateCode(code), expected, code);
+  assert.throws(() => evaluateCode("const = 1"), SyntaxError);
+  const runs = globalThis as { evalRuns?: number };
+  runs.evalRuns = 0;
+  await assert.rejects(evaluateCode("(globalThis.evalRuns++, JSON.parse('{'))"), SyntaxError);
+  assert.equal(runs.evalRuns, 1, "a SyntaxError at run time does not run the code again");
+  delete runs.evalRuns;
+});
 
 test("navigation returns a stable target and subsequent calls ignore page ordering and new tabs", async () => {
   const f = fixture();
