@@ -15,9 +15,7 @@
 - [[#explorations][Explorations]]
 - [[#improvements][Improvements]]
   - [[#claude-code-and-codex-userpromptsubmit-trait-adapters][Claude Code and Codex UserPromptSubmit trait adapters]]
-  - [[#pi-clojure-structural-edit-tool-for-clojure-forms][pi-clojure: structural edit tool for Clojure forms]]
   - [[#add-read-only-native-os-store-quota-reporting][Add read-only native OS-store quota reporting]]
-  - [[#herdr-orch-show-the-current-delegation-tree-without-sidebar-changes][herdr-orch: show the current delegation tree without sidebar changes]]
   - [[#make-the-org-tasks-tui-aware-of-nested-task-roots][Make the org-tasks TUI aware of nested task roots]]
 - [[#fixes][Fixes]]
 - [[#upstream-issues][Upstream issues]]
@@ -26,7 +24,7 @@
 
 * Explorations
 
-** TODO Measure the effect of a custom pi-anthropic-auth entrypoint label on subscription usage :pi:herdr_orch:
+** TODO [#B] Measure the effect of a custom pi-anthropic-auth entrypoint label on subscription usage :pi:herdr_orch:
 :PROPERTIES:
 :CUSTOM_ID: 95cfe705-f3fe-4fdf-8b72-3a35d89b8219
 :CREATED: [2026-11-26 Thu 21:59]
@@ -34,7 +32,7 @@
 :LOGBOOK:
 - Created [2026-11-26 Thu 21:59]
 :END:
-pi-anthropic-auth 3.7.0 (gotgenes/pi-anthropic-auth#91) adds an `entrypoint` key to `~/.pi/agent/extensions/pi-anthropic-auth/config.json` (a trusted project `.pi/extensions/pi-anthropic-auth/config.json` overrides it; change takes effect at `/reload`), which sets the billing header `cc_entrypoint` label; the default is `sdk-cli`. Reports in anthropics/claude-code#97074, measured with Claude Code and not Pi, found `sdk-cli` used the 5-hour window about 2x as fast per token as a custom label, and one test found about 1.14x on the weekly window. Anthropic has not said whether this is intended. Every `anthropic-<N>` account uses the label, because herdr-orch `accounts.ts` streams aliases through the plugin wrapper for `anthropic`. Session logs alone cannot show the effect: they record tokens per message but not window utilisation, and `skills/herdr-orch/scripts/src/herdr_orch/usage.clj` overwrites its cache, so it keeps no history. Plan: (1) a sampler under `.tmp/` that appends timestamped `five_hour` and `seven_day` utilisation for each account every few minutes, through the same endpoint as `usage.clj`; record a baseline first. (2) Per account and interval, divide utilisation change by session-log tokens, with input, output, cacheRead and cacheWrite kept separate; first confirm that session logs record the serving account. (3) Alternate the label (for example `pi-agent`) and `sdk-cli` in ABAB rounds with similar or fixed scripted work on one account, and report per-round medians. Confirm the label with `/anthropic-auth:status`. Check first whether Pi tries to load `extensions/pi-anthropic-auth/` (in this repository through the symlink) as an extension when it holds only `config.json`. Acceptance: a per-round table of utilisation per token for each label, and a decision to keep or remove the `entrypoint` key.
+pi-anthropic-auth 3.7.0 (gotgenes/pi-anthropic-auth#91) adds an `entrypoint` key to `~/.pi/agent/extensions/pi-anthropic-auth/config.json` (a trusted project `.pi/extensions/pi-anthropic-auth/config.json` overrides it; change takes effect at `/reload`), which sets the billing header `cc_entrypoint` label; the default is `sdk-cli`. Reports in anthropics/claude-code#97074, measured with Claude Code and not Pi, found `sdk-cli` used the 5-hour window about 2x as fast per token as a custom label, and one test found about 1.14x on the weekly window. A report there on 2026-12-26 measured about 212k weighted tokens for each 1% of the 5-hour window with `sdk-cli`, and about 432k with `cli` (Claude Code 2.1.358, one run for each arm). Anthropic has not said whether this is intended. Plugin 3.9.1, installed on 2026-12-29, still defaults to `sdk-cli`. Every `anthropic-<N>` account uses the label, because herdr-orch `accounts.ts` streams aliases through the plugin wrapper for `anthropic`. Session logs alone cannot show the effect: they record tokens per message but not window utilisation, and `skills/herdr-orch/scripts/src/herdr_orch/usage.clj` overwrites its cache, so it keeps no history. Plan: (1) a sampler under `.tmp/` that appends timestamped `five_hour` and `seven_day` utilisation for each account every few minutes, through the same endpoint as `usage.clj`; record a baseline first. (2) Per account and interval, divide utilisation change by session-log tokens, with input, output, cacheRead and cacheWrite kept separate; first confirm that session logs record the serving account. (3) Alternate the label (for example `pi-agent`) and `sdk-cli` in ABAB rounds with similar or fixed scripted work on one account, and report per-round medians. Confirm the label with `/anthropic-auth:status`. Check first whether Pi tries to load `extensions/pi-anthropic-auth/` (in this repository through the symlink) as an extension when it holds only `config.json`. Acceptance: a per-round table of utilisation per token for each label, and a decision to keep or remove the `entrypoint` key.
 
 ** TODO [#D] Re-evaluate cljember for the clojure skill when it matures :clojure:
 :PROPERTIES:
@@ -58,11 +56,11 @@ A gotcha about one file reaches an agent only if it is in an always-loaded AGENT
 
 Idea from [[https://github.com/badmonkeyai/agentspaces-pws][AgentSpaces PWS]], which shows the notes that carry a file's path before a session edits that file. Borrow the idea only: its peer-to-peer store, resident, hooks and MCP server are not wanted here.
 
-Candidate approach, not yet designed: a small pi extension that reads a tracked notes file in the project.
+Candidate approach, not yet designed: extend `pi/extensions/nested-context/` to read a tracked notes file in the project. It already blocks the first edit under a directory and shows text to the model before the edit runs, so the pi API permits this.
 
 To settle in planning:
 - Whether a nested AGENTS.md or a comment in the file already meets the need. Collect real cases from RETROLOG.org first.
-- Whether the pi extension API can show a note to the model before the edit runs, or only with the edit result.
+- Whether a note blocks the edit, as a nested context file does, or comes with the edit result. A block costs one more call.
 - Storage format, and matching by exact path or by glob.
 - How a note becomes stale and who removes it, including after a file is renamed.
 - A limit on note length, and at most one display of each note in a session.
@@ -80,28 +78,6 @@ To settle in planning:
 :END:
 Add Claude Code and Codex `UserPromptSubmit` adapters for interactive trait context injection, as the Pi traits extension does for Pi. Preserve project-trust boundaries when resolving project traits. Moved from the closed task 9f667467 (herdr plugin wrapper for herdr-orch).
 
-** TODO pi-clojure: structural edit tool for Clojure forms :pi:clojure:
-:PROPERTIES:
-:CUSTOM_ID: 3c08dae6-6d2f-4e3a-a66e-c27bc83be0e2
-:CREATED: [2026-10-29 Thu 09:29]
-:END:
-:LOGBOOK:
-- Created [2026-10-29 Thu 09:29]
-:END:
-Add a tool to pi/extensions/pi-clojure that replaces one Clojure form, matched by structure instead of exact text, so that an edit survives whitespace and line-break differences. Build it on rewrite-clj, which Babashka 1.13.228 includes (`(require (quote rewrite-clj.zip))` succeeds without add-deps).
-Trigger: implement only after observed friction, that is, exact-text edits that fail on Clojure files because the formatting differs. Without that evidence, cancel this task.
-Prior art: skills/clj-replace/scripts/clj-replace.bb in https://github.com/humorless/clj-native-agent (commit de8b9b3). Do not vendor it. Tests on 2026-10-29 found these faults, which the new tool must not repeat:
-- A comment inside the matched form was deleted, and the script exited 0.
-- With old text `(a) (b)` it replaced only `(a)`; with new text `(b) (c)` it wrote only `(b)`. Both runs reported success.
-- An anonymous function `#(...)` never matched (exit 2), because its sexpr contains generated parameter names.
-- Its SKILL.md does not give the script path.
-Acceptance criteria:
-- Refuse old or new text that parses to more than one form, or replace the whole sequence; never truncate silently.
-- Refuse, or report and preserve, comments and `#_` forms inside the matched node.
-- Match `#(...)`, reader conditionals, and metadata forms, with tests.
-- Require exactly one match; on no match or several matches, report each candidate location and change nothing.
-- Report the file location of the replacement, and add the tool to the pi-clojure README and to skills/clojure/SKILL.md.
-
 ** TODO Add read-only native OS-store quota reporting :herdr_orch:
 :PROPERTIES:
 :CUSTOM_ID: 5bc40e83-4ac3-40c7-9209-9d6a6091fae3
@@ -111,16 +87,6 @@ Acceptance criteria:
 - Created [2026-11-05 Thu 16:46]
 :END:
 Deferred by the owner from the owned quota collector delivery. Support native Claude Code on macOS and Codex OS credential stores only when credentials can be read non-interactively, without refresh, credential writes, prompts or cross-harness fallback. Verify host-specific behaviour on macOS; Linux file fixtures do not establish Keychain support. Pi file-store subscription reporting does not depend on this work. Contract: skills/herdr-orch/scripts/docs/contract.md section Owned credential boundary. Origin: design/log/2026-11-05-owned-quota-collector.org.
-
-** TODO herdr-orch: show the current delegation tree without sidebar changes :herdr_orch:
-:PROPERTIES:
-:CUSTOM_ID: 166a41b8-719d-4d33-a184-dc40ce26e59e
-:CREATED: [2026-11-11 Wed 20:54]
-:END:
-:LOGBOOK:
-- Created [2026-11-11 Wed 20:54]
-:END:
-Give a user one view of the current delegation tree (parent, children, persona, status, worktree state) that does not depend on sidebar nesting. Options (not ranked): better `oh.label` and space/tab names, so that the existing Herdr TUI and herdr-app views already read correctly; or an `oh` CLI command (for example a tree renderer that a Herdr or herdr-app popup can run). Constraint: minimise complexity for display only; do not change bundled herdr-app mods, and do not add workspace placement. Origin: the hc new-space test ([[proj:design/log/2026-11-11-herdr-orch-worktree-integration/hc-new-space.md]]) showed that a space from `hc run` labels does not nest under the main checkout, and the child agent row stays under its parent space.
 
 ** TODO Make the org-tasks TUI aware of nested task roots
 :PROPERTIES:
@@ -155,15 +121,7 @@ Port the pi-slopchop review workflow (https://github.com/robzolkos/pi-slopchop) 
 :END:
 Follow-up from [[archive:b9d2a8f2-4380-492f-a8bc-9644afcba9c3][Emacs tabs in Herdr]] (design/log/2026-11-27-herdr-emacs-tabs.org): three acceptance criteria were not verified. 1) herdr TUI on a remote host over SSH: prefix+m / prefix+i open a frame of that host's Emacs server. 2) A herdr-app space on another machine: ctrl-shift-m / cmd-shift-m create the tab in that space with that machine's Emacs server; record whether tab.rename and pane.focus reach the window, or come back as warnings. 3) With no Emacs server running, emacsclient -a "" starts one and the tab opens. Record results in the record's Validation section, or fix and record a Gotcha.
 
-** TODO Consider porting the design-source figma-cdp host code to Babashka :design_source:
-:PROPERTIES:
-:CUSTOM_ID: d7164fb4-a3e4-4dff-9077-8eda01617004
-:CREATED: [2026-11-27 Fri 18:10]
-:END:
-:LOGBOOK:
-- Created [2026-11-27 Fri 18:10]
-:END:
-skills/design-source/scripts/figma-cdp.mjs is Node host code (CDP transport, input, argument parsing, download polling); every function that runs in the Figma page is in figma-page-snippets.mjs. The repository prefers Babashka for automation, and bb 1.13 has babashka.http-client.websocket built in: a probe on 2026-11-27 sent a CDP Runtime.evaluate to a Figma tab and received the result. Decide whether to port the host to bb and keep the snippets module as JavaScript that the bb host reads and sends as source text. Weigh: one scripting language across the repository against a working, dependency-free Node host; how bb would read the snippet sources (e.g. run node once to list them, or parse the module); keeping the snippet isolation test. A port must repeat the live checks against a Figma tab: select, props, deep click, single and multiple export, search with select-results, comments.
+Do these checks in the same sitting as the manual checks of [[#66fea944-8ac8-422b-9417-d8ddbf99f3de][Emacs diff review]], which also need a remote host and the Herdr TUI.
 
 ** TODO [#D] Per-model or per-tier profile extensions :pi:
 :PROPERTIES:
@@ -179,11 +137,14 @@ Follow-up to [[archive:42aea94a-20fe-4fb4-9af7-4978d9a189e5][Tidy the single age
 :PROPERTIES:
 :CUSTOM_ID: d5aadd08-7218-4c6c-a7d2-77bf0d09552e
 :CREATED: [2026-12-07 Mon 15:22]
+:BLOCKED-BY: task:e91d0262-5e19-4f61-a1da-f96d577bc77f
 :END:
 :LOGBOOK:
 - Created [2026-12-07 Mon 15:22]
 :END:
-Test whether a model-visible meter (`pi/extensions/meter/`) makes Opus 5.5 manage its own context without the 150k compaction rule in `home/AGENTS.md` section Context management. Evidence for the rule: commit `e64b53b` (Opus compacted 4 times in 26 sessions without it). The model sees no count without the meter or `context_timeline`: Anthropic's context awareness covers only Sonnet 4.5 and Haiku 4.5, and Pi 1.8.0 does not send task budgets (checked 2026-12-08). Needs replay tasks long enough to pass 150k context; the replay set in [[plan:2026-12-06-lean-frontier-profile.org]] peaks well below that. Arms: rule without meter (current) against meter without rule; measure compactions, context-edit calls, peak context and pass rate.
+Test whether a model-visible meter (`pi/extensions/meter/`) makes Opus 5.6 (the default model) manage its own context without the 150k compaction rule in `home/AGENTS.md` section Context management. Evidence for the rule: commit `e64b53b` (Opus compacted 4 times in 26 sessions without it). The model sees no count without the meter or `context_timeline`: Anthropic's context awareness covers only Sonnet 4.5 and Haiku 4.5, and Pi 1.8.0 does not send task budgets (checked 2026-12-08). Needs replay tasks long enough to pass 150k context; the replay set in [[plan:2026-12-06-lean-frontier-profile.org]] peaks well below that. Arms: rule without meter (current) against meter without rule; measure compactions, context-edit calls, peak context and pass rate.
+
+Blocked by the masking trial: condensed-milk-pi also changes how context grows, so its settings must be fixed first.
 
 ** TODO Route delegated work by data sensitivity :herdr_orch:
 :PROPERTIES:
@@ -214,11 +175,12 @@ Findings, the condensed-milk-pi review and the trial plan are in the change-reco
 :PROPERTIES:
 :CUSTOM_ID: 70185499-42b8-4285-bf6d-d704fdb84c98
 :CREATED: [2026-12-11 Fri 12:18]
+:BLOCKED-BY: task:e91d0262-5e19-4f61-a1da-f96d577bc77f
 :END:
 :LOGBOOK:
 - Created [2026-12-11 Fri 12:18]
 :END:
-Follow-on from [[plan:2026-12-11-bash-replay-cost.org]]. Start when local models (256K window) are used for development work and their sessions give data. The 1M-window choice (effectiveContextCap 400000) does not transfer: a local prefix cache has no per-token price, a mask event costs a re-prefill of the context after the first masked message, and replayed cached tokens cost decode-time attention, not money. Candidates: the built-in qwen-vllm profile (thresholds [0.20, 0.35, 0.55], coverage [0.50, 0.75, 0.92], effectiveContextCap 131072, maskOldThinking with-coverage), or a custom profile. The bench harness (bench/replay-cost.mjs) prices calls as claude-opus-5-5, so it measures tokens and mask events, not local latency. A profile is chosen per config file, not per model.
+Follow-on from [[plan:2026-12-11-bash-replay-cost.org]]. Start when the trial ends in a decision to keep the extension, and local models are used for development work and their sessions give data. Cancel this task if the trial ends in removal. 256K is not the only local window: two models in `pi/models.json` have 1,048,576 tokens. The 1M-window choice (effectiveContextCap 400000) does not transfer: a local prefix cache has no per-token price, a mask event costs a re-prefill of the context after the first masked message, and replayed cached tokens cost decode-time attention, not money. Candidates: the built-in qwen-vllm profile (thresholds [0.20, 0.35, 0.55], coverage [0.50, 0.75, 0.92], effectiveContextCap 131072, maskOldThinking with-coverage), or a custom profile. The bench harness (bench/replay-cost.mjs) prices calls as claude-opus-5-5, so it measures tokens and mask events, not local latency. A profile is chosen per config file, not per model.
 
 The value is fewer compactions, not price. pi compacts near 240k on a 256K window (window minus the 16,384 `reserveTokens`); 38% of claude-opus-5-5 requests in the 30 days to 2026-12-10 had more than 240k context tokens. Masking frees context recoverably (`cm_recall`), where compaction loses detail; both cost a re-prefill. Optimise for few, large mask events that keep sessions below the compaction point.
 - Idle trigger: it assumes the prompt cache has expired after `cacheTtlSeconds`. llama.cpp is believed to keep a slot's prefix until another request uses the slot, with no TTL; unverified, and Lemonade not checked. If so, the idle trigger causes avoidable re-prefills; a large `cacheTtlSeconds` disables it.
@@ -275,9 +237,11 @@ Most skills have no evals, so the 2026-12 text reductions rest on review, not on
 :LOGBOOK:
 - Created [2026-12-06 Sun 02:07]
 :END:
-pi/extensions/chromium/browser.test.ts (test 'real CDP: cross-origin iframe routing...') asserts picked.details.result.id === 'pick-me' after childFrame.click('#pick-me'). On Linux with nix chromium, 2 of 7 runs on 2026-12-06 got null, including one run at the unchanged base commit, so the fault predates the 127.0.0.2 change (c63432ce). Probable cause: the click lands before the picker overlay attaches its listener, or the overlay intercepts the click. Find the cause and make the test deterministic.
+pi/extensions/chromium/browser.test.ts (test 'real CDP: cross-origin iframe routing...') asserts picked.details.result.id === 'pick-me' after childFrame.click('#pick-me'). On Linux with nix chromium, 2 of 7 runs on 2026-12-06 got null, including one run at the unchanged base commit, so the fault predates the 127.0.0.2 change. Probable cause: the click lands before the picker overlay attaches its listener, or the overlay intercepts the click. Find the cause and make the test deterministic.
 
 Not reproduced on macOS: on 2026-12-07, macOS 27.2.1 with Google Chrome 158.0.8127.108 passed 13 of 13 live runs (3 through test.sh, 10 through browser.test.ts directly), each with the pick assertion executed. Follow up on Linux with nix chromium, where the fault was seen.
+
+Still present on 2026-12-29: 2 of 10 runs of browser.test.ts on xps15 with nix Chromium 159.0.8154.112 failed.
 
 ** TODO Fix: /mcp login sign-in URL does not copy to the clipboard from herdr-app on macOS to xps15 :herdr:
 :PROPERTIES:
@@ -301,6 +265,8 @@ Seen 2026-12-06: herdr-app on macOS, connected remotely to the Linux host xps15.
 :LOGBOOK:
 - Created [2026-12-06 Sun 23:56]
 :END:
+Decide first whether to keep the table of contents. On 2026-12-29 it listed 5 of the 25 open top-level tasks, so removal from TASKS.org can be better than support in `ot`.
+
 `ot archive <id>` moves the subtree to TASKS.archive.org but leaves its link in the `* Table of Contents  :TOC_2_gh:noexport:` heading of TASKS.org. The link then points at a heading that no longer exists, and someone must remove it by hand. Evidence: fd92d8d removed two such entries by hand; on 2026-12-06 archiving 3091d510 left its TOC link at TASKS.org:22, removed by hand in 7ec2a79. Expected: ot archive removes the archived task (and its descendants) from a TOC_* heading in the source file, and ot unarchive adds it back or leaves regeneration to toc-org. Decide whether ot should regenerate the whole TOC or only remove matching links; check how ot create and ot move treat the TOC for consistency.
 
 ** TODO [#A] browser_eval: accept a statement body, not only one expression :ext:chromium:
@@ -313,7 +279,7 @@ Seen 2026-12-06: herdr-app on macOS, connected remotely to the Linux host xps15.
 :END:
 browser_eval wraps the code as `new AsyncFunction(`return (${code})`)` in pi/extensions/chromium/index.ts, so only one expression evaluates. Code with statements (const, return, a; b) fails with "Unexpected token". The parameter description says only "Runs in async context", so agents write statement bodies and retry. Desired outcome: when `return (code)` gives a SyntaxError, run `code` as the function body; state the accepted forms in the parameter description; add a test for both forms.
 
-The codemode sandbox has no `setTimeout` (measured `typeof setTimeout` → `"undefined"`), so scripts that wait between browser calls fail as well. Desired outcome: provide a timer in the sandbox, or state its absence in the `api` documentation and give the replacement (an async IIFE with `new Promise(r => setTimeout(...))` inside `browser_eval`, which runs in the page).
+Out of scope since [2026-12-29 Tue]: a timer in the codemode sandbox. Pi's `docs/codemode.md` states that there are no timers. To wait, use `new Promise(r => setTimeout(...))` inside `browser_eval`, which runs in the page.
 
 A wide retro of the Connect portal (window 2026-12-09..2026-12-17) found these failures in all six mined batches, with about 60 failed calls in total.
 
@@ -335,7 +301,7 @@ Evidence:
 :LOGBOOK:
 - Created [2026-12-17 Thu 18:21]
 :END:
-When an agent splits a working tree into several commits, or rewrites a stacked branch, it uses stash/pop or `git checkout <sha> -- .`. Stash pop conflicts, and `checkout <sha> -- .` does not delete what the earlier commit removed, so a change is silently lost or reintroduced. Desired outcome: the git-commit skill says to create a backup ref of the old tip first, to build partial commits with the existing `update-index --cacheinfo` recipe (not stash/pop), and to finish only when `git diff <backup>` is empty (or differs only by the intended change). Filed as TODO because skills/git-commit/SKILL.md holds uncommitted edits from another session.
+When an agent splits a working tree into several commits, or rewrites a stacked branch, it uses stash/pop or `git checkout <sha> -- .`. Stash pop conflicts, and `checkout <sha> -- .` does not delete what the earlier commit removed, so a change is silently lost or reintroduced. Desired outcome: the git-commit skill says to create a backup ref of the old tip first, to build partial commits with the existing `update-index --cacheinfo` recipe (not stash/pop), and to finish only when `git diff <backup>` is empty (or differs only by the intended change).
 
 Origin:
 - cwd: /home/cormacc/nmd/products/connect/portal
@@ -354,7 +320,7 @@ Wide retro of the Connect portal, window 2026-12-09..2026-12-17: 4 of 6 batches,
 :LOGBOOK:
 - Created [2026-12-29 Tue 12:35]
 :END:
-The nested-context extension blocks the first write under a directory with a nested context file. It does not compare that file with the context files that pi already loaded. `home/AGENTS.md` is also the global `~/.pi/agent/AGENTS.md` through a symlink, so its text is delivered twice and the edit must be issued again. Desired outcome: skip a nested file whose real path is a context file that pi has already loaded. Settle first how an extension can learn which files pi loaded.
+The nested-context extension blocks the first write under a directory with a nested context file. It does not compare that file with the context files that pi already loaded. `home/AGENTS.md` is also the global `~/.pi/agent/AGENTS.md` through a symlink, so its text is delivered twice and the edit must be issued again. Desired outcome: skip a nested file whose real path is a context file that pi has already loaded. Pi gives extensions the loaded files in `systemPromptOptions.contextFiles`, each with a `path` (`docs/extensions.md` of pi 1.12.0); compare real paths, because the global file is a symlink.
 
 Origin:
 - cwd: /home/cormacc/dotfiles/agents
@@ -376,6 +342,8 @@ In the 2026-12-29 wide retro, an edit of `home/AGENTS.md` was blocked as unseen,
 A review of new pi, herdr-app, herdr-core or Herdr releases starts each time by finding the installed versions, the source locations, the scope of the last review and the checks to run. Desired outcome: a short procedure in `skills/herdr-orch/design.org`, section 'API reviews', that gives for each upstream where to read the installed version and changelog, which checks to run, and what to record. `pi/skills/ext-dev/SKILL.md` already says how to find the installed pi package: link to it.
 
 Include a way to type-check the extensions against another pi SDK version without a change to the tracked root manifests.
+
+Write the procedure during the next review: pi 1.12.0 is installed, and the last review covers 1.11.0.
 
 Origin:
 - cwd: /home/cormacc/dotfiles/agents

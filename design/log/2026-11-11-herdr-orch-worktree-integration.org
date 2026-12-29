@@ -135,7 +135,7 @@ Consolidated ideal-state checklist, confirmed by the user on 2026-11-11. Verifie
 
 - [[task:a21f1073-3a5f-4dd1-9204-ee357b87d268]] -- remove split placement for delegated children.
 - [[task:e88e718e-09b1-4dc0-a0df-dc176f1e451f]] -- evaluate `oh`-assisted integration of worktree branches.
-- [[task:166a41b8-719d-4d33-a184-dc40ce26e59e]] -- show the current delegation tree without sidebar changes.
+- [[archive:166a41b8-719d-4d33-a184-dc40ce26e59e]] -- show the current delegation tree without sidebar changes (cancelled 2026-12-29).
 - [[task:64547358-891c-49fb-bd33-ca8e85fe0f05]] -- `collect --any --wait` reports `no-live-children` while `hc` children work (found during closeout).
 - File the two upstream reports from the drafts (user action).
 

@@ -168,7 +168,7 @@ Inject =exec= and the file watcher for tests, as =emacsclient.ts= does for =exec
 :CREATED: [2026-11-27 Fri 09:40]
 :BLOCKED-BY: task:ce3f398e-1fb6-4516-9920-8370dca9e015
 :STARTED: [2026-12-06 Sun 02:28]
-:HANDOFF: Implemented and verified in herdr-app on this machine (branch backlog-autonomous-2026-12-06; record Validation). Open: live check in the herdr TUI runtime and in a remote-machine space; then DONE.
+:HANDOFF: Implemented, merged and verified in herdr-app on this machine (record Validation). Open: live check in the Herdr TUI and in a remote-machine space; then DONE.
 :END:
 :LOGBOOK:
 - Created [2026-11-27 Fri 09:40]
@@ -185,7 +185,7 @@ Acceptance criteria:
 :CUSTOM_ID: 1f9aadd4-96f4-4419-a6da-d75fff18f40b
 :CREATED: [2026-11-27 Fri 09:21]
 :BLOCKED-BY: task:ce3f398e-1fb6-4516-9920-8370dca9e015
-:HANDOFF: Keys done: , R local leader in dotfiles config.org (parent commit 31a450b on branch backlog-autonomous-2026-12-06), checked in batch Emacs with Evil and general. Open: manual /review in a real pi session that stages a mixed FIX/DISCUSS prompt.
+:HANDOFF: Keys done: , R local leader in dotfiles config.org (dotfiles commit 74b35fa), checked in batch Emacs with Evil and general. Open: manual /review in a real pi session that stages a mixed FIX/DISCUSS prompt.
 :END:
 :LOGBOOK:
 - Created [2026-11-27 Fri 09:21]

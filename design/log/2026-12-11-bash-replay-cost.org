@@ -13,7 +13,7 @@ Reduce the input tokens that old tool results add to each later request in pi se
 * Summary
 *Level:* MVP · *Tests:* smoke · *Docs:* inline
 
-Research, the pre-install review and the threshold choice are done; the trial is not started. Replay cost comes from how long a result stays in context, not from its size, so masking old results is the lever and a lower size cap is not. condensed-milk-pi 1.14.0 is the chosen candidate; its code review found no blocker. An offline replay of 261 recorded sessions models -35% prompt tokens and -31% API-price cost with `effectiveContextCap` 400000, against no masking.
+Research, the pre-install review and the threshold choice are done; the trial runs since 2026-12-11 (commit f7e98cf) and its measurement is due. Replay cost comes from how long a result stays in context, not from its size, so masking old results is the lever and a lower size cap is not. condensed-milk-pi 1.14.0 is the chosen candidate; its code review found no blocker. An offline replay of 261 recorded sessions models -35% prompt tokens and -31% API-price cost with `effectiveContextCap` 400000, against no masking.
 
 ** Scope
 *** In scope

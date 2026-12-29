@@ -7157,3 +7157,63 @@ CLOSED: [2026-12-29 Tue 11:24]
 From the measurement in [[plan:2026-12-10-harness-improvements-from-jev-note.org]]: the available-skills list is 20,671 of 49,035 system-prompt characters, the largest fixed item on every request. Shorten skill descriptions without loss of trigger accuracy, or load some skills only in matching projects.
 
 Outcome [2026-12-29 Tue]: descriptions shortened in 6bf946b, and six that matched the wrong requests corrected in 5743806. The 33 skills in this repository went from 11,050 to 8,436 description characters. The catalogue on this host is about 16,200 characters (38 skills, computed from the SKILL.md files), against 20,671 before. Trigger accuracy was reviewed by reading, not by an eval. The alternative, loading the four nmd-dev skills (about 1,900 characters) only in Neuromod projects, was not done.
+
+** CANCELLED pi-clojure: structural edit tool for Clojure forms :pi:clojure:
+CLOSED: [2026-12-29 Tue 12:46]
+:PROPERTIES:
+:CUSTOM_ID: 3c08dae6-6d2f-4e3a-a66e-c27bc83be0e2
+:CREATED: [2026-10-29 Thu 09:29]
+:ARCHIVED: [2026-12-29 Tue 12:46]
+:ARCHIVE_OLPATH: Improvements
+:END:
+:LOGBOOK:
+- Created [2026-10-29 Thu 09:29]
+- State "CANCELLED" from "TODO" [2026-12-29 Tue 12:46]
+:END:
+Add a tool to pi/extensions/pi-clojure that replaces one Clojure form, matched by structure instead of exact text, so that an edit survives whitespace and line-break differences. Build it on rewrite-clj, which Babashka 1.13.228 includes (`(require (quote rewrite-clj.zip))` succeeds without add-deps).
+Trigger: implement only after observed friction, that is, exact-text edits that fail on Clojure files because the formatting differs. Without that evidence, cancel this task.
+Prior art: skills/clj-replace/scripts/clj-replace.bb in https://github.com/humorless/clj-native-agent (commit de8b9b3). Do not vendor it. Tests on 2026-10-29 found these faults, which the new tool must not repeat:
+- A comment inside the matched form was deleted, and the script exited 0.
+- With old text `(a) (b)` it replaced only `(a)`; with new text `(b) (c)` it wrote only `(b)`. Both runs reported success.
+- An anonymous function `#(...)` never matched (exit 2), because its sexpr contains generated parameter names.
+- Its SKILL.md does not give the script path.
+Acceptance criteria:
+- Refuse old or new text that parses to more than one form, or replace the whole sequence; never truncate silently.
+- Refuse, or report and preserve, comments and `#_` forms inside the matched node.
+- Match `#(...)`, reader conditionals, and metadata forms, with tests.
+- Require exactly one match; on no match or several matches, report each candidate location and change nothing.
+- Report the file location of the replacement, and add the tool to the pi-clojure README and to skills/clojure/SKILL.md.
+
+Cancelled [2026-12-29 Tue]: the trigger was not met. Of 1,725 edits to Clojure and EDN files in session logs since this task was filed, 7 failed because the old text did not match.
+
+** CANCELLED herdr-orch: show the current delegation tree without sidebar changes :herdr_orch:
+CLOSED: [2026-12-29 Tue 12:46]
+:PROPERTIES:
+:CUSTOM_ID: 166a41b8-719d-4d33-a184-dc40ce26e59e
+:CREATED: [2026-11-11 Wed 20:54]
+:ARCHIVED: [2026-12-29 Tue 12:46]
+:ARCHIVE_OLPATH: Improvements
+:END:
+:LOGBOOK:
+- Created [2026-11-11 Wed 20:54]
+- State "CANCELLED" from "TODO" [2026-12-29 Tue 12:46]
+:END:
+Give a user one view of the current delegation tree (parent, children, persona, status, worktree state) that does not depend on sidebar nesting. Options (not ranked): better `oh.label` and space/tab names, so that the existing Herdr TUI and herdr-app views already read correctly; or an `oh` CLI command (for example a tree renderer that a Herdr or herdr-app popup can run). Constraint: minimise complexity for display only; do not change bundled herdr-app mods, and do not add workspace placement. Origin: the hc new-space test ([[proj:design/log/2026-11-11-herdr-orch-worktree-integration/hc-new-space.md]]) showed that a space from `hc run` labels does not nest under the main checkout, and the child agent row stays under its parent space.
+
+Cancelled [2026-12-29 Tue]: mostly covered. The Herdr TUI has a sidebar agent tree, and herdr-app names the tab of each child from its `oh.label`. The loss of worktree state in herdr-app rows was accepted on 2026-12-04 ([[file:design/log/2026-12-04-upstream-herdr-pi-sync.org]]).
+
+** CANCELLED Consider porting the design-source figma-cdp host code to Babashka :design_source:
+CLOSED: [2026-12-29 Tue 12:46]
+:PROPERTIES:
+:CUSTOM_ID: d7164fb4-a3e4-4dff-9077-8eda01617004
+:CREATED: [2026-11-27 Fri 18:10]
+:ARCHIVED: [2026-12-29 Tue 12:46]
+:ARCHIVE_OLPATH: Improvements
+:END:
+:LOGBOOK:
+- Created [2026-11-27 Fri 18:10]
+- State "CANCELLED" from "TODO" [2026-12-29 Tue 12:46]
+:END:
+skills/design-source/scripts/figma-cdp.mjs is Node host code (CDP transport, input, argument parsing, download polling); every function that runs in the Figma page is in figma-page-snippets.mjs. The repository prefers Babashka for automation, and bb 1.13 has babashka.http-client.websocket built in: a probe on 2026-11-27 sent a CDP Runtime.evaluate to a Figma tab and received the result. Decide whether to port the host to bb and keep the snippets module as JavaScript that the bb host reads and sends as source text. Weigh: one scripting language across the repository against a working, dependency-free Node host; how bb would read the snippet sources (e.g. run node once to list them, or parse the module); keeping the snippet isolation test. A port must repeat the live checks against a Figma tab: select, props, deep click, single and multiple export, search with select-results, comments.
+
+Cancelled [2026-12-29 Tue]: the Node host works without dependencies and has no reported fault, so a port would cost the live checks for no functional gain.
