@@ -1,8 +1,9 @@
 /**
  * Spark: the model servers on the DGX Spark share port 8000 and at most one
  * runs (cormacc/dotfiles hosts/spark/models.nix). The `spark` provider in
- * models.json lists all of them; this extension shows which one runs, refuses
- * a /model selection of another, and switches with /spark. The Spark side is
+ * models.json lists all of them; this extension reports which one runs when a
+ * session uses one, refuses a /model selection of another, and switches with
+ * /spark. It sets a footer status only while a model starts. The Spark side is
  * `spark-model` over SSH, which only starts and stops systemd units, so
  * readiness is read here from the API.
  */
@@ -111,10 +112,11 @@ export default function (pi: ExtensionAPI) {
     }
   }
 
-  async function refresh(ctx: ExtensionContext): Promise<SparkStatus> {
-    const s = await probe();
-    if (live) ctx.ui.setStatus("spark", footer(s));
-    return s;
+  /** Reports the Spark's state for the session's model; a refusal says more, so it wins. */
+  function report(ctx: ExtensionContext, name: string, s: SparkStatus) {
+    const why = refusal(name, s);
+    if (why) ctx.ui.notify(why, "warning");
+    else ctx.ui.notify(footer(s), s.error ? "warning" : "info");
   }
 
   async function useModel(ctx: ExtensionContext, name: string) {
@@ -136,7 +138,7 @@ export default function (pi: ExtensionAPI) {
       const mins = Math.floor((Date.now() - started) / 60_000);
       if (s.active === name) seen = true;
       if (s.active === name && s.state === "active" && s.ready) {
-        ctx.ui.setStatus("spark", footer(s));
+        ctx.ui.setStatus("spark", undefined);
         ctx.ui.notify(`spark: ${name} is ready after ${mins} min`, "info");
         await useModel(ctx, name);
         return;
@@ -144,22 +146,23 @@ export default function (pi: ExtensionAPI) {
       // The start job is queued behind the stop of the old server, so allow
       // a few polls before the unit shows.
       if (seen && s.active !== name && !s.error) {
-        ctx.ui.setStatus("spark", footer(s));
+        ctx.ui.setStatus("spark", undefined);
         ctx.ui.notify(`spark: ${name} stopped while it started (journalctl on spark has the log)`, "error");
         return;
       }
       ctx.ui.setStatus("spark", `spark: starting ${name} (${mins} min)`);
     }
-    if (!ac.signal.aborted) ctx.ui.notify(`spark: ${name} is not ready after ${START_LIMIT_MS / 60_000} min`, "error");
+    if (ac.signal.aborted) return;
+    ctx.ui.setStatus("spark", undefined);
+    ctx.ui.notify(`spark: ${name} is not ready after ${START_LIMIT_MS / 60_000} min`, "error");
   }
 
   pi.on("session_start", async (_event, ctx) => {
     live = true;
-    void refresh(ctx).then((s) => {
-      if (!live) return;
-      const name = ctx.model?.provider === PROVIDER ? nameOf(ctx.model.id) : undefined;
-      const why = name && refusal(name, s);
-      if (why) ctx.ui.notify(why, "warning");
+    const name = ctx.model?.provider === PROVIDER ? nameOf(ctx.model.id) : undefined;
+    if (!name) return;
+    void probe().then((s) => {
+      if (live) report(ctx, name, s);
     });
   });
 
@@ -172,12 +175,10 @@ export default function (pi: ExtensionAPI) {
     if (reverting || event.model.provider !== PROVIDER) return;
     const name = nameOf(event.model.id);
     if (!name) return;
-    const s = await refresh(ctx);
+    const s = await probe();
     if (!live) return;
-    const why = refusal(name, s);
-    if (!why) return;
-    ctx.ui.notify(why, "warning");
-    if (!event.previousModel) return;
+    report(ctx, name, s);
+    if (!refusal(name, s) || !event.previousModel) return;
     reverting = true;
     try {
       await pi.setModel(event.previousModel);
@@ -192,7 +193,7 @@ export default function (pi: ExtensionAPI) {
       ["status", "stats", "stop", ...Object.keys(MODELS)].filter((v) => v.startsWith(prefix)).map((v) => ({ value: v, label: v })),
     handler: async (args, ctx) => {
       let arg = args.trim();
-      const s = await refresh(ctx);
+      const s = await probe();
       if (s.error) {
         ctx.ui.notify(`spark: cannot read status over SSH (${SSH_HOST}): ${s.error}`, "error");
         return;
@@ -220,6 +221,7 @@ export default function (pi: ExtensionAPI) {
       if (arg === "stop") {
         if (!s.active || !(await ctx.ui.confirm("Stop spark?", `This shuts down ${s.active}.`))) return;
         poll?.abort();
+        ctx.ui.setStatus("spark", undefined);
         const r = await remote(["stop"]);
         ctx.ui.notify(r.code === 0 ? `spark: stopping ${s.active}` : `spark-model stop: ${r.stderr.trim()}`, r.code === 0 ? "info" : "error");
         return;
