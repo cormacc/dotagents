@@ -643,6 +643,16 @@ Three sessions spent about 3 to 5 calls each on =.result.tasks= or =.title= befo
 :END:
 The Connect portal wide retro (2026-12-09..2026-12-17) found about 60 calls in about 10 sessions spent finding and unzipping nexus, replicant, reitit and shadow-cljs jars, and about 35 calls building classpaths. =(clojure.java.io/resource "nexus/core.cljc")= in the shadow-cljs JVM nREPL resolved the pinned nexus, replicant, reitit-frontend and shadow-cljs jars.
 
+* 2026-12-29 Tue -- playbooks TLS expiry change-record closure
+
+** Scripts and transformations -- use Edit for targeted changes
+:PROPERTIES:
+:KIND: miss
+:PREVENTS: a scripted prose rewrite that locates a section by unanchored text search and silently truncates the file
+:SIGNAL_SOURCE: pi/claude-opus-5-5
+:END:
+At closure, a bb script rewrote an Org change-record with string cuts instead of Edit calls. It located the section with =(.indexOf s "* Implementation")=, which first matched the same text inside a plan-task body, so the spit dropped every later plan task. The first failure was misattributed to a later regex step, and the same truncation happened again before the cut point was read. Git restored the file both times. A line-anchored =\n* Implementation\n= search fixed it; targeted Edit calls would have failed loudly on the ambiguous match instead.
+
 * 2026-12-29 Tue -- wide retro
 
 ** Wide retro
