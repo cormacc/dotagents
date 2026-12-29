@@ -58,7 +58,7 @@ ot archive <id> --yes
 - States are `TODO`, `STARTED`, `WAITING`, `DONE` and `CANCELLED`. Priorities are `[#A]` to `[#D]`.
 - Each task and subtask has a UUID v4 `:CUSTOM_ID:`. Get it from `ot create` or `ot uuid`; never invent one.
 - `TASKS.local.org` is gitignored. It holds the selected task (`#+SELECTED:`) and local draft tasks.
-- `#+SPEC:` names specification documents; see [org-plan](../org-plan/SKILL.md#spec-discovery-spec).
+- `#+SPEC:` names specification documents; see [org-plan](../org-plan/references/drafting.md#spec-discovery-spec).
 - Do not hard-wrap. Each paragraph and each list item is one line. Keep line breaks in headings, drawers, keywords, tables and blocks.
 
 Before you repair Org structure by hand, read [references/protocol.md](references/protocol.md).
@@ -107,5 +107,5 @@ When you stop before the task is complete, save its status and a handoff note fi
 - With `--parent <id>`, a new task goes in the file that owns the parent. For a top-level task that has a record, that file is `TASKS.org`, so use `--tasks <record-path> --section Plan` instead.
 - `ot record create` moves existing child tasks into the `* Plan` section of a new record. It does not change an existing record: move remaining duplicates by hand, then run `ot doctor`.
 - Edit body prose directly in the file, because `ot` has no command for it. Then check with `ot show <id>` and `ot doctor`. If the edit spans a heading, copy the heading exactly from your latest read. Use `ot retitle` to change heading text.
-- In a body, cite a stable symbol, heading or path, not a line number ([org-plan](../org-plan/SKILL.md#body-discipline)).
+- In a body, cite a stable symbol, heading or path, not a line number ([org-plan](../org-plan/references/drafting.md#body-discipline)).
 - Before you rely on a stored body, check the symbols and paths that it cites. Before you design for a constraint that it states, confirm with the requester that the constraint still applies.

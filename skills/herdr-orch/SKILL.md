@@ -5,132 +5,140 @@ description: "Delegate work to Herdr subagents with the `oh` CLI: spawn, fan out
 
 # Herdr subagents
 
-Use `scripts/oh` for delegation. It needs `HERDR_ENV=1` (Herdr TUI) or `HC_TERMINAL_ID` (herdr-app). The nearest host in process ancestry selects the runtime, and `oh` refuses a mismatch or a Herdr older than 0.9.1. `<skill-dir>` is the directory that holds this `SKILL.md`, for example `~/.agents/skills/herdr-orch`.
-
-Apply the 'Safety and coordination rules' of the `herdr` skill, or of `herdr --skill` when that skill is not installed. Two of its rules apply to raw control only, not to delegation: the `HERDR_ENV` check, because `oh` also runs on herdr-app; and the layout default (a sibling pane, no new tab), because a tab for each child is the user's standing request.
-
-The CLI, ledger, envelope and exit-code contract is [`scripts/docs/contract.md`](scripts/docs/contract.md). It is large: find the heading with `rg -n '^## '`, then read that range. Test entry points are in [`scripts/README.md`](scripts/README.md). To install the TUI plugins or herdr-app mods, or when a surface reports `oh` or `ot` not installed, read [references/install-surfaces.md](references/install-surfaces.md).
+Use `scripts/oh` to delegate work to subagents. It needs `HERDR_ENV=1` (Herdr TUI) or `HC_TERMINAL_ID` (herdr-app), and refuses an unsuitable runtime. `<skill-dir>` is the directory that holds this file, for example `~/.agents/skills/herdr-orch`.
 
 ```sh
 OH="<skill-dir>/scripts/oh"
-"$OH" task run scout --task 'Locate the implementation and report paths.'
-"$OH" task start reviewer --task-file assignment.md
-"$OH" task start --task 'Summarise the build failure.'   # persona-less fresh child
+"$OH" task run scout --task 'Locate the implementation and report paths.'   # blocks for the result
+"$OH" task start worker --model light --task-file brief.md                 # returns the full task UUID
+"$OH" task start --task 'Summarise the build failure.'                     # fresh child without a persona
 "$OH" task collect <full-task-uuid> --wait --timeout 600000
+"$OH" task collect --any --wait --timeout 1800000                           # fan-in
+"$OH" task continue <full-task-uuid> --task '<next assignment>'
+"$OH" task close <full-task-uuid>
+"$OH" roster --format markdown                                             # personas, traits, models, workflows
+"$OH" usage --format text                                                  # remaining quota for each account
 ```
 
-The CLI wraps opaque `--task`, `--task-file`, or stdin text with the persona, delegation, identity, publication, and optional retro instructions. `collect`, `status`, `prune`, `close`, and `continue` require the complete UUID that `run`/`start` emitted -- no prefix is ever resolved. These lifecycle verbs belong to the `task` group (`oh task close`, `oh task harvest`); `oh close` is not a command. `continue` takes the UUID of the child's latest round: the one that `run`, `start` or the last `continue` returned. Use `--prompt-extra` for exceptional constraints and `--print-prompt` to inspect the result. Do not reconstruct a raw prompt or result envelope during normal operation.
-
-`oh` wraps raw TUI `pane`, `tab`, `ws` and `agent` control, plus `oh spawn "<shell command>"` for an ordinary command in a new unfocused tab, not delegation. Some agent operations use the selected runtime; raw TUI operations refuse on hc. Run `oh --help` for verbs. Before raw control, read [scripts/README.md#Raw passthrough](scripts/README.md#raw-passthrough) and apply upstream safety rules; pass flags explicitly when semantics matter because wrapper defaults differ.
-
-An assignment never silently contradicts its persona's declared interaction model: a persona defined to work interactively (for example `planner`) keeps asking the user in its own pane. Question routing is an explicit choice the assignment states -- resolve interactively in-pane, or park questions for the parent -- and is independent of the parent's waiting policy, since every pane is interactive regardless of whether the parent blocks.
-
-## Completion and pane safety
-
-A validated terminal item in the parent-chosen `RESULT` stream is the only completion signal. Never use `agent read`, terminal history, prompt text, a visible final summary, or a `WAITING` item as completion. The child publishes a terminal result with the injected launcher:
-
-```sh
-"$HERDR_ORCH_BIN" task publish --status COMPLETE --summary 'Concise result.'
-```
-
-`BLOCKED` means a genuine resumable dependency. A decision that only the parent can make is such a dependency, for example a `worker` reporting that the correct change needs more scope than the assignment allows: decide the scope, then `continue` or respawn. It is not a failure. `FAILED` means the child could not recover after reasonable retries. Read the published summary before you re-prompt or respawn.
-
-Before handling an invalid/unpublished result, using `poke`/`--abandon` or handling a failed spawn (including retry or cleanup), read [references/recovery.md](references/recovery.md). Never accept pane prose as completion or infer failure from a non-final timeout.
-
-Capture before you close or continue. Never close user or other-agent panes, kill a parent, or stop or restart either runtime's server. Never run `hc update` or bypass a blocked prompt with `hc send --force`. Children outlive their parent in both runtimes; use guarded cleanup, not parent termination. Use `orphans` only for children whose owning parent session has ended. Read per-child outcomes from bulk close commands instead of trusting their aggregate exit status. Guard and reason details are in the [scripts/docs/contract.md#Close](scripts/docs/contract.md#close) and [scripts/docs/contract.md#Poke](scripts/docs/contract.md#poke).
-
-Never bulk-delete the shared ledger. Use `prune` for your stale entries, `compact` for closed-round envelope bulk, and `harvest` for this session's process candidates.
-
-Surface validated collect-time `artifact-links` before you discard child-pane context. Advisory publication links are context, not evidence that an artifact exists.
-
-Use explicit IDs and response IDs, never focused UI state. Labels are display metadata and never replace unique agent names.
-
-## Trusting a result
-
-Mechanical validation proves identity and envelope shape, never content truth. Weigh each claim by its consequence class.
-
-**Class A -- transient.** A validated envelope needs no routine probe unless it conflicts with other evidence. Example: a scout's subsystem-behavior account used only to pick an in-flight approach.
-
-**Class B -- persisted or load-bearing.** Probe up to 3 targeted checks per claim -- re-run a command, re-count a total, open a cited file -- before adopting it. Example: a claim persisted to a task, record, spec, commit message, or user report. A claim outside that budget, or genuinely uneconomical to probe, stays attributed to its source or flagged uncertain, never adopted as parent-verified fact. A failed probe stops reliance on the disputed claim. Escalate only as far as the disagreement requires, never into full re-ingestion. A figure you derive from a child's self-reported residual or proportion is a new claim, not a restatement of the child's: measure it yourself, or attribute it to the child.
-
-**Class C -- destructive or closing.** A destructive action, feature closeout, or top-level lifecycle closure requires independent validation by the root itself or by a validator **spawned fresh for that closeout**. Never the implementing worker reaffirming its own result, and never a child continued from an earlier round of the same work: a child that already implemented or reviewed this change carries its own conclusions into the new round, which the mandatory revalidation clause in every continuation prompt mitigates but cannot remove. Independence here is a property of the spawn, not of the instruction. Example: marking a parent task DONE after a delegated implementation lands. A worker manages its own scoped plan tasks but never closes the parent task or prunes the final record.
-
-For a Class C closeout, prefer two independent validators and expect disjoint findings. Give each validator a distinct lens, for example requirement conformance and correctness, rather than one shared assignment: two copies of one assignment tend to share blind spots. When the validators disagree about the same finding, settle it at the root against source or take it to the user; one validator's approval does not cancel the other's finding. Treat a lone APPROVED as unfalsified rather than validated.
-
-When a child's finding contradicts existing curated documentation, the contradiction is itself the signal to probe, whichever way it points. Do not overwrite the document to match: a child's inference from filesystem layout or naming is weaker evidence than a curated statement, and "the doc is stale" is a conclusion to earn against the authoritative source rather than a premise.
-
-Child self-verification helps in every class but is never independent validation -- only a probe or separate validator is. An identifier the parent uses in an edit, command, or persisted text is checked at point of use regardless of class. The AGENTS.md identifier rule applies at point of use, outside this probe budget.
-
-## Assignment premises
-
-Name the base ref or commit scoped by a review or implementation assignment, measured with `git log`/`git status` at composition time.
-
-A parent assignment must not assert an unmeasured, load-bearing premise -- a baseline, failure attribution, or suspected cause -- as settled fact. Either verify it before composing the assignment, or label it `unverified:` and instruct the child to establish it empirically before adopting that framing. Measurement of mutable state is a snapshot: after intervening edits or lifecycle/configuration changes, re-measure it before reusing it as an assignment premise, review exclusion, or causal frame. A baseline is measured on the pre-change tree: a figure measured after the change is not a baseline, and a suite that is green against it evidences no failures rather than preserved coverage. This is the reciprocal of *Trusting a result*: that section bounds probes on claims flowing child to parent. This bounds claims flowing parent to child.
-
-A tool's error text naming its own cause is such a premise. Reproduce the failure with and without the suspected flag before you attribute it to an account, a provider, or a plan limit.
-
-## Invocation policy
-
-Choose explicitly:
-
-- **Context:** hc supports fresh and fork delegation, locally only; measurement is TUI-only. `--context fresh` is the default; a request to spawn means fresh, and a request to fork means `--context fork`. Before a fork or measurement launch, read [references/context-modes.md#Launch modes](references/context-modes.md#launch-modes). Name a roster persona for a role, or omit it for a persona-less fresh child with the assignment, explicit traits and launcher guidance but no synthetic role. Persona-less children are leaves unless the root grants `--spawns`; below root only a named allow-listed persona may launch.
-- **Waiting:** `run` blocks for one published item. `start` returns once the prompt is submitted, for later `collect`, or `collect --any` during fan-in. A wait timeout is non-final. Read its `child-status`, then collect again instead of concluding failure or respawning.
-- **Placement:** each delegated child gets its own tab, including below root. `--tab` is optional; `--split` is available only for a measurement monitor. See [scripts/docs/contract.md#Placement](scripts/docs/contract.md#placement).
-- **Cardinality:** keep at most N root children in flight (default 2). Fan in with `collect --any --wait`, then replace each captured child as capacity opens. A Pi parent receives each published item as a steered `herdr-orch-item` message from the extension watcher, on the TUI and on hc alike; a non-Pi parent receives the advisory push. Either is advisory: collect when steered, or on a timer, and never treat the message as the result. Below root, run one blocking leaf child at a time. Its spawner captures and closes it. Run one representative child before a fan-out that shares one design or benchmark premise.
-- **Isolation:** use `--worktree new` for a managed checkout, or `--worktree <path>` for an existing one. A second concurrent write-enabled child gets a managed checkout unless `--worktree` names one. Keep sibling edit sets disjoint, and never ask a child to switch the branch of its worktree. Before you use a worktree, read [references/worktrees.md](references/worktrees.md).
-- **Integration:** `oh` never merges, rebases or pushes. Treat `CHECKPOINT` as the child's branch tip, inspect the reconciliation, integrate explicitly, and re-measure the combined tree. Procedure and teardown: [references/worktrees.md#Integration](references/worktrees.md#integration).
-- **Lifecycle:** capture closes nothing. After each capture, choose `oh task close <full-task-uuid>` or `oh task continue <full-task-uuid> --task '<next assignment>'`. Use `collect --close` when the close decision is already known. Whoever spawns a child closes it.
-
-Continue only for follow-up that needs the child's existing context; respawn for unrelated work, a different persona or independent Class C validation. Before continuing, or preparing a child expected to continue, read [references/context-modes.md#Continuation](references/context-modes.md#continuation) for the context threshold and round-checkpoint rules.
-
-Before allocating an isolated investigation server, read [references/workflow-recipes.md#Isolated Herdr investigations](references/workflow-recipes.md#isolated-herdr-investigations). Before staged delegation, independent regression-test authorship, bounded decision review, repeated measurements or evidence retention, read the corresponding section in [references/workflow-recipes.md](references/workflow-recipes.md). These recipes grant no launch authority. They compose existing `oh` verbs instead of a workflow engine; add an engine only for a demonstrated need that those verbs cannot meet.
+- Give the complete UUID from the latest `run`, `start` or `continue` of that child. `oh` does not resolve prefixes.
+- `oh` adds the persona, identity and publication instructions to your assignment. Do not write them yourself. Use `--prompt-extra` for an exceptional constraint, and `--print-prompt` to preview without a launch.
 
 ## Roster and routing
 
-Read the selected `<name>.md` definition. Resolution is project `<git-root>/.agents/subagents/`, then home `~/.agents/subagents/`, then packaged `skills/herdr-orch/subagents/`; the first match wins. The packaged directory is not projected into the home override layer. See [scripts/docs/contract.md#Persona discovery](scripts/docs/contract.md#persona-discovery) for mechanics.
+Delegate only when the child saves more of your context than its assignment and result cost. Answer inline when you know the answer or one search finds it.
 
-**Harness is a deployment property; `--model` is the only per-assignment dial.** Use the definition's `kind:`, else the parent harness observed through the selected runtime, never your assumed harness. Parent addresses and session identity are defined in [scripts/docs/contract.md#Preconditions](scripts/docs/contract.md#preconditions). Tiers are `heavy`, `middle`, `light` and `feather`; `--model light` requests a portable tier. A model request applies only to that spawn; later spawns use persona defaults unless requested again. Before authoring or debugging an override, read [scripts/docs/contract.md#Model resolution](scripts/docs/contract.md#model-resolution). Run resolution rather than predicting it: pass the model and spawn, or preview with `--print-prompt`. The `task start` envelope and `oh task status <full-task-uuid>` report translated `model-args` and `effort-args`; `task run` returns the capture, not the entry. Config validation precedes ledger or pane mutation. Invoke the resolver for kind, placement and `spawns:` too, rather than hand-simulating its decisions.
+### Choose a persona
 
-Pi routes pools across models and accounts. An explicit `--model` or persona-default string alias or base canonical ID keeps that model and selects an eligible authenticated registered account using quota evidence; no eligible account refuses the launch before mutation. Both start and `--print-prompt` collect usage and report `model-route`. A named-account ID pins the account without routing; an inherited concrete selection and an unknown non-canonical name also stay unrouted. Native non-Pi kinds keep single-account behaviour. See [scripts/docs/contract.md#Routing](scripts/docs/contract.md#routing).
+| Persona | Use for |
+|---|---|
+| `scout` | Facts in this codebase: locations, behaviour, conventions |
+| `researcher` | Facts from outside the codebase |
+| `planner` | An interactive planning session that writes a change-record |
+| `worker` | Implementation of a scoped task |
+| `reviewer` | Correctness review of a change, or design review of a plan |
+| `simplifier` | Over-engineering review. For both reviews, start one `reviewer` and one `simplifier` on the same range |
+| `visual-tester` | Visual checks of a web UI |
+| `base-analyst` | Another read-only assessment |
+| `advisor` | A consult for a stuck worker |
 
-Unknown personas require listing the roster (`oh roster`) and asking, not improvising.
+- A project or home definition can replace a packaged persona. Read the resolved `<name>.md` before its first use: project `.agents/subagents/`, then `~/.agents/subagents/`, then `<skill-dir>/subagents/`.
+- If the user names an unknown persona, show the roster and ask.
+- Do not give a `worker` a change whose files you cannot name. Run a `scout` first, and pass the locations that it cites. For a broad search, start two scouts with different angles.
+- A persona can spawn only what its `spawns:` list allows. `--spawns NAMES` replaces the list for one spawn, and `--spawns none` allows nothing. A child of a child never spawns.
+- Add a trait for the type of assignment: `--trait investigate` for debugging (read [references/debugging.md](references/debugging.md) first), `--trait migration`, `--trait refactor`, or `--trait compact` when you need only locations or counts. `#name` in a user's request means `--trait name`.
 
-`oh roster --format markdown --section workflows` lists opted-in workflow skills; pi exposes `/oh workflows`. Membership neither runs a skill nor grants delegation authority. Before authoring or diagnosing catalogue discovery, read [scripts/docs/contract.md#Workflow skill discovery](scripts/docs/contract.md#workflow-skill-discovery).
+### Choose a model
 
-Delegate only when the child saves more parent context than its assignment and result cost. Answer inline when you already know the answer or one search finds it. Do not give a `worker` a change whose files you cannot yet name: run a `scout` first, then pass the cited locations. For a broad localisation question, start two `scout` children with different angles (for example definitions and callers, or callers and tests) and combine their citations.
+`--model` is the only model control for one assignment. Without it, the persona's default applies. It affects that spawn only.
 
-`base-analyst` is a directly usable, read-only analysis persona (default model `light`, a leaf by default): spawn it for an assessment that does not fit `scout`'s codebase-only remit or `researcher`'s external-facts remit. It also exists to be `extends:`-ed by a concrete analysis workflow (for example the `simplify` skill's persona) rather than repeating its assignment/evidence/uncertainty scaffold each time.
+| `--model` value | Effect |
+|---|---|
+| A tier: `heavy`, `middle`, `light`, `feather` | `oh` chooses the model and account, by rank and remaining quota |
+| An alias or canonical ID: `opus`, `anthropic/claude-opus-5-6` | Keeps that model; `oh` chooses the account |
+| A named-account ID: `anthropic-1/claude-opus-5-6` | Uses exactly that account, without routing or a quota check. Pi children only |
 
-`simplifier` is that example: it extends `base-analyst` and applies the `simplify` skill to a declared range. It is not part of a `reviewer` run. When you want both correctness and over-engineering review, start one `reviewer` and one `simplifier` on the same range and collect both. Each keeps its own bar and result.
+- Use a tier unless the user names a model. Prefer `light` for well-specified implementation, and `middle` or above for established difficulty. Do not use `feather` for implementation to save cost: Haiku 4.5 did worse in the benchmark, and Haiku 5.5 is not measured.
+- `--effort LEVEL` sets the reasoning level. Without it, the persona's level applies, then yours.
+- The harness is not a choice for each assignment. It comes from the persona's `kind:`, or else from your own harness. A harness runs only the providers that it supports, and only Pi routes between accounts.
+- When no candidate is eligible, `oh` refuses the launch and creates nothing. It never changes to a lower tier. Read the candidates in the error, then choose another model or tell the user.
+- Do not predict the resolution. Preview it with `--print-prompt`, or read `model-route` and `model-args` in the `start` result. After `run`, use `oh task status <full-task-uuid>`.
 
-Before authoring traits or diagnosing persona composition, read [references/traits.md](references/traits.md) and [scripts/docs/contract.md#Trait composition](scripts/docs/contract.md#trait-composition). The contract owns inline `%<name>` substitution, frontmatter `traits: [name, ...]`, placement, repeat handling and failure-before-mutation rules.
-
-Read `#name` in a delegation request as an explicit `--trait name` on the spawn; `oh` does not parse hashtags. The pi extension's `%trait` expansion is a different mechanism: it rewrites a parent's own input ([README.org#Shared directives: traits](README.org#shared-directives-traits)).
-
-Three packaged traits fit a type of assignment, not a persona, so no persona selects them by default. Add them on the spawn: `--trait investigate` for a debugging assignment to `worker` or a debugging consult to `advisor`; `--trait migration` for a schema, data, API, protocol, configuration, or dependency migration given to `worker` or `planner`; `--trait refactor` for a refactor given to `worker`. `scout` selects `compact`. Add `--trait compact` to another read-only child when you need only locations or counts from it.
-
-For a debugging assignment using `investigate`, read [references/debugging.md](references/debugging.md) and give the child the reproduction evidence and diagnosis/fix boundary. The same recipe works inline; it does not require delegation or expand the trait's diagnosis/fix authority.
-
-When shaping or reviewing a delegated assignment's own scope, apply the same engineering stance every `simple`-selecting persona loads rather than restating it here: [`traits/simple/prompt.md`](traits/simple/prompt.md).
-
-Delegation capability is declared, not assumed: a persona may spawn only what its frontmatter `spawns:` allow-list grants (`planner` grants `scout researcher`; `worker` grants `scout researcher advisor`; every other persona is a leaf), and the value-bearing `--spawns` flag overrides the list for one spawn -- the literal `none` forces a leaf. Nesting is one level absolutely: anything spawned below the root is a leaf regardless of its frontmatter, and a below-root spawn stays blocking and one-at-a-time. `continue` is root-only, so a below-root child is never continued: its spawner captures its result and closes it. The CLI enforces the allow-list and the depth bound mechanically before any ledger or pane mutation.
+Before you write or debug a model override, read [scripts/docs/contract.md#Model resolution](scripts/docs/contract.md#model-resolution). Account selection is in [scripts/docs/contract.md#Routing](scripts/docs/contract.md#routing).
 
 ## Executor tier and advisor strategy
 
-`worker` is the single executor persona, parameterised by `--model`. Pick the tier with `--model` rather than reaching for a different persona. Its `advisor` is a consult-only, read-only grandchild that returns a verdict, a recommended approach, and pass/fail checks, and never spawns an advisor of its own.
+`worker` is the only persona that implements. Change its tier with `--model`, not with a different persona.
 
-**The advisor is opt-in, for a stuck worker only.** There is no routine pre-publish review. A worker consults on a debugging dead end after repeated failed attempts, or on a materially ambiguous high-stakes decision it cannot settle from source. Soft cap three consults. The advisor runs at its own `middle` default, and a caller or worker may raise a single high-stakes consult with `--model heavy`.
+A worker consults `advisor` only when it is stuck: after repeated failed attempts, or on an ambiguous high-stakes decision that source cannot settle. There is no routine review before a worker publishes. To raise one consult, tell the worker with `--prompt-extra` to run `oh task run advisor --model heavy`.
 
-**Tier guidance:** prefer light for well-specified implementation. Do not use feather as a presumed economy for it: the benchmarked Haiku 4.5 predecessor performed worse; the Haiku 5.5 successor has not been benchmarked for this role. Reserve middle and above for established difficulty. Measurements and supersession history: [design.org#History](design.org#history).
+## Invocation policy
 
-The advisor-tier override is a convention, not a structured flag: instruct the worker (via `--prompt-extra`) to spawn its consult with `--model <tier>`, and require it to use `oh task run advisor` (see [README.org#Known gaps](README.org#known-gaps) for what a hand-rolled consult costs).
+- **Context:** the default is `--context fresh`, and "spawn" means fresh. "Fork" means `--context fork`. Before a fork or a measurement, read [references/context-modes.md#Launch modes](references/context-modes.md#launch-modes).
+- **Waiting:** `run` blocks for one result. `start` returns when the prompt is submitted. `collect --wait` stops after 10 minutes unless you set `--timeout`; a `worker` can need 30 minutes and a `reviewer` 20. A wait timeout is not a failure, so do not respawn. If `child-status` is `working`, collect again. For another status, read [references/recovery.md](references/recovery.md).
+- **Number of children:** keep at most two root children in flight unless the user sets another limit. Collect with `--any --wait`, and start the next child when one is captured. When several children depend on one untested design or benchmark premise, run one of them first. A child runs one blocking child of its own at a time.
+- **Notifications:** a pushed message about a published result is advisory. Collect the result; do not treat the message as the result.
+- **Isolation:** a second concurrent child that can write gets its own managed checkout, unless `--worktree` names one. Keep the edit sets of siblings disjoint. Never ask a child to switch branches. Before you use a worktree or integrate its result, read [references/worktrees.md](references/worktrees.md): `oh` never merges, rebases or pushes.
+- **Placement:** each child gets its own tab. This is the user's standing request.
+- **Continue or respawn:** continue only when the next assignment needs the child's context. Respawn for unrelated work, another persona or independent validation. Before you continue a child, read [references/context-modes.md#Continuation](references/context-modes.md#continuation).
+- **Close:** capture does not close a child. After each capture, close or continue it. Use `collect --close` when you already know. Whoever spawns a child closes it.
+
+Recipes for staged delegation, separate regression-test authors, decision reviews, baseline checkouts, measurements and isolated servers are in [references/workflow-recipes.md](references/workflow-recipes.md). Read the section before you start one.
+
+## Assignment premises
+
+- Name the base commit of a review or implementation, measured with `git log` and `git status` when you write the assignment.
+- When you set the scope of an implementation, apply the engineering stance in [traits/simple/prompt.md](traits/simple/prompt.md) yourself. A `worker` already has it.
+- State where questions go: to the user in the child's pane, or back to you. A `planner` always asks the user.
+- Do not state an unmeasured baseline, failure cause or suspicion as fact. Verify it first, or label it `unverified:` and tell the child to establish it.
+- An error message that names its own cause is also unverified. Reproduce the failure with and without the suspected flag before you blame an account, a provider or a plan limit.
+- Measure a baseline on the tree before the change. Measure again after any edit or configuration change.
+
+## Completion and pane safety
+
+The only completion signal is a validated terminal item that `collect` returns. Pane text, terminal history, a visible summary and a `WAITING` item are never completion.
+
+- `COMPLETE`: judge the result (*Trusting a result*).
+- `BLOCKED`: the child needs a decision or a dependency, for example more scope. Decide, then continue or respawn. This is not a failure.
+- `FAILED`: the child could not recover. Read the summary before you respawn.
+- An invalid or missing result, a failed spawn, `poke` or `--abandon`: read [references/recovery.md](references/recovery.md) first.
+
+Safety rules:
+
+- Capture before you close or continue. Report useful `artifact-links` to the user before you discard the child.
+- Never close panes of the user or of other agents, kill a parent, or stop or restart a runtime server.
+- Never run `hc update`, and never bypass a blocked prompt with `hc send --force`.
+- Never bulk-delete the shared ledger.
+- Use explicit IDs, never the focused pane or a label.
+
+## Trusting a result
+
+Validation proves who published and in what form. It does not prove that the content is true. Check each claim by its consequence.
+
+- **Class A, transient:** a claim that only guides your next step. Accept it unless other evidence conflicts.
+- **Class B, persisted or load-bearing:** a claim that goes into a task, record, commit message or user report. Make up to three targeted checks first: run a command again, count again, or open the cited file. If you cannot check it, attribute it to the child or mark it uncertain. If a check fails, stop relying on the claim. A figure that you derive from a child's figure is a new claim: measure it.
+- **Class C, destructive or closing:** a destructive action, feature closeout or closure of a top-level task. Validate it yourself, or with a validator **spawned fresh for that closeout**. The implementing worker and a continued child are never independent. A worker never closes the parent task or prunes the final record.
+
+For Class C, prefer two fresh `reviewer` children with different lenses, for example conformance to requirements and correctness. Two copies of one assignment share blind spots. One approval does not cancel the other validator's finding: settle it against source, or ask the user. A lone approval means "not falsified", not "validated".
+
+When a finding contradicts existing documentation, check the authoritative source before you change either. A child's inference from file names or layout is weaker evidence than a curated statement.
+
+Verify each identifier at the point where you use it, whatever the class.
 
 ## Process retrospectives
 
-Before overriding retro policy with `--retro`/`--no-retro` or consuming `PROCESS:` candidates, read [references/workflow-recipes.md#Process retrospectives](references/workflow-recipes.md#process-retrospectives).
-
-Treat process candidates as testimony and scan input for your own retro. A child must not act on its own candidates: it does not choose a destination, write to instruction files, task systems, or any other durable store, or invoke whatever persistence tooling the installation provides. The parent owns verification, deduplication, approval, and persistence.
+A result can carry `PROCESS:` candidates. They are testimony for your own retro, not approved changes. A child never persists them; you verify, deduplicate, get approval and persist. Before you use them, or override the policy with `--retro` or `--no-retro`, read [references/workflow-recipes.md#Process retrospectives](references/workflow-recipes.md#process-retrospectives).
 
 ## Manual fallback
 
-If the launcher is unavailable, stop normal delegation. Before any manual fallback, read the [upstream Herdr skill](https://github.com/ogulcancelik/herdr/blob/master/skills/herdr/SKILL.md) and [scripts/docs/contract.md#Environment](scripts/docs/contract.md#environment) plus [#Ledger and completion](scripts/docs/contract.md#ledger-and-completion) for config, models, ledger/result allocation, injected `CHILD`/`TASK`/`RESULT` and the exact v1 envelope. A hand-driven publication without a ledger entry stays silent. Validate and capture before closing only your own pane. A `BLOCKED` result is resumable in its retained pane via `continue`.
+If `oh` is unavailable, stop delegation and read [references/recovery.md#Manual fallback](references/recovery.md#manual-fallback).
+
+## Other references
+
+| Before you | Read |
+|---|---|
+| Control panes, tabs or agents directly, or use `oh spawn` | [scripts/README.md#Raw passthrough](scripts/README.md#raw-passthrough), and the 'Safety and coordination rules' of the `herdr` skill (or of `herdr --skill`) |
+| Clean up orphans, stale ledger entries or many children | [references/recovery.md#Housekeeping](references/recovery.md#housekeeping) |
+| Write a trait, or debug persona composition | [references/traits.md](references/traits.md) |
+| Add a workflow skill to the catalogue | [scripts/docs/contract.md#Workflow skill discovery](scripts/docs/contract.md#workflow-skill-discovery) |
+| Install the plugins or mods, or fix "`oh` or `ot` not installed" | [references/install-surfaces.md](references/install-surfaces.md) |
+| Need exact CLI, ledger or exit-code behaviour | [scripts/docs/contract.md](scripts/docs/contract.md). It is large: find the heading with `rg -n '^## '`, then read that range |

@@ -12,7 +12,7 @@ Turn a user's request into an agreed org-mode change-record and executable plan 
 
 ## Load first
 
-Read the repository instructions before you write task files. The installation can provide planning and task-management skills (in this repository, `org-plan` and `org-tasks`). When it does, those skills own the record structure, acceptance criteria, task syntax, lifecycle, and closure rules. Read and follow them. Do not copy their contracts here. Without them, produce the plan in the form that the assignment specifies, and keep the stages below.
+Read the repository instructions before you write task files. The installation can provide planning and task-management skills (in this repository, `org-plan` and `org-tasks`). When it does, those skills own the record structure, acceptance criteria, task syntax, lifecycle, and closure rules. Read and follow them. With `org-plan`, also read its `references/drafting.md` in full before the first draft. Do not copy their contracts here. Without them, produce the plan in the form that the assignment specifies, and keep the stages below.
 
 For overloaded terminology, uncertain multi-session work, or a costly interface decision, use the bounded-discovery reference of `org-plan`. It adds to the stages below. It does not expand the spawn allow-list of this persona.
 

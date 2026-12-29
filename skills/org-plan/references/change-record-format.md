@@ -23,13 +23,13 @@ Required: `* Intent`, `* Summary`, `* Plan`, `* Implementation`. Optional sectio
 
 ### Required
 
-`* Intent` -- 1--3 sentence durable north-star. *What* we are building and *why*. Stable across the work; this is the constitutional clause that `* Summary` builds on and the premortem stress-tests. Drafted from intent reverse-engineering (see [../SKILL.md#Drafting practices](../SKILL.md#drafting-practices)).
+`* Intent` -- 1--3 sentence durable north-star. *What* we are building and *why*. Stable across the work; this is the constitutional clause that `* Summary` builds on and the premortem stress-tests. Drafted from intent reverse-engineering (see [drafting.md#Drafting flow](drafting.md#drafting-flow)).
 
-`* Summary` -- condensed evolving memory layer. The cheap reconstruction surface resume tools and humans land on after Intent. Opens with the effort line (see [../SKILL.md#Drafting practices](../SKILL.md#drafting-practices)). Subsections populated as content accrues:
+`* Summary` -- condensed evolving memory layer. The cheap reconstruction surface resume tools and humans land on after Intent. Opens with the effort line (see [drafting.md#Drafting flow](drafting.md#drafting-flow)). Subsections populated as content accrues:
 
 - `** Scope` (required) -- `*** In scope` and `*** Out of scope` lists. Both lists. Out-of-scope items prevent feature creep and feed the premortem ("are we sure we don't need X?").
-- `** Acceptance` -- the consolidated ISC (user-confirmed definition of done), grouped into `*** Core functionality`, `*** Edge cases`, `*** Anti-criteria`. See [../SKILL.md#Acceptance criteria](../SKILL.md#acceptance-criteria).
-- `** Decisions` -- strategic durable design choices that constrain future work, not every tactical coding call. Captures the chosen approach plus rejected alternatives bulleted underneath. When a decision knowingly conflicts with the project constitution (each `AGENTS.md` that applies, and the relevant skills), record the conflict and rationale explicitly rather than silently diverging. An entry may end with a provenance label: `(settled: user-directed -- over <alternative>)` when the user chose between options shown to them, or `(settled: user-approved)` when the agent proposed with the tradeoff shown and the user assented. No label means agent-inferred. Labelling rules are in [../SKILL.md#Approach exploration](../SKILL.md#approach-exploration).
+- `** Acceptance` -- the consolidated ISC (user-confirmed definition of done), grouped into `*** Core functionality`, `*** Edge cases`, `*** Anti-criteria`. See [drafting.md#Acceptance criteria](drafting.md#acceptance-criteria).
+- `** Decisions` -- strategic durable design choices that constrain future work, not every tactical coding call. Captures the chosen approach plus rejected alternatives bulleted underneath. When a decision knowingly conflicts with the project constitution (each `AGENTS.md` that applies, and the relevant skills), record the conflict and rationale explicitly rather than silently diverging. An entry may end with a provenance label: `(settled: user-directed -- over <alternative>)` when the user chose between options shown to them, or `(settled: user-approved)` when the agent proposed with the tradeoff shown and the user assented. No label means agent-inferred. Labelling rules are in [drafting.md#Approach exploration](drafting.md#approach-exploration).
 - `** Shipped` -- user-visible / protocol / code outcomes, populated as work lands. When a planned or discovered contract doc changes, prefix bullets with `ADDED`, `MODIFIED`, or `REMOVED` and name the contract doc. This is the post-hoc outcome, not the planning-time `#+SPEC:` declaration.
 - `** Gotchas` -- project-side surprises future implementers should not rediscover. Library/API/protocol facts belong in the relevant skill/reference when one exists.
 - `** Risks` -- drafted from premortem; durable risks considered and accepted. Distinct from `** Gotchas` (post-hoc surprise) and `* Open questions` (deferred-not-decided).
@@ -208,7 +208,7 @@ Use repeated `#+SPEC:` declarations when work is expected to change durable beha
 #+SPEC: [[proj:skills/org-plan/SKILL.md]]
 ```
 
-Opt out with `#+NO_SPEC: true`. See org-plan [../SKILL.md#Spec planning](../SKILL.md#spec-planning) for when to declare vs opt out, and org-tasks [../../org-tasks/references/ot-cli.md#Spec keyword and checks](../../org-tasks/references/ot-cli.md#spec-keyword-and-checks) for the canonical `ot doctor` findings (`spec-untouched`, `spec-value-malformed`, `spec-path-dangling`).
+Opt out with `#+NO_SPEC: true`. See org-plan [drafting.md#Spec planning](drafting.md#spec-planning) for when to declare vs opt out, and org-tasks [../../org-tasks/references/ot-cli.md#Spec keyword and checks](../../org-tasks/references/ot-cli.md#spec-keyword-and-checks) for the canonical `ot doctor` findings (`spec-untouched`, `spec-value-malformed`, `spec-path-dangling`).
 
 ## Session keyword
 
