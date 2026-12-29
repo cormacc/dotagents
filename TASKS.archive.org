@@ -7317,3 +7317,32 @@ Evidence:
 Wide retro of the Connect portal, window 2026-12-09..2026-12-17: 4 of 6 batches, about 170 calls. One branch split reintroduced a removed button until the user asked why; two stash pops conflicted and files were restored from backups; the user corrected the stacked-branch rewrite scope twice.
 
 Outcome [2026-12-29 Tue]: the skill requires a backup ref, partial commits through update-index, and an empty diff against the ref. The recipe was run in a scratch repository with a partial file, a deletion and a foreign untracked file.
+
+** DONE herdr-orch: write the upstream review procedure beside the API reviews table :skill:herdr_orch:
+CLOSED: [2026-12-29 Tue 13:04]
+:PROPERTIES:
+:CUSTOM_ID: 4fb2a05f-68c1-470f-a049-bd297e0e189a
+:CREATED: [2026-12-29 Tue 12:35]
+:ARCHIVED: [2026-12-29 Tue 13:04]
+:ARCHIVE_OLPATH: Agent feedback
+:END:
+:LOGBOOK:
+- Created [2026-12-29 Tue 12:35]
+- State "DONE" from "TODO" [2026-12-29 Tue 13:04]
+:END:
+A review of new pi, herdr-app, herdr-core or Herdr releases starts each time by finding the installed versions, the source locations, the scope of the last review and the checks to run. Desired outcome: a short procedure in `skills/herdr-orch/design.org`, section 'API reviews', that gives for each upstream where to read the installed version and changelog, which checks to run, and what to record. `pi/skills/ext-dev/SKILL.md` already says how to find the installed pi package: link to it.
+
+Include a way to type-check the extensions against another pi SDK version without a change to the tracked root manifests.
+
+Write the procedure during the next review: pi 1.12.0 is installed, and the last review covers 1.11.0.
+
+Origin:
+- cwd: /home/cormacc/dotfiles/agents
+- git: git@github.com:cormacc/dotagents.git @ main
+- timestamp: [2026-12-29 Tue 12:35]
+- sender: agent
+
+Evidence:
+In the 2026-12-29 wide retro, scouts counted about 40 calls in one review session and at least 10 in another on these steps. One session changed the root manifests to type-check against a new pi SDK, and then restored them.
+
+Outcome [2026-12-29 Tue]: the procedure is in skills/herdr-orch/design.org, section 'API reviews', with the upstream sources and a disposable clone for another pi SDK. It was followed for the pi 1.12.0 review, which found no change that affects local code; the development SDK is pinned to 1.12.0.
