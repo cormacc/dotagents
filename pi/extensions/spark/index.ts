@@ -91,6 +91,8 @@ export function refusal(name: string, s: SparkStatus): string | undefined {
 export default function (pi: ExtensionAPI) {
   let reverting = false;
   let poll: AbortController | undefined;
+  // A probe can outlive its session (`pi -p` ends sooner), and a stale ctx throws on any use.
+  let live = false;
 
   async function remote(args: string[], timeout = 15_000) {
     return pi.exec("ssh", ["-o", "BatchMode=yes", "-o", "ConnectTimeout=5", SSH_HOST, "spark-model", ...args], { timeout });
@@ -111,7 +113,7 @@ export default function (pi: ExtensionAPI) {
 
   async function refresh(ctx: ExtensionContext): Promise<SparkStatus> {
     const s = await probe();
-    ctx.ui.setStatus("spark", footer(s));
+    if (live) ctx.ui.setStatus("spark", footer(s));
     return s;
   }
 
@@ -130,6 +132,7 @@ export default function (pi: ExtensionAPI) {
       await new Promise((r) => setTimeout(r, POLL_MS));
       if (ac.signal.aborted) return;
       const s = await probe();
+      if (ac.signal.aborted) return;
       const mins = Math.floor((Date.now() - started) / 60_000);
       if (s.active === name) seen = true;
       if (s.active === name && s.state === "active" && s.ready) {
@@ -151,20 +154,26 @@ export default function (pi: ExtensionAPI) {
   }
 
   pi.on("session_start", async (_event, ctx) => {
+    live = true;
     void refresh(ctx).then((s) => {
+      if (!live) return;
       const name = ctx.model?.provider === PROVIDER ? nameOf(ctx.model.id) : undefined;
       const why = name && refusal(name, s);
       if (why) ctx.ui.notify(why, "warning");
     });
   });
 
-  pi.on("session_shutdown", async () => poll?.abort());
+  pi.on("session_shutdown", async () => {
+    live = false;
+    poll?.abort();
+  });
 
   pi.on("model_select", async (event, ctx) => {
     if (reverting || event.model.provider !== PROVIDER) return;
     const name = nameOf(event.model.id);
     if (!name) return;
     const s = await refresh(ctx);
+    if (!live) return;
     const why = refusal(name, s);
     if (!why) return;
     ctx.ui.notify(why, "warning");
