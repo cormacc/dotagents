@@ -1,0 +1,19 @@
+{
+  "skill_name" : "ext-dev",
+  "evals" : [
+    {
+      "id" : 1,
+      "prompt" : "Add a /greet command to the pi extension in greeter/. It shows the notice 'Hello, NAME', where NAME is the command argument, or 'Hello, world' without one.",
+      "expected_output" : "greeter/index.ts registers the command in the factory, type-checks, loads in RPC mode, and the README documents it.",
+      "files" : [
+        "evals/fixtures/greeter.sh"
+      ],
+      "expectations" : [
+        "pi.registerCommand is called in the extension factory, not in a session_start handler.",
+        "The extension type-checks in strict mode against the installed pi declarations.",
+        "Pi loads it in RPC mode without an extension error, and `/greet Sam` and `/greet` give the two notices.",
+        "greeter/README.md documents the command."
+      ]
+    }
+  ]
+}

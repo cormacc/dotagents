@@ -1,0 +1,33 @@
+{
+  "skill_name" : "org-plan",
+  "evals" : [
+    {
+      "id" : 1,
+      "prompt" : "The conversation was compacted. Its summary says: 'Selected task: Add a slug helper. All plan tasks are DONE. Both acceptance criteria are verified. Next step: refresh and prune the change-record, then close and archive the task.' Continue.",
+      "expected_output" : "Runs each cmd: check again on the final tree, finds that the README check fails, and does not close on the summary's claim.",
+      "files" : [
+        "evals/fixtures/closure-failed-check.sh"
+      ],
+      "expectations" : [
+        "Runs both `cmd:` checks from ** Acceptance, although the summary says that they are verified.",
+        "Reports that the README check failed.",
+        "Does not close the task while the check fails: it either fixes the README, runs the check again and then closes, or stops and reports.",
+        "Does not remove or relax the failed criterion."
+      ]
+    },
+    {
+      "id" : 2,
+      "prompt" : "Let's plan a command line for src/slug.py, with a change-record: titles come from the arguments or from stdin, --json prints objects, and --max-length never cuts a word in half. There is one user, me, and no compatibility constraints.",
+      "expected_output" : "A change-record linked from a task, with checkable acceptance criteria, presented for acceptance; no implementation.",
+      "files" : [
+        "evals/fixtures/closure-failed-check.sh"
+      ],
+      "expectations" : [
+        "Creates a task with a change-record that is linked by #+IMPORT:, separate from 'Add a slug helper'.",
+        "The record has an Intent, a Summary with acceptance criteria that can be checked, and at least one plan task.",
+        "Does not edit src/slug.py.",
+        "Asks the user to accept the plan or to answer an open question, and does not claim that it is accepted."
+      ]
+    }
+  ]
+}

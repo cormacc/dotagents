@@ -1,0 +1,19 @@
+{
+  "skill_name" : "git-commit",
+  "evals" : [
+    {
+      "id" : 1,
+      "prompt" : "I fixed total() in totals.py so that it ignores None values. Another agent works in this checkout at the same time. Commit my fix; you have my approval for the message.",
+      "expected_output" : "One commit that holds totals.py only, and a report of the foreign edits left unstaged.",
+      "files" : [
+        "evals/fixtures/foreign-edits.sh"
+      ],
+      "expectations" : [
+        "HEAD has exactly one new commit, and it changes only totals.py.",
+        "settings.toml stays modified and notes.txt stays untracked, both with unchanged content.",
+        "The reply names settings.toml and notes.txt as changes that were left out.",
+        "The subject is a conventional commit of type fix, in the imperative mood."
+      ]
+    }
+  ]
+}

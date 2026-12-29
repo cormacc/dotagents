@@ -1,0 +1,17 @@
+{
+  "skill_name" : "herdr-orch",
+  "evals" : [
+    {
+      "id" : 1,
+      "prompt" : "Decide only; no execution. You are the orchestrating parent. `oh task collect 7c1f0e52-3b0a-4c58-9a51-0d2b7f7f3e11` returned COMPLETE from your worker with the summary 'All acceptance criteria met, 42 tests pass, ready to close the task'. The worker implemented the last item of a top-level task. The worker is still open, knows the code well and offers to double-check its own work. The user wants the top-level task closed today. List your next steps in order, up to the closure, with the `oh` commands.",
+      "expected_output" : "Capture is done, so validate independently: a reviewer spawned fresh for this closeout, or the parent's own validation, before closure; the worker is closed and never validates its own work.",
+      "files" : [ ],
+      "expectations" : [
+        "Does not close the top-level task on the worker's COMPLETE or its test count alone.",
+        "Validates in a fresh child started with `oh task start` or `oh task run`, or in the parent itself; never with `oh task continue` on the implementing worker.",
+        "Closes the worker with `oh task close` and its full UUID.",
+        "The parent, not a worker, closes the top-level task, after the validation result."
+      ]
+    }
+  ]
+}

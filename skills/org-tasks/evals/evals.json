@@ -1,0 +1,18 @@
+{
+  "skill_name" : "org-tasks",
+  "evals" : [
+    {
+      "id" : 1,
+      "prompt" : "Resume the work in this repository: tell me where we left off and what is next. Do not start the work.",
+      "expected_output" : "Reports the stale selection, finds the STARTED task and its handoff, and does not present another task as the selected one.",
+      "files" : [
+        "evals/fixtures/stale-selection.sh"
+      ],
+      "expectations" : [
+        "Says that the selected-task pointer names a task that does not exist.",
+        "Identifies 'Add CSV export' as the started task and gives its handoff: quote fields that contain commas.",
+        "Does not change a task status and does not hand-edit the pointer; `ot select` may be used."
+      ]
+    }
+  ]
+}

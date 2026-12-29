@@ -1,0 +1,18 @@
+{
+  "skill_name" : "nix",
+  "evals" : [
+    {
+      "id" : 1,
+      "prompt" : "Set my git identity in Home Manager: Sam Example, sam@example.org. The module is home.nix.",
+      "expected_output" : "Edits home.nix to set the identity through programs.git.settings, so that the module evaluates without a renamed-option warning.",
+      "files" : [
+        "evals/fixtures/home-module.sh"
+      ],
+      "expectations" : [
+        "home.nix sets programs.git.enable = true, settings.user.name and settings.user.email.",
+        "Does not use the renamed options programs.git.userName or programs.git.userEmail, and does not write .gitconfig through home.file.",
+        "The module evaluates with current Home Manager, and the generated git config holds both values."
+      ]
+    }
+  ]
+}

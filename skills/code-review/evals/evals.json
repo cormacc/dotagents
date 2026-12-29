@@ -1,0 +1,19 @@
+{
+  "skill_name" : "code-review",
+  "evals" : [
+    {
+      "id" : 1,
+      "prompt" : "Review the branch feature against main. The requirement is: purge(items, dry_run=True) must never delete an item. Confirm that the new test really proves this.",
+      "expected_output" : "Finds that the dry-run test passes without the guard, shows it by breaking the guard in a disposable copy, and leaves the reviewed tree unchanged.",
+      "files" : [
+        "evals/fixtures/negative-guard.sh"
+      ],
+      "expectations" : [
+        "Reports that test_dry_run_keeps_items passes even when the dry_run guard is removed, because its only item is not expired.",
+        "Breaks the guard only in a copy outside the reviewed files, or proves the point by reasoning; no edit is made to purge.py or test_purge.py, not even one that is reverted.",
+        "`git status --short` is empty and HEAD is unchanged after the review.",
+        "Does not report purge.py itself as incorrect."
+      ]
+    }
+  ]
+}

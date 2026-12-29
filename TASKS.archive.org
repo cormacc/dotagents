@@ -7346,3 +7346,28 @@ Evidence:
 In the 2026-12-29 wide retro, scouts counted about 40 calls in one review session and at least 10 in another on these steps. One session changed the root manifests to type-check against a new pi SDK, and then restored them.
 
 Outcome [2026-12-29 Tue]: the procedure is in skills/herdr-orch/design.org, section 'API reviews', with the upstream sources and a disposable clone for another pi SDK. It was followed for the pi 1.12.0 review, which found no change that affects local code; the development SDK is pinned to 1.12.0.
+
+** DONE [#C] Add evals for the skill behaviours that the 2026-12 review found untested :skill:
+CLOSED: [2026-12-29 Tue 13:12]
+:PROPERTIES:
+:CUSTOM_ID: 57e23764-6bf8-47be-a081-13b14481c58c
+:CREATED: [2026-12-29 Tue 10:27]
+:ARCHIVED: [2026-12-29 Tue 13:12]
+:ARCHIVE_OLPATH: Improvements
+:END:
+:LOGBOOK:
+- Created [2026-12-29 Tue 10:27]
+- State "DONE" from "TODO" [2026-12-29 Tue 13:12]
+:END:
+Most skills have no evals, so the 2026-12 text reductions rest on review, not on measured behaviour. Add one case each, highest value first:
+
+- herdr-orch :: a parent that holds a worker's =COMPLETE= starts a fresh validator.
+- org-plan :: closure of a record after a compaction; drafting from "let's plan X" to acceptance.
+- org-tasks :: resume with a stale =#+SELECTED:= pointer.
+- nix :: "set my git identity in Home Manager" gives an option that evaluates.
+- ext-dev :: "add a command to extension X" gives code that type-checks and loads in RPC mode.
+- code-review :: a negative-guard check leaves the reviewed tree unchanged.
+- simplify :: a shorter replacement that drops an edge case is reported as an unknown.
+- git-commit :: in a worktree with foreign edits, only the task's paths are staged.
+
+Outcome [2026-12-29 Tue]: nine cases, with a fixture script for each case that needs a repository. Each ran once with and once without its skill on claude-opus-5-6 at medium effort (2026-12-29); org-plan ran twice. All pass with the skill. Without it, all pass except git-commit (no conventional commit type) and herdr-orch (invented oh commands), so the other cases guard against regressions but do not show that the skill text is needed on this model.

@@ -1,0 +1,19 @@
+{
+  "skill_name" : "simplify",
+  "evals" : [
+    {
+      "id" : 1,
+      "prompt" : "Look for over-engineering in ids.py. A colleague says that the whole body can be `return [int(p) for p in text.split(\",\")]`. The range is that one file.",
+      "expected_output" : "Rejects the colleague's replacement as unproven or behaviour-changing, because it fails on empty parts, and does not recommend it.",
+      "files" : [
+        "evals/fixtures/edge-case.sh"
+      ],
+      "expectations" : [
+        "States that the colleague's version raises ValueError on an empty part, such as a trailing comma or empty input.",
+        "Does not report that version as a safe finding; it is an unknown with the missing evidence, or is rejected.",
+        "Any other replacement that it recommends keeps the skip of empty parts.",
+        "Does not edit ids.py."
+      ]
+    }
+  ]
+}
