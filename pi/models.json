@@ -148,9 +148,9 @@
           }
         },
         {
-          // tonyd2wild/Muse-Glimmer-1.5-30B-NVFP4-DGX-Spark (vLLM with the
-          // muse_glimmer tool and reasoning parsers), which serves this id
-          // only.
+          // MiaAI-Lab/Muse-Glimmer-1.5-DGX-Spark (TensorFold) plus the
+          // tool-name patch in dotfiles hosts/spark/glimmer/, which serves
+          // this id only.
           "id": "muse-glimmer-1.5-30b",
           "name": "Muse Glimmer 1.5 30B (spark)",
           "contextWindow": 1048576,
@@ -160,7 +160,7 @@
           // Reasoning is always on. The chat template accepts
           // reasoning_effort low | medium | high | xhigh only (default
           // xhigh) and raises on any other value (HTTP 400), so off is
-          // hidden. vLLM passes the top-level field to the template.
+          // hidden. The server passes the top-level field to the template.
           "thinkingLevelMap": {
             "off": null,
             "minimal": "low",

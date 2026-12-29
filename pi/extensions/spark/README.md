@@ -7,7 +7,7 @@ The Spark's model servers (Qwen4 35B-A3B on Hibana, Qwen4 35B-A3B on Hyperflare 
 - **Footer:** at session start, `spark: <name> ready`, `spark: <name> activating`, `spark: no model` or `spark: unreachable`.
 - **`/model`:** selecting a spark model that does not run restores the previous model and says which model runs and which `/spark` command switches.
 - **`/spark`:** a list of the models, with the running one marked. `/spark <name>` asks for confirmation, runs `spark-model switch <name>`, shows progress in the footer and selects the model when the API answers. `/spark stop` stops the running model. `/spark status` refreshes the footer.
-- **`/spark stats`:** server-side totals from vLLM's `/metrics` since the server started, for all clients: decode rate, mean TTFT, prefix-cache hit rate, speculative-decoding acceptance and KV-cache use. Only vLLM servers (ds41f, glimmer) have this endpoint; for the others the command says so. The `throughput` extension measures each response of this session on the client.
+- **`/spark stats`:** server-side totals from vLLM's `/metrics` since the server started, for all clients: decode rate, mean TTFT, prefix-cache hit rate, speculative-decoding acceptance and KV-cache use. The command reads only `vllm:` metrics, so it works for ds41f; for the others it says that they serve none. TensorFold (glimmer) has a `/metrics` endpoint, but its metrics have the `tensorfold:` prefix. The `throughput` extension measures each response of this session on the client.
 
 ## Requirements
 
