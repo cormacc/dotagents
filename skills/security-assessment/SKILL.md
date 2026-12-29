@@ -1,6 +1,6 @@
 ---
 name: security-assessment
-description: "Scoped, threat-model-led security assessment of code, a design or a system: abuse cases, trust boundaries, dependency risk, LLM tool permissions. Not a diff review or penetration test."
+description: "Threat-model-led security assessment of a named diff, component, design or system: abuse cases, trust boundaries, dependency risk, LLM tool permissions. Use for a security audit, security review or threat model. Not for general code review, applying fixes or live penetration testing."
 license: MIT
 metadata:
   herdr-orch: workflow

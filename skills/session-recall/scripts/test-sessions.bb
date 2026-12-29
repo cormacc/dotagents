@@ -40,7 +40,7 @@
 (defn run [{:keys [repo sdir]} cmd & args]
   (let [p @(process/process (into ["bb" script cmd "--root" repo "--sessions-dir" sdir] args)
                             {:out :string :err :string})]
-    (assoc p :json (when (zero? (:exit p)) (json/parse-string (:out p) true)))))
+    (assoc p :json (when (and (zero? (:exit p)) (str/starts-with? (:out p) "{")) (json/parse-string (:out p) true)))))
 
 (defn ids [r] (set (map :id (get-in r [:json :sessions]))))
 
@@ -338,6 +338,14 @@
     (run fx "search" "needle" "-r")
     (run-bare fx "find" "parent")
     (is (= before (snap)))))
+
+(deftest unknown-options-fail-and-help-does-nothing
+  (let [{:keys [repo] :as fx} (fixture!)]
+    (is (= 1 (:exit (run fx "list" "--sinse" "2026-11-20"))) "a mistyped filter must not widen the result")
+    (let [r (run fx "extract" "--help")]
+      (is (zero? (:exit r)) (:err r))
+      (is (str/includes? (:out r) "sessions.bb extract"))
+      (is (not (fs/exists? (fs/path repo ".tmp" "retro")))))))
 
 (let [{:keys [fail error]} (run-tests)]
   (System/exit (if (zero? (+ fail error)) 0 1)))

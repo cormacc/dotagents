@@ -1,16 +1,10 @@
 ---
 name: find-skills
-description: Helps users discover and install agent skills when they ask questions like "how do I do X", "find a skill for X", "is there a skill that can...", or express interest in extending capabilities. This skill should be used when the user is looking for functionality that might exist as an installable skill.
+description: Finds, vets and installs agent skills from GitHub with `gh skill`. Use when the user asks to find, install, update or compare skills, or asks whether a skill exists for a task. Not for ordinary how-to questions, or for writing a skill (use skill-creator).
 ---
 # Find skills
 
 Discover, vet, and install agent skills from GitHub with `gh skill`.
-
-## When to use this skill
-
-- The user asks "how do I do X" where X is a common task an existing skill may cover.
-- The user asks "find a skill for X", "is there a skill for X", or "can you do X" for a specialised capability.
-- The user wants to extend agent capabilities, or wishes for help in a specific domain such as design, testing, or deployment.
 
 ## The tool
 

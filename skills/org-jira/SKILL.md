@@ -1,6 +1,6 @@
 ---
 name: org-jira
-description: "Jira semantics over org-tasks. Use for Jira keys (PROJ-123), /jira commands, :LINKED_ISSUES:, #+LINK: jira, #+JIRA_* keywords, Jira epic/issue planning, Jira-related Confluence requirements/specifications, Teamwork Graph discovery, or Atlassian MCP questions."
+description: "Read and update Jira from org-tasks: summarise, clone, create, claim, comment on or transition an issue or ticket, and use Jira or Confluence content as planning input. Use for Jira keys (PROJ-123), /jira commands, 'raise a ticket', epics, :LINKED_ISSUES:, #+LINK: jira, #+JIRA_* keywords, linked Confluence specifications, or Atlassian MCP connection problems."
 ---
 
 # Jira integration for org-tasks

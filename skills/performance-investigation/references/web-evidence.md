@@ -22,7 +22,7 @@ Label each value with its metric, unit, source, statistic, population or test co
 
 ## Platform guidance
 
-After you measure a bottleneck, you can look up a current browser mechanism for it (for example, INP causes, long tasks, fetch or resource priority) in Modern Web Guidance: `npx -y modern-web-guidance@1.0.5 search "<2-5 word capability>"`, then `retrieve "<id>"`. Keep the version pinned. A guide gives a candidate mechanism for the experiment, not evidence that it helps this workload.
+After you measure a bottleneck, you can look up a current browser mechanism for it (for example, INP causes, long tasks, fetch or resource priority) in Modern Web Guidance: `npx -y modern-web-guidance@1.0.5 search "<2-5 word capability>" --telemetry=false`, then `npx -y modern-web-guidance@1.0.5 retrieve "<id>" --telemetry=false`. Without the flag, the tool sends each query to Google. Keep the version pinned. A guide gives a candidate mechanism for the experiment, not evidence that it helps this workload.
 
 ## Tool availability
 

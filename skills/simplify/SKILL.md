@@ -1,6 +1,6 @@
 ---
 name: simplify
-description: "Review a declared diff, branch or files for over-engineering; each finding names a behaviour-preserving simplification with evidence. Use for 'simplify', 'find bloat', 'over-engineered'. Not for correctness, security or performance review."
+description: "Read-only review of a declared diff, branch or files for over-engineering; each finding names a behaviour-preserving simplification with evidence. Use for 'find bloat', 'over-engineered', 'what can we simplify here?'. Not for making the edit, or for correctness, security or performance review."
 metadata:
   herdr-orch: workflow
 ---

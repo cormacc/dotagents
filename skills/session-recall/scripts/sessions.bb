@@ -2,13 +2,7 @@
 ;; Read the local pi session logs: the session-recall skill's reader, also used
 ;; by the retro skill's wide scope.
 ;;
-;;   sessions.bb list    --root <repo> [--since D] [--until D] [--sessions-dir P]
-;;   sessions.bb extract --root <repo> [--since D] [--until D] [--run NAME] [--sessions-dir P]
-;;   sessions.bb due     --root <repo> [--days 7] [--today D] [--exclude-id SESSION_ID] [--sessions-dir P]
-;;   sessions.bb find    <session-id | #+SESSION: value> [--host H] [--root <repo>] [--sessions-dir P]
-;;   sessions.bb read    <session-id> [--from N] [--to M] [--sessions-dir P]
-;;   sessions.bb search  <term> (--root <repo> | --all) [-r|--recursive] [--since D] [--until D]
-;;                       [--limit N] [--exclude-id SESSION_ID] [--sessions-dir P]
+;;   sessions.bb --help
 ;;
 ;; Selection is by the `cwd` in each session's header line, never by the encoded
 ;; directory name. Only the header line is read for selection; `extract` reads the
@@ -425,22 +419,35 @@
 
 ;; ---- main ---------------------------------------------------------------
 
+(def usage
+  "sessions.bb list    --root <repo> [--since D] [--until D] [--sessions-dir P]
+sessions.bb extract --root <repo> [--since D] [--until D] [--run NAME] [--sessions-dir P]
+sessions.bb due     --root <repo> [--days 7] [--today D] [--exclude-id SESSION_ID] [--sessions-dir P]
+sessions.bb find    <session-id | #+SESSION: value> [--host H] [--root <repo>] [--sessions-dir P]
+sessions.bb read    <session-id> [--from N] [--to M] [--sessions-dir P]
+sessions.bb search  <term> (--root <repo> | --all) [-r|--recursive] [--since D] [--until D]
+                    [--limit N] [--exclude-id SESSION_ID] [--sessions-dir P]")
+
 (def spec {:root {:coerce :string} :since {:coerce :string} :until {:coerce :string}
            :run {:coerce :string} :days {:coerce :long} :today {:coerce :string}
            :sessions-dir {:coerce :string} :exclude-id {:coerce :string}
            :host {:coerce :string} :from {:coerce :long} :to {:coerce :long}
            :limit {:coerce :long} :all {:coerce :boolean}
-           :recursive {:coerce :boolean :alias :r}})
+           :recursive {:coerce :boolean :alias :r}
+           :help {:coerce :boolean :alias :h}
+           :positional {}})
 
 (defn -main [[cmd & args]]
   (try
     (let [opts (cli/parse-opts args {:spec spec
+                                     :restrict true
                                      :args->opts (when (#{"find" "read" "search"} cmd) [:positional])})
           opts (assoc opts :root-given (some? (:root opts)))
           opts (update opts :root #(or % "."))
           positional (some-> (:positional opts) str)
           need-arg #(or positional (fail! "usage" (str "sessions.bb " cmd " needs " %)))
-          result (case cmd
+          result (case (if (or (:help opts) (#{"--help" "-h"} cmd)) "help" cmd)
+                   "help" usage
                    "list" (scan opts)
                    "extract" (extract opts)
                    "due" (due opts)
@@ -448,7 +455,7 @@
                    "read" (read-session opts (need-arg "<session-id>"))
                    "search" (search opts (need-arg "<term>"))
                    (fail! "usage" "sessions.bb list|extract|due|find|read|search ..."))]
-      (println (json/generate-string result {:pretty true})))
+      (println (if (string? result) result (json/generate-string result {:pretty true}))))
     (catch clojure.lang.ExceptionInfo e
       (binding [*out* *err*] (println (str "error: " (ex-message e))))
       (System/exit 1))))

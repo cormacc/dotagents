@@ -1,5 +1,5 @@
 ---
-description: 'Terse caveman voice: answer first, fluff gone, every technical fact kept. Use for /caveman, "caveman mode", "talk like caveman", "be brief", "less tokens". Stays on until "stop caveman" or "normal mode".'
+description: 'Terse caveman voice for the whole session: answer first, fluff gone, every technical fact kept. Use for /caveman, "caveman mode" or "talk like caveman". Stays on until "stop caveman" or "normal mode". Not for a one-off request to be brief.'
 metadata:
     github-path: skills/caveman
     github-ref: refs/tags/v4.0.1

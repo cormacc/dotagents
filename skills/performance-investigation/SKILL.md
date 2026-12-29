@@ -1,6 +1,6 @@
 ---
 name: performance-investigation
-description: "Measure and improve performance with controlled experiments: slow commands, latency or throughput regressions, profiling, budgets, Core Web Vitals. Not for optimisation without evidence."
+description: "Find and fix a performance problem with measurements and controlled experiments. Use when something is slow or got slower, or to profile, compare benchmarks, or interpret Core Web Vitals or a Lighthouse report. Not for choosing or enforcing budgets (quality-gates)."
 license: MIT
 ---
 
