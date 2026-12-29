@@ -16,6 +16,7 @@ The system prompt does not change, so the provider prompt cache stays valid. Rul
 
 A context file is delivered only when Git tracks it in the working directory's repository, or in a submodule of that repository. These files are not delivered:
 
+- a file that Pi already loaded into the system prompt, for example through a symlink from `~/.pi/agent/AGENTS.md`;
 - untracked or gitignored files;
 - files in a nested clone or any other repository that is not a submodule;
 - anything when the working directory is not in a Git repository, or when a `git` call fails.

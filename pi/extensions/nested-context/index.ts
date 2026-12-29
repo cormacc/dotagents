@@ -18,7 +18,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { governingContextFiles } from "./discovery.ts";
+import { governingContextFiles, real } from "./discovery.ts";
 
 const WRITE_TOOLS = new Set(["edit", "write"]);
 
@@ -46,6 +46,12 @@ export default function (pi: ExtensionAPI) {
   // each session (new, resume, fork, reload), so a delivery in one session
   // cannot suppress the same file in another.
   const delivered = new Set<string>();
+  // Real paths, because Pi's global context file can be a symlink to a nested file.
+  let inPrompt = new Set<string>();
+
+  pi.on("before_agent_start", async (event) => {
+    inPrompt = new Set((event.systemPromptOptions.contextFiles ?? []).map((f) => real(f.path)));
+  });
 
   /**
    * The governing files not yet delivered in this session, read and marked as
@@ -58,7 +64,7 @@ export default function (pi: ExtensionAPI) {
     const files = await governingContextFiles(ctx.cwd, path);
     const fresh: Array<{ path: string; content: string }> = [];
     for (const file of files) {
-      if (delivered.has(file)) continue;
+      if (delivered.has(file) || inPrompt.has(real(file))) continue;
       try {
         fresh.push({ path: file, content: readFileSync(file, "utf8").replace(/^\uFEFF/, "") });
         delivered.add(file);

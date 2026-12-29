@@ -5,7 +5,7 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -102,13 +102,13 @@ function fixture(): string {
   return root;
 }
 
-function start(root: string, script: Record<string, Call[][]>): Harness {
+function start(root: string, script: Record<string, Call[][]>, contextFiles = false): Harness {
   const model = fakeModel(root, script);
   // The harness points PI_CODING_AGENT_DIR here. A tiny keepRecentTokens lets a
   // short test session compact; the default refuses ("session too small").
   put(root, ".pi-agent/settings.json", JSON.stringify({ compaction: { keepRecentTokens: 1 } }));
   return createHarness(join(here, "index.ts"), root, {
-    args: ["--no-extensions", "--no-skills", "--no-prompt-templates", "--no-context-files", "--no-approve",
+    args: ["--no-extensions", "--no-skills", "--no-prompt-templates", ...(contextFiles ? [] : ["--no-context-files"]), "--no-approve",
       "-e", model, "--provider", "fake", "--model", "fake-model"],
   });
 }
@@ -197,6 +197,20 @@ const WRITE = { tool: "write", args: { path: "a/b/w.txt", content: "written\n" }
   } finally {
     await h2.dispose();
     rmSync(root2, { recursive: true, force: true });
+  }
+
+  const root3 = fixture();
+  mkdirSync(join(root3, ".pi-agent"));
+  symlinkSync(join(root3, "a/AGENTS.md"), join(root3, ".pi-agent/AGENTS.md"));
+  const h3 = start(root3, { "read-file": [[READ]] }, true);
+  try {
+    await test("a nested file that Pi loaded as the global context file is not delivered again", async () => {
+      const [end] = await run(h3, "read-file");
+      assert(rules(text(end)) === "RULE-B", `read with a linked global file: ${rules(text(end))}`);
+    });
+  } finally {
+    await h3.dispose();
+    rmSync(root3, { recursive: true, force: true });
   }
 
   console.log(`\n# ${passed} passed, ${failed} failed`);

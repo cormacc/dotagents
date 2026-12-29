@@ -73,7 +73,7 @@ async function trackedInScope(git: Git, cwdTop: string, file: string): Promise<b
   return false;
 }
 
-function real(path: string): string {
+export function real(path: string): string {
   try {
     return realpathSync(path);
   } catch {

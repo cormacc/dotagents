@@ -274,25 +274,6 @@ Origin:
 Evidence:
 Wide retro of the Connect portal, window 2026-12-09..2026-12-17: 4 of 6 batches, about 170 calls. One branch split reintroduced a removed button until the user asked why; two stash pops conflicted and files were restored from backups; the user corrected the stacked-branch rewrite scope twice.
 
-** TODO nested-context: do not block an edit of a file that pi already loaded as context :ext:nested_context:
-:PROPERTIES:
-:CUSTOM_ID: dfa2fa21-3fb6-4e30-acc5-97534dca7ed2
-:CREATED: [2026-12-29 Tue 12:35]
-:END:
-:LOGBOOK:
-- Created [2026-12-29 Tue 12:35]
-:END:
-The nested-context extension blocks the first write under a directory with a nested context file. It does not compare that file with the context files that pi already loaded. `home/AGENTS.md` is also the global `~/.pi/agent/AGENTS.md` through a symlink, so its text is delivered twice and the edit must be issued again. Desired outcome: skip a nested file whose real path is a context file that pi has already loaded. Pi gives extensions the loaded files in `systemPromptOptions.contextFiles`, each with a `path` (`docs/extensions.md` of pi 1.12.0); compare real paths, because the global file is a symlink.
-
-Origin:
-- cwd: /home/cormacc/dotfiles/agents
-- git: git@github.com:cormacc/dotagents.git @ main
-- timestamp: [2026-12-29 Tue 12:35]
-- sender: agent
-
-Evidence:
-In the 2026-12-29 wide retro, an edit of `home/AGENTS.md` was blocked as unseen, and its whole edit batch was issued again. `governingContextFiles` in `pi/extensions/nested-context/discovery.ts` selects files by directory and Git tracking only.
-
 ** TODO herdr-orch: write the upstream review procedure beside the API reviews table :skill:herdr_orch:
 :PROPERTIES:
 :CUSTOM_ID: 4fb2a05f-68c1-470f-a049-bd297e0e189a
