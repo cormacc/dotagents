@@ -42,7 +42,7 @@ condensed-milk-pi is installed since 2026-12-11 (commit f7e98cf) and stays, afte
   - Settings for a 256K local window: deferred to task 70185499, because no local development sessions exist to measure.
 
 ** Shipped
-- ADDED :: `pi/settings.json` -- the `condensed-milk-pi` package, pinned to commit 81dce5d (1.14.0). Its settings are in `~/.config/condensed-milk.json`, which is not tracked.
+- ADDED :: `pi/settings.json` -- the `condensed-milk-pi` package, pinned to commit 81dce5d (1.14.0). Its settings are in `~/.config/condensed-milk.json` on xps15, which stays untracked (user, 2026-12-29); a host without that file uses the defaults.
 - MODIFIED :: `scripts/README.md` -- `bb tool-usage` counts replay along the session tree (commit 3a11a87). Results on a path that a pi-context `branch_summary` abandons no longer count requests on the new path.
 
 ** Gotchas
@@ -60,7 +60,6 @@ condensed-milk-pi is installed since 2026-12-11 (commit f7e98cf) and stays, afte
 
 ** Follow-ups
 - [[task:70185499-42b8-4285-bf6d-d704fdb84c98]] -- settings for local models.
-- [[task:fdfaab66-8ada-4be6-bd5a-fa5bc3043703]] -- the settings file on other hosts.
 
 * Plan
 

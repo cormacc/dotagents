@@ -7390,3 +7390,19 @@ CLOSED: [2026-12-29 Tue 13:21]
 From the tool-usage measurement in [[plan:2026-12-10-harness-improvements-from-jev-note.org]] (30 days to 2026-12-10): bash results are an estimated 27% of processed input tokens, mostly file reads through sed, grep and cat; results over 8,000 characters give 34% of that. Evaluate a lower bash output limit (pi keeps the full output in a temporary file when it truncates) or guidance to read narrower ranges. Measure with `bb tool-usage` before and after.
 
 Findings, the condensed-milk-pi review and the trial plan are in the change-record.
+
+** CANCELLED Apply the condensed-milk settings on every host :pi:
+CLOSED: [2026-12-29 Tue 13:22]
+:PROPERTIES:
+:CUSTOM_ID: fdfaab66-8ada-4be6-bd5a-fa5bc3043703
+:CREATED: [2026-12-29 Tue 13:21]
+:ARCHIVED: [2026-12-29 Tue 13:22]
+:ARCHIVE_OLPATH: Improvements
+:END:
+:LOGBOOK:
+- Created [2026-12-29 Tue 13:21]
+- State "CANCELLED" from "TODO" [2026-12-29 Tue 13:22]
+:END:
+The extension is in the tracked `pi/settings.json`, so each host that uses it gets the package. Its settings are only in `~/.config/condensed-milk.json` on xps15; another host uses the defaults, where masking starts at 30% of the model window instead of at 120k tokens. Decide whether Home Manager links a tracked file (`agents.nix`, as for `herdr/config.toml`). Cost: the extension commands `/compress-config` and `/compress-profile` rewrite the file, so their changes then appear in the repository.
+
+Cancelled [2026-12-29 Tue]: the user decided against a tracked settings file.

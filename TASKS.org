@@ -192,16 +192,6 @@ gitlab-cli-skills: these examples fail on glab 1.138.0, and upstream =main= at 2
 
 convert-documents-to-markdown (firecrawl/anydoc): the skill tells the agent to rerun with =--ocr hosted=, which uploads the document to Firecrawl, without a consent step. Ask for: "Ask the user before you use it."
 
-** TODO Apply the condensed-milk settings on every host :pi:
-:PROPERTIES:
-:CUSTOM_ID: fdfaab66-8ada-4be6-bd5a-fa5bc3043703
-:CREATED: [2026-12-29 Tue 13:21]
-:END:
-:LOGBOOK:
-- Created [2026-12-29 Tue 13:21]
-:END:
-The extension is in the tracked `pi/settings.json`, so each host that uses it gets the package. Its settings are only in `~/.config/condensed-milk.json` on xps15; another host uses the defaults, where masking starts at 30% of the model window instead of at 120k tokens. Decide whether Home Manager links a tracked file (`agents.nix`, as for `herdr/config.toml`). Cost: the extension commands `/compress-config` and `/compress-profile` rewrite the file, so their changes then appear in the repository.
-
 * Fixes
 ** TODO Fix: /mcp login sign-in URL does not copy to the clipboard from herdr-app on macOS to xps15 :herdr:
 :PROPERTIES:
