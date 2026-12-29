@@ -23,6 +23,8 @@ Format: `<type>[(scope)][!]: <description>` followed by an optional body and foo
 
    To stage only part of a file without interaction, write the wanted content to a file under `.tmp/` and stage that: `git update-index --cacheinfo <mode>,$(git hash-object -w --path=<path> <tmp-file>),<path>`, where `--path` applies the clean filters, with `<mode>` from `git ls-files -s <path>`. Do not hand-edit a patch for `git apply --cached`.
 
+   When you split work into several commits, or rewrite existing commits, first record the end state in a backup ref. For committed work, use `git branch backup/<name>`. For uncommitted work, stage only the task's paths, then run `git update-ref refs/backup/<name> $(git commit-tree $(git write-tree) -p HEAD -m backup)`. Build each partial commit with the `update-index` recipe, not with `git stash` and `pop`, which can conflict, or `git checkout <sha> -- .`, which keeps files that `<sha>` deleted. You are finished only when `git diff <backup-ref> HEAD` shows nothing except an intended change. Then delete the ref.
+
 2. Pick the type:
    - `feat` -- new functionality
    - `fix` -- bug fix

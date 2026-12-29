@@ -7292,3 +7292,28 @@ Evidence:
 In the 2026-12-29 wide retro, an edit of `home/AGENTS.md` was blocked as unseen, and its whole edit batch was issued again. `governingContextFiles` in `pi/extensions/nested-context/discovery.ts` selects files by directory and Git tracking only.
 
 Outcome [2026-12-29 Tue]: the extension reads the loaded context files in before_agent_start and skips a nested file with the same real path. Tool handlers do not get getSystemPromptOptions; only command handlers do.
+
+** DONE git-commit: require a backup ref and an empty diff when splitting or rewriting commits :skill:git_commit:
+CLOSED: [2026-12-29 Tue 12:58]
+:PROPERTIES:
+:CUSTOM_ID: 8ec6d875-2056-4301-b051-d513fec0367c
+:CREATED: [2026-12-17 Thu 18:21]
+:ARCHIVED: [2026-12-29 Tue 12:58]
+:ARCHIVE_OLPATH: Agent feedback
+:END:
+:LOGBOOK:
+- Created [2026-12-17 Thu 18:21]
+- State "DONE" from "TODO" [2026-12-29 Tue 12:58]
+:END:
+When an agent splits a working tree into several commits, or rewrites a stacked branch, it uses stash/pop or `git checkout <sha> -- .`. Stash pop conflicts, and `checkout <sha> -- .` does not delete what the earlier commit removed, so a change is silently lost or reintroduced. Desired outcome: the git-commit skill says to create a backup ref of the old tip first, to build partial commits with the existing `update-index --cacheinfo` recipe (not stash/pop), and to finish only when `git diff <backup>` is empty (or differs only by the intended change).
+
+Origin:
+- cwd: /home/cormacc/nmd/products/connect/portal
+- git: git@git.nmd.ie:products/connect/portal @ bundle-size
+- timestamp: [2026-12-17 Thu 18:21]
+- sender: agent
+
+Evidence:
+Wide retro of the Connect portal, window 2026-12-09..2026-12-17: 4 of 6 batches, about 170 calls. One branch split reintroduced a removed button until the user asked why; two stash pops conflicted and files were restored from backups; the user corrected the stacked-branch rewrite scope twice.
+
+Outcome [2026-12-29 Tue]: the skill requires a backup ref, partial commits through update-index, and an empty diff against the ref. The recipe was run in a scratch repository with a partial file, a deletion and a foreign untracked file.

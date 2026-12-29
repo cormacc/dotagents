@@ -255,25 +255,6 @@ Decide first whether to keep the table of contents. On 2026-12-29 it listed 5 of
 
 `ot archive <id>` moves the subtree to TASKS.archive.org but leaves its link in the `* Table of Contents  :TOC_2_gh:noexport:` heading of TASKS.org. The link then points at a heading that no longer exists, and someone must remove it by hand. Evidence: fd92d8d removed two such entries by hand; on 2026-12-06 archiving 3091d510 left its TOC link at TASKS.org:22, removed by hand in 7ec2a79. Expected: ot archive removes the archived task (and its descendants) from a TOC_* heading in the source file, and ot unarchive adds it back or leaves regeneration to toc-org. Decide whether ot should regenerate the whole TOC or only remove matching links; check how ot create and ot move treat the TOC for consistency.
 
-** TODO git-commit: require a backup ref and an empty diff when splitting or rewriting commits :skill:git_commit:
-:PROPERTIES:
-:CUSTOM_ID: 8ec6d875-2056-4301-b051-d513fec0367c
-:CREATED: [2026-12-17 Thu 18:21]
-:END:
-:LOGBOOK:
-- Created [2026-12-17 Thu 18:21]
-:END:
-When an agent splits a working tree into several commits, or rewrites a stacked branch, it uses stash/pop or `git checkout <sha> -- .`. Stash pop conflicts, and `checkout <sha> -- .` does not delete what the earlier commit removed, so a change is silently lost or reintroduced. Desired outcome: the git-commit skill says to create a backup ref of the old tip first, to build partial commits with the existing `update-index --cacheinfo` recipe (not stash/pop), and to finish only when `git diff <backup>` is empty (or differs only by the intended change).
-
-Origin:
-- cwd: /home/cormacc/nmd/products/connect/portal
-- git: git@git.nmd.ie:products/connect/portal @ bundle-size
-- timestamp: [2026-12-17 Thu 18:21]
-- sender: agent
-
-Evidence:
-Wide retro of the Connect portal, window 2026-12-09..2026-12-17: 4 of 6 batches, about 170 calls. One branch split reintroduced a removed button until the user asked why; two stash pops conflicted and files were restored from backups; the user corrected the stacked-branch rewrite scope twice.
-
 ** TODO herdr-orch: write the upstream review procedure beside the API reviews table :skill:herdr_orch:
 :PROPERTIES:
 :CUSTOM_ID: 4fb2a05f-68c1-470f-a049-bd297e0e189a
