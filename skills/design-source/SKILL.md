@@ -1,7 +1,7 @@
 ---
 name: design-source
 description: "Extract exact values and assets from a Figma (later Penpot) design: colours, typography, sizes, spacing, shadows, comments, icons, images, reference crops. Use when the user shares a design link, or asks to match or check a design, mockup or style guide."
-compatibility: The Figma CLI needs Node 22 or later and a Chromium-based browser started with --remote-debugging-port=9222, signed in to Figma. Crops need ImageMagick (magick).
+compatibility: The Figma CLI needs Node 22 or later and a Chromium-based browser started with --remote-debugging-port=9222, signed in to Figma. A Chrome with debugging enabled from chrome://inspect does not work, because it serves no HTTP discovery. Crops need ImageMagick (magick).
 ---
 
 # Design source

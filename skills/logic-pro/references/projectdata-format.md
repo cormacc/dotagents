@@ -1,6 +1,6 @@
 # Logic Pro ProjectData format
 
-Apple does not document this format. This description comes from the reverse engineering of one project, saved by Logic Pro 11.2 (6306) and analysed on 2026-10-22. Each statement below was checked against that project only. Treat each one as a hypothesis for another Logic version, and check it with the survey and the tempo check before you trust the output.
+Apple does not document this format. This description comes from the reverse engineering of one project, saved by Logic Pro 11.2 (6306) and analysed on 2026-10-22. Each statement below was checked against that project only, except where it names a second project. Treat each one as a hypothesis for another Logic version, and check it with the survey and the tempo check before you trust the output.
 
 ## Project bundle
 

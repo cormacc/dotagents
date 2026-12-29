@@ -23,6 +23,14 @@ The criterion "candidacy is rounds with unconsumed items" was read as governing 
 
 Moved from =skills/org-tasks/SKILL.md=, for the rule against line-number citations in task bodies: the citation =contract.md line 149= became line 150 within the session that wrote it, and an earlier task found that every line number in its body had drifted before its work began.
 
+** Writing patterns
+
+Moved from =skills/skill-creator/SKILL.md=, for the rule against prose that explains a non-decision: a 159-word passage that said one property was /not/ selectable at call time led an agent to spend five tool calls to derive that rule again, one hour after it had implemented the rule itself.
+
+** 4. Capture, review and integrate
+
+Moved from =skills/org-execute/SKILL.md=, for the rule to give a reviewer the scout's citations: in 22 measured reviewer sessions, tool results (mostly file reads, searches and diffs) were about half of the input tokens.
+
 * 2026-11-17 Tue -- herdr-orch branch retirement closeout
 
 ** Splitting test

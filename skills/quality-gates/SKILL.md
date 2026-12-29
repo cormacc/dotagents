@@ -69,7 +69,7 @@ Compare the policy, scripts, configuration and tests with the pinned baseline. I
 
 These are review candidates, not automatic violations. Trace a rewritten test's required assertions to their replacements by name and behaviour. A coverage-preserving translation can remove a test or assertion without weakening the bar; a green test count cannot prove this. Explain the concrete lost guarantee before blocking a rewrite. A justified suppression is not the same as disabling a check to pass.
 
-Use the local code-review protocol for actionable findings and severity. Do not ship a regex floor guard as semantic proof of test quality, and do not weaken the agreed policy to make a feature pass.
+Use [../code-review/SKILL.md](../code-review/SKILL.md) for actionable findings and severity. Do not ship a regex floor guard as semantic proof of test quality, and do not weaken the agreed policy to make a feature pass.
 
 ## Output and stop
 
@@ -81,4 +81,4 @@ Lead with the setup result or audit verdict. Give:
 - policy changes or exceptions requiring approval;
 - concrete findings, or an explicit no-issues result.
 
-Stop when the requested setup or audit is complete. Pipeline construction belongs to the project's CI workflow; ordinary code review remains with its existing owner. Do not commit, deploy or add a second lifecycle router.
+Stop when the requested setup or audit is complete. Pipeline construction belongs to the project's CI workflow; ordinary code review remains with its existing owner. Do not commit or deploy.

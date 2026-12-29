@@ -3,9 +3,12 @@
 Reference for the test/grade/review loop used by `skill-creator`. Load when
 running the test cases or interpreting benchmark output.
 
+Contents: [#Layout](#layout); [#Claude trigger-eval isolation](#claude-trigger-eval-isolation); then the numbered steps: spawn, draft assertions, capture timing, grade and review, and iterate.
+
 ## Layout
 
-Put results in `<skill-name>-workspace/` as a sibling to the skill directory.
+Put results in `<repository-root>/.tmp/<skill-name>-workspace/`, outside every
+skills directory: a harness can discover a snapshot there as a second skill.
 Within the workspace, organise by iteration (`iteration-1/`, `iteration-2/`,
 …) and within that, each test case gets a directory (`eval-0/`, `eval-1/`,
 …). Create directories as you go, not upfront.
@@ -65,19 +68,20 @@ carry over.
 ## Step 2: While runs are in progress, draft assertions
 
 Don't just wait. Draft objective assertions and explain them to the user.
-If `evals/evals.json` already has assertions, review and explain those.
+If `evals/evals.json` already has `expectations`, review and explain those.
 
 Good assertions are objectively verifiable with descriptive names that read
 clearly in the viewer. Subjective qualities (writing style, design) belong
 in human review, not assertions.
 
-Update `eval_metadata.json` and `evals/evals.json` once drafted. Tell the
+Once drafted, update `assertions` in `eval_metadata.json` and `expectations` in
+`evals/evals.json`. Tell the
 user what they'll see in the viewer (qualitative outputs + quantitative
 benchmark).
 
 ## Step 3: As runs complete, capture timing
 
-Each subagent notification includes `total_tokens` and `duration_ms`. Save immediately to `configuration/run-N/timing.json`:
+When the harness reports tokens and duration for a run, save them at once to `configuration/run-N/timing.json`. Otherwise omit the file; do not estimate.
 
 ```json
 {
@@ -86,8 +90,6 @@ Each subagent notification includes `total_tokens` and `duration_ms`. Save immed
   "total_duration_seconds": 23.3
 }
 ```
-
-This is the only opportunity — the data isn't persisted elsewhere.
 
 ## Step 4: Grade, aggregate, launch the viewer
 

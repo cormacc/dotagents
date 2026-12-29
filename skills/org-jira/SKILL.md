@@ -25,6 +25,8 @@ The server declares only its Primary tools, for example `getJiraIssue`, `searchJ
 
 ## Workflows
 
+In pi, use `jira_clone`, `jira_create` or `jira_transition` when it exists; see [#Pi: the `jira` extension (optional accelerator)](#pi-the-jira-extension-optional-accelerator).
+
 Every workflow below needs only the Atlassian MCP server and `ot`. Two shared steps are defined once in [`references/protocol.md`](references/protocol.md):
 
 - **cloudId**: `#+JIRA_CLOUDID`, else the `url` match from `getAccessibleAtlassianResources`.
@@ -80,8 +82,6 @@ Create a local task from a Jira issue. Never assemble the org heading or drawer 
 4. React to the `ot` result: success returns the new `id`, `file` and `line`; a `duplicate-linked-issue` error means the issue is already cloned (cite the existing task); `section-not-found` means ask whether to retry with `--allow-create-section` or correct the section; any other error, surface its message.
 5. Summarise one bullet per key with the new heading and Jira URL.
 
-Smoke test against `SAND`.
-
 ### Claim
 
 1. Find the Jira keys of the selected task (shared steps above). Refuse when none.
@@ -104,8 +104,6 @@ Smoke test against `SAND`.
 4. Call `createJiraIssue` with `cloudId`, `projectKey`, `issueType`, `summary`, `description` and `contentFormat: "markdown"`. Stop if the result has no `key`.
 5. Link the new issue back: `ot issue add <id> "[[jira:<key>]]"`. If this fails, report the new key and the manual fix; do not create the issue again.
 6. Confirm with the new key and URL.
-
-Smoke test new write workflows against `SAND`.
 
 ### Transition (auto, optional)
 

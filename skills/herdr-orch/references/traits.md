@@ -79,7 +79,7 @@ Keep a fragment's name, `description:` axis, and optional provenance metadata co
 
 Removal is a normal outcome, not a failure. A fragment with no consumer, no recorded effect, or substantial overlap with instructions the child already loads should be deleted rather than carried -- every trait-bearing child pays context for it.
 
-Keep unknown tokens fail-fast rather than treating missing trait text as an empty directive. Trait substitution is a boundary, not decoration: five of the seven shipped personas had their absorbed prose removed and now rely on their tokens for it, so substituting nothing would silently ship a persona with its stated boundary gone.
+Keep unknown tokens fail-fast rather than treating missing trait text as an empty directive. Trait substitution is a boundary, not decoration: substituting nothing would silently ship a persona with its stated boundary gone.
 
 ## Known gaps
 

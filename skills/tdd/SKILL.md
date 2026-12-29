@@ -24,7 +24,7 @@ Build the accepted behaviour one observable slice at a time. This skill chooses 
 4. Refactor when it makes the accepted change clearer, keeping the same observable contract and checks. A requested refactor retains the existing behaviour-preservation rules.
 5. Repeat for the next required behaviour. Account for replaced tests by their assertions and failure paths, not by a green total.
 
-Use the installation's worker and review rules for baseline failure evidence, mutation controls and final verification; do not maintain a second testing policy here. For a complex bug, the independent regression-test authorship recipe in the `herdr-orch` skill separates the test author from the proposed fix. It is optional, not a reason to delegate every test.
+Before you trust a mutation check that reports no failures, prove that the mutation applied; the full rules for baseline failures and mutation controls are in [../herdr-orch/subagents/worker.md](../herdr-orch/subagents/worker.md) section 'Engineering rules'. For a complex bug, the [regression-test authorship recipe](../herdr-orch/references/workflow-recipes.md#independent-regression-test-authorship) separates the test author from the proposed fix. It is optional, not a reason to delegate every test.
 
 ## Boundaries and result
 

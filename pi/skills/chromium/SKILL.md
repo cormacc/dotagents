@@ -1,13 +1,15 @@
 ---
 name: chromium
-description: Interactive browser automation via Chrome DevTools Protocol. Use when you need to interact with web pages, test frontends, or when user interaction with a visible browser is required.
+description: "Drive a real Chromium browser: click and fill pages, take screenshots, check layout at several sizes, inspect the DOM and cookies, or let the user pick an element. Use to test or debug a web front end, or for a page that needs JavaScript or the user's login. Not for reading a public page or web search."
 ---
 
 # Chromium Browser Tools
 
-Browser automation is provided by the `browser_nav`, `browser_eval`, `browser_tabs`, `browser_screenshot`, `browser_viewport`, `browser_inspect`, `browser_pick`, and `browser_cookies` tools. They are deferred: before the first browser call, call `tool_search` with a query such as `browser screenshot` to load them. These connect to the CDP endpoint in `PI_CHROMIUM_CDP`, default `http://localhost:9222`; normally the browser runs with `--remote-debugging-port=9222`. A `ws://.../devtools/browser/<id>` value connects directly to a browser WebSocket without HTTP discovery. A Chrome whose remote debugging was enabled from chrome://inspect is the user's own browser, with their logged-in sessions and open tabs. The default endpoint reaches it when it listens on 9222; for another port, set `PI_CHROMIUM_CDP=http://localhost:<port>`. The extension falls back to the browser WebSocket, shows the user a notification, and waits up to 60 seconds for them to accept Chrome's prompt. Chrome asks once for each connection; the extension keeps its connection for the pi session. If the first browser tool call times out on the prompt, ask the user to watch for it, then retry. For work that does not need the user's sessions, prefer a separate browser from `browser-start.js` on another port.
+The `browser_*` tools are deferred: before the first browser call, call `tool_search` with a query such as `browser screenshot` to load them. They connect to the CDP endpoint in `PI_CHROMIUM_CDP`, default `http://localhost:9222`.
 
-Connection errors name their fix. "No browser listens" means the port is closed: start a browser (see [#Starting the Browser](#starting-the-browser)) or correct `PI_CHROMIUM_CDP`. "GET /json/version returned ..." means the port is open without HTTP discovery, as with a Chrome whose remote debugging was enabled from chrome://inspect: ask the user to accept the Chrome prompt, or set `PI_CHROMIUM_CDP` to the browser WebSocket URL. Do not write your own CDP driver for these cases. Full contract: [../../extensions/chromium/README.md#Connection](../../extensions/chromium/README.md#connection).
+- The default endpoint can be the user's own browser, with their logged-in sessions and open tabs. For work that does not need those sessions, prefer a separate browser (see [#Starting the browser](#starting-the-browser)).
+- The extension reads `PI_CHROMIUM_CDP` from the pi process, so an `export` in a Bash call has no effect. To change it, ask the user to restart pi with `PI_CHROMIUM_CDP=<url>`.
+- A connection error names its fix. If the first call times out on Chrome's permission prompt, ask the user to watch for the prompt, then retry. Do not write your own CDP driver. Connection modes: [../../extensions/chromium/README.md#Connection](../../extensions/chromium/README.md#connection).
 
 ## Stable targets
 
@@ -34,131 +36,45 @@ Closed tabs and missing frames fail without fallback. Select a live tab and re-e
 
 2. **Target specific elements** based on what you find, then interact.
 
-3. **Use `browser_inspect`** for quick element queries (text, attributes, visibility)
-   without writing JavaScript.
+3. **Use `browser_inspect`** for text, attributes and visibility, `browser_eval` for structure and interaction, and `browser_screenshot` for layout and appearance, and after each UI change.
 
 4. **Use `browser_pick`** when the user wants to select elements visually, or when
-   the page structure is complex/ambiguous.
+   the page structure is ambiguous.
 
-## Tools
+## Tool behaviour that the schemas do not state
 
-### browser_screenshot
+- `browser_viewport` stays in force on its tab across navigation until you clear it. For a layout check at several sizes, call `browser_viewport` then `browser_screenshot` for each size in one codemode script, then `browser_viewport` with `clear: true`.
+- `browser_inspect` returns rendered text, without script and style bodies or hidden data; use `action: "raw"` for DOM source text. Results are bounded and report truncation.
 
-Capture the selected tab viewport or iframe element. Optionally navigate the selected frame first and wait for a CSS selector in that frame. Returns an inline image for vision models.
+## Starting the browser
 
-```
-browser_screenshot
-  url:         "http://localhost:8080/#/patients"  (optional)
-  waitFor:     ".patient-list"                     (optional CSS selector)
-  waitTimeout: 10                                  (optional, seconds)
-```
-
-### browser_viewport
-
-Emulate a viewport size and device scale factor on the selected target's tab, or clear the override. The override stays across navigation and affects `browser_eval`, `browser_inspect` and `browser_screenshot` on that tab until cleared. It does not apply to other tabs.
-
-```
-browser_viewport
-  width:             390     (with height)
-  height:            844     (with width)
-  deviceScaleFactor: 2       (optional, default 1)
-  mobile:            true    (optional, default false)
-  clear:             true    (alone: remove the override)
-```
-
-For a layout check at several sizes, call `browser_viewport` then `browser_screenshot` for each size in one codemode script, then `browser_viewport` with `clear: true`.
-
-### browser_inspect
-
-Extract rendered text, attributes, or element state by CSS selector in the selected frame. Lighter than a screenshot when you just need to check content. Text extraction excludes normal script/style bodies and hidden data; use `action: "raw"` explicitly for DOM source text. Results are bounded and report truncation. Full contract: [../../extensions/chromium/README.md#Inspection](../../extensions/chromium/README.md#inspection).
-
-```
-browser_inspect
-  selector:  "h1"
-  action:    "text" | "raw" | "html" | "attr" | "count" | "visible" | "exists"
-  attribute: "href"       (when action is "attr")
-  url:       "..."        (optional, navigate first)
-  waitFor:   true         (default: true)
-```
-
-### browser_eval
-
-Evaluate JavaScript in the selected tab/frame, including cross-origin frames. Use for complex interactions.
-
-```
-browser_eval
-  code: 'document.querySelector("#submit").click()'
-```
-
-### browser_nav / browser_tabs / browser_cookies / browser_pick
-
-- `browser_nav`: navigate the selected tab/frame, or open and select a tab with `newTab: true`.
-- `browser_tabs`: list tab IDs grouped by window; supply `tabId` to select its main frame and enumerate its frames.
-- `browser_cookies`: show cookies for the selected frame's URL.
-- `browser_pick`: interactive element picker inside the selected frame.
-
-## Starting the Browser
-
-The browser must be running with `--remote-debugging-port=9222`, or on the port
-in `PI_CHROMIUM_CDP`. Use the included start script (works on Linux, macOS, and
-Windows). It reuses a browser that serves CDP discovery on the port, and exits
-with an "occupied" error, without starting a browser, when the port listens
-without discovery (for example, a Chrome in chrome://inspect mode). To start a
-separate browser then, set `PI_CHROMIUM_CDP=http://localhost:<free port>` for
-both the script and pi.
+The start script (Linux, macOS and Windows) uses port 9222, or the port in `PI_CHROMIUM_CDP`. It reuses a browser that serves CDP discovery on the port, and exits with an "occupied" error when the port listens without discovery, as with a Chrome in chrome://inspect mode. For a separate browser then, set `PI_CHROMIUM_CDP=http://localhost:<free port>` for the script, and ask the user to restart pi with the same value.
 
 ```bash
 node browser-start.js             # Start with a clean profile
 node browser-start.js --profile   # Copy your default profile (cookies, logins)
 ```
 
-Or start manually:
+## Using browser_eval
 
-```bash
-# Linux
-google-chrome-stable --remote-debugging-port=9222 --user-data-dir=$HOME/.cache/chromium-debug
-# macOS
-/Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome --remote-debugging-port=9222 --user-data-dir=$HOME/.cache/chromium-debug
-```
-
-## Efficiency Guide
-
-### DOM Inspection Over Screenshots
-
-**Don't** take screenshots to see page state. **Do** use `browser_inspect` or
-parse the DOM with `browser_eval`:
-
-```javascript
-Array.from(document.querySelectorAll('button, input, [role="button"]')).map(e => ({
-  id: e.id, text: e.textContent.trim(), class: e.className
-}))
-```
-
-### Use IIFEs for Complex Scripts
-
-Wrap multi-statement code in an IIFE for `browser_eval`:
+`browser_eval` takes one expression. Wrap statements in an IIFE with no trailing semicolon, and batch related interactions in one call:
 
 ```javascript
 (function() {
-  const data = document.querySelector('#target').textContent;
-  document.querySelector('#submit').click();
-  return JSON.stringify({ data });
+  ["btn1", "btn2"].forEach(id => document.getElementById(id).click());
+  return document.querySelector("#status").textContent;
 })()
 ```
 
-### Batch Interactions
-
-**Don't** make separate `browser_eval` calls for each click. **Do** batch them:
+Wait for a condition, not a time. Pass `waitFor` to `browser_inspect` or `browser_screenshot`, or poll with a deadline:
 
 ```javascript
-(function() {
-  ["btn1", "btn2", "btn3"].forEach(id => document.getElementById(id).click());
-  return "Done";
+(async () => {
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline) {
+    if (document.querySelector(".saved")) return "saved";
+    await new Promise(r => setTimeout(r, 50));
+  }
+  return "timed out";
 })()
 ```
-
-### Waiting for Updates
-
-If the DOM updates after actions, make a second `browser_eval` call after a brief
-pause rather than trying to add delays in JS. The persistent connection makes
-sequential tool calls cheap.

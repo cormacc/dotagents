@@ -2,6 +2,8 @@
 
 Reference data for agents that don't have the pi `dataspex` extension loaded. Each form here is the canonical, token-disciplined equivalent of one `dataspex` op in `SKILL.md`. Mirror the same default projections and length/depth bounds -- paste verbatim and adjust the label / path / `n` as needed.
 
+Contents: [#Eval idiom](#eval-idiom); [#Forms](#forms), one for each `op` (labels, value, history, track, untrack, db_query, actions_tail); [#Pitfalls](#pitfalls).
+
 ## Eval idiom
 
 These forms are CLJS. From a JVM nREPL, evaluate them in the connected ClojureScript runtime via shadow-cljs:
@@ -183,8 +185,5 @@ Server-side projection -- only the result set crosses the wire, never the DB:
 
 ## Pitfalls
 
-- **Read `:results[0]`, not `:out`.** The forms above use `(with-out-str (pr ...))`, so the bounded string is the cljs *return value* and lives in `:results[0]` (already shadow-pr-str'd; `clojure.edn/read-string` it to unwrap). Reading `:out` is unsafe because concurrent `cljs-eval` calls against the same build share the runtime's `*out*` -- a request can see bytes printed by sibling requests in its `:out` snapshot.
-- **Shadow's remote writer has its own 1 MB limit.** Even with tight `*print-length*` / `*print-level*` bindings, shadow tries to serialise the cljs *return value* of the form across the runtime boundary, *outside* the binding scope. A deep atom can fail with `The limit of 1048576 bytes was reached while printing` unless the form's *return value* is itself a bounded string (which is what `(with-out-str (binding [...] (pr ...)))` achieves).
 - **`*print-length*` / `*print-level*` are CLJS dynamic vars.** They must appear inside the form passed to `cljs-eval`, not on the JVM side -- the printing happens in the browser runtime.
 - **`pr-str` truncation markers.** Long collections truncate with `#` at print- level bounds and `...` at print-length bounds. If you need the structured value, drop the bounds (or path-navigate first) and re-read.
-- **No retroactive `:history-limit` widening.** If the parallel `*-audit` label was registered with a tight limit, untrack and re-register with a larger one rather than trying to grow it.

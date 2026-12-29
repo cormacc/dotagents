@@ -1,11 +1,18 @@
-{
-  "positive": [
-    "Implement this accepted behaviour test-first.",
-    "Choose a regression test that does not copy the implementation."
-  ],
-  "negative": [
-    "Set our minimum coverage threshold.",
-    "Diagnose this failure without changing code."
-  ],
-  "note": "Authored routing cases; not measured harness-trigger results."
-}
+[
+  {
+    "query": "Implement this accepted behaviour test-first.",
+    "should_trigger": true
+  },
+  {
+    "query": "Choose a regression test that does not copy the implementation.",
+    "should_trigger": true
+  },
+  {
+    "query": "Set our minimum coverage threshold.",
+    "should_trigger": false
+  },
+  {
+    "query": "Diagnose this failure without changing code.",
+    "should_trigger": false
+  }
+]

@@ -2,6 +2,8 @@
 
 Use this reference for Jira requirements and related Confluence specifications or decisions. The [skill](../SKILL.md) owns workflow selection; the [protocol](protocol.md#cloudid-resolution) owns site resolution. These procedures require only the Atlassian MCP server. The JavaScript recipes are optional pi accelerators, not another service or tool.
 
+Contents: [#Portable procedure](#portable-procedure); [#Pi recipes](#pi-recipes) (shared block, read selected sources, discover connected candidates, search from an unknown source, hydrate candidates, summarise issues); [#Validation](#validation).
+
 ## Portable procedure
 
 1. Resolve the intended site and inspect the live tool declarations. Registered tools do not prove authorised access. Read a known issue/page as a positive control before interpreting empty discovery results. Use exact IDs for known sources; use JQL for issue hierarchy or precise Jira filters and CQL for precise Confluence filters. Resolve a space name to its actual key/ID; do not use its display name as a space key.

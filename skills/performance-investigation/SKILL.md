@@ -60,4 +60,4 @@ Lead with the bottleneck and disposition, or `Unresolved` with the blocking fact
 - correctness results and unchanged requirements;
 - kept or rejected attempts, unavailable checks and the proposed regression guard.
 
-Stop when the assigned question is answered or a specific missing fact prevents it. Do not add a web audit persona, claim visual QA proves performance, commit changes or deploy.
+Stop when the assigned question is answered or a specific missing fact prevents it. Do not claim that visual QA proves performance, commit changes or deploy.

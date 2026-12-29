@@ -1,7 +1,7 @@
 ---
 name: docx
-description: "Edit and review Word .docx without Word: tracked changes, comments, version history, headers and footers, forms, clean copies, redlines. Use for Word revision work or programmatic edits. To only read text, use convert-documents-to-markdown."
-compatibility: Needs Babashka. clean checks its result with pandoc when pandoc is installed. sections needs LibreOffice and pdftotext. compare needs LibreOffice; on Nix it finds the Python that LibreOffice links against.
+description: "Edit and review Word .docx without Word: tracked changes, comments, version history, headers and footers, forms, clean copies, redlines. Use for Word revision work or programmatic edits. For text alone, use convert-documents-to-markdown, which hides tracked changes and comments."
+compatibility: Needs Babashka. clean checks its result with pandoc when it is installed (3.13 or later for tracked field instructions). sections needs LibreOffice and pdftotext. compare needs LibreOffice; on Nix it finds the Python that LibreOffice links against.
 ---
 
 # docx
@@ -101,39 +101,7 @@ Use Pandoc 3.13 or later when a field instruction has tracked changes. Older rea
 
 ## Editing from Babashka
 
-Add the namespaces to the classpath, then edit the parsed tree and write the package back:
-
-```clojure
-(require '[babashka.classpath :as cp] '[babashka.fs :as fs])
-(cp/add-classpath (str (fs/expand-home "~/.agents/skills/docx/scripts/src")))
-(require '[docx.core :as d :refer [w]] '[clojure.data.xml :as xml])
-
-(let [entries (d/read-entries "form.docx")
-      doc (d/parse-entry entries "word/document.xml")
-      body (first (d/children doc (w "body")))
-      body (d/update-table body "Section 1"
-             (fn [t] (d/update-row t "Requested by"
-                       #(d/update-cell % 1 (fn [c] (d/set-cell-text c "A. Person"))))))
-      doc (assoc doc :content (mapv #(if (d/tag= (w "body") %) body %) (:content doc)))]
-  (d/write-docx "out.docx" (d/replace-entries entries {"word/document.xml" (xml/emit-str doc)})))
-```
-
-Main functions (each has a docstring):
-
-| Namespace | Area | Functions |
-|---|---|---|
-| `docx.core` | Package | `read-entries`, `entry-str`, `parse-entry`, `part-names`, `replace-entries`, `write-docx` |
-| `docx.core` | Tree | `w`, `w14`, `el?`, `tag=`, `children`, `descendants`, `text`, `xform`, `with-kids`, `paras`, `rows`, `cells` |
-| `docx.core` | Text | `set-par-text`, `set-cell-text`, `label+value` (keep a label, replace its hint), `append-run`, `update-para` |
-| `docx.core` | Tables | `heading`, `row-idx`, `update-row`, `update-cell`, `update-table` |
-| `docx.core` | Checkboxes | `checkbox?`, `n-checkboxes`, `set-checkbox`, `tick` (with `:expect n`) |
-| `docx.core` | Footnotes | `prune-footnotes` (after you remove footnote references) |
-| `docx.edit` | Tracked editing | `tracked-replace`, `tracked-insert-after`, `tracked-delete`, `tracked-insert-row-after`, `tracked-delete-row`, `row-text`, `update-paragraphs`, `update-unique-paragraph`, `max-id`, `id-source`, `enable-tracking` |
-| `docx.edit` | Comments, scripts | `ensure-comments-part`, `add-comment`, `selector`, `apply-script` |
-| `docx.clean` | Clean copy | `clean-xml`, `clean-entries` |
-| `docx.review` | Review | `inspect`, `changes`, `sections`, `comments`, `compare-docx`, `lo-python` |
-
-- Find tables, rows and paragraphs by their text, not by index, so that a changed template fails instead of writing to the wrong place. Lookup functions throw `ex-info` with `{:docx/error :layout}`; matching in `docx.edit` throws `{:docx/error :match}`.
+When the commands do not cover the edit, or when you change the scripts, read [references/babashka-api.md](references/babashka-api.md).
 
 ## Gotchas
 
@@ -147,7 +115,3 @@ Main functions (each has a docstring):
 - After you delete a run that holds a `w:footnoteReference`, call `prune-footnotes`: LibreOffice otherwise shows the orphan footnote text against the remaining references.
 - On Nix, the LibreOffice wrapper's `program/` directory holds symlinks to `libpyuno.so`. UNO started from the wrapper directory fails; `lo-python` resolves the real directory.
 - LibreOffice renders some Word layouts differently (for example, an extra blank page). Compare with a render of the unmodified file before you treat a layout difference as a defect.
-
-## Tests
-
-`scripts/test-docx.bb` builds its fixtures from hand-written WordprocessingML at run time; no fixture file is committed. Tracked edits are checked against pandoc's accept and reject views (SKIP without pandoc) and, because pandoc drops empty paragraphs, against the paragraph marks directly. The compare test needs LibreOffice and prints SKIP without it. The sections CLI test needs `soffice` and `pdftotext`, and prints SKIP if either is missing; it checks automatic numbering, inherited outline levels, repeated titles, tracked heading edits, table cells, deletions and an unchanged input package. Focused tests also cover missing/ambiguous numbers and render failures. Stored field error tests check simple/complex fields, nested fields, paragraph boundaries, split runs, story parts, deleted revisions, false positives and an unchanged input package. `DOCX_TEST_SELFCHECK=1` adds one assertion that must fail.

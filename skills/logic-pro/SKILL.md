@@ -1,18 +1,18 @@
 ---
 name: logic-pro
 description: "Read Logic Pro .logicx projects without Logic: survey ProjectData and export MIDI regions to a Standard MIDI File. Use for a Logic session, ProjectData file, or a request for its MIDI, tempo or tracks."
-compatibility: Needs Babashka. The format knowledge comes from one Logic Pro 11.2 project; check other versions with the survey and the tempo check.
+compatibility: Needs Babashka. The format knowledge comes from one Logic Pro 11.2 project, with the time field confirmed on a second; check other versions with the survey and the tempo check.
 ---
 
 # Logic Pro projects
 
 Logic Pro stores a project in a binary `ProjectData` file that Apple does not document. `scripts/logic_extract_midi.bb` surveys that file and extracts its MIDI notes. [references/projectdata-format.md](references/projectdata-format.md) documents the format, the evidence for each field, and what is not decoded. Read that reference before you interpret survey output that the steps below do not explain.
 
-The format knowledge comes from one project, saved by Logic Pro 11.2. Thus each step below includes a check that fails if a different project does not match the known format. Do not skip the checks to get output faster: a wrong layout gives a MIDI file that loads without error but contains wrong notes.
+The format knowledge comes from one project, saved by Logic Pro 11.2, with the time field confirmed on a second. Thus each step below includes a check that fails if a different project does not match the known format. Do not skip the checks to get output faster: a wrong layout gives a MIDI file that loads without error but contains wrong notes.
 
 ## Extract MIDI
 
-1. **Find the project data.** Unzip a zipped session to a scratch directory. Read `Resources/ProjectInformation.plist` for `LastSavedFrom` and `VariantNames`, and `Alternatives/NNN/MetaData.plist` for `BeatsPerMinute`, the time signature and `NumberOfTracks`. The reference shows how to read a binary plist. If there is more than one alternative, ask the user which one to use.
+1. **Find the project data.** Unzip a zipped session to a scratch directory. Read `Resources/ProjectInformation.plist` for `LastSavedFrom` and `VariantNames`, and `Alternatives/NNN/MetaData.plist` for the time signature and `NumberOfTracks`. The reference shows how to read a binary plist. If there is more than one alternative, ask the user which one to use.
 
 2. **Survey.** Run:
 
@@ -25,12 +25,12 @@ The format knowledge comes from one project, saved by Logic Pro 11.2. Thus each 
 3. **Extract.**
 
    ```bash
-   bb <skill-dir>/scripts/logic_extract_midi.bb --bpm <BeatsPerMinute> [--alternative N] <project.logicx> <out.mid>
+   bb <skill-dir>/scripts/logic_extract_midi.bb [--alternative N] <project.logicx> <out.mid>
    ```
 
    The output is a type 1 Standard MIDI File at 960 ticks per quarter note. Track 1 holds the tempo and the time signature (4/4: the script does not read the project signature). Each later track holds one sequence that has notes, with the sequence name as the track name. Song bar 1 is MIDI tick 0. A note that starts before bar 1 starts at tick 0 and is shorter, and a note that ends before bar 1 is dropped; the script prints a warning with both counts.
 
-   Without `--bpm`, the CLI reads `BeatsPerMinute` directly from the selected alternative's binary or XML `MetaData.plist` on Linux and macOS. `--bpm` overrides metadata; missing or invalid metadata produces an error instead of an assumed tempo. Output defaults to a `.mid` file beside the project and cannot replace an existing file. Multiple alternatives require `--alternative N`. Run `--help` for examples or `--version` for the implementation revision.
+   The CLI reads `BeatsPerMinute` from the selected alternative's binary or XML `MetaData.plist` on Linux and macOS. Use `--bpm` only when it reports missing or invalid metadata. Output defaults to a `.mid` file beside the project and cannot replace an existing file. Multiple alternatives require `--alternative N`. Run `--help` for examples or `--version` for the implementation revision.
 
 4. **Check.**
    - The exit status is 0. A non-zero status with `tempo-map drift` means that the project has a tempo change, or `--bpm` is wrong. Do not raise `--max-drift-ms` to pass the check: the script cannot write a tempo map, so the timing would be wrong.

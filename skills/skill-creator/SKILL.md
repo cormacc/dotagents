@@ -9,7 +9,8 @@ compatibility: Requires Babashka for validation and Python 3 for the eval and de
 A skill for creating skills and iteratively improving them. The loop:
 
 - Decide what the skill should do and roughly how
-- Write a draft
+- Run two or three representative tasks without the skill, and record what fails
+- Write a draft that addresses those failures
 - Run the agent-with-the-skill on a few test prompts
 - Help the user evaluate the results qualitatively (via the eval viewer)
   and, where assertions make sense, quantitatively
@@ -54,11 +55,10 @@ Frontmatter fields:
 - **name** — skill identifier
 - **description** — when to trigger, what it does. This is the primary
   triggering mechanism: include both *what* and the *contexts*. All "when
-  to use" guidance lives here, not in the body. Agents tend to *under*-
-  trigger skills, so be slightly assertive. E.g. instead of "How to build a
-  fast dashboard", write "How to build a fast dashboard. Use this whenever
-  the user mentions dashboards, data visualisation, internal metrics, or
-  wants to display data, even if they don't say 'dashboard'."
+  to use" guidance lives here, not in the body. Name the contexts and
+  terms that need the skill, and a near-miss that belongs to a close sibling.
+  Models differ in how readily they trigger, so widen or narrow the
+  description from trigger evals. Limit: 1,024 characters.
 - **compatibility** — required tools/dependencies (rare, optional)
 
 ### Skill layout
@@ -87,7 +87,9 @@ Patterns:
 
 - Keep SKILL.md under ~500 lines. Past that, split into `references/` with
   pointers from SKILL.md.
-- For reference files >300 lines, include a table of contents.
+- For a reference file longer than 100 lines, put a contents list at the top:
+  an agent can preview a file with a partial read.
+- Link each reference directly from SKILL.md, not only from another reference.
 - When a skill spans multiple variants (frameworks, cloud providers,
   languages), put workflow + selection logic in SKILL.md and per-variant
   detail in `references/<variant>.md` so only the relevant one gets read.
@@ -106,12 +108,13 @@ relying on heavy-handed MUSTs — modern agents have good theory of mind and
 respond to reasoning more reliably than to rigid rules. Drafting once and
 re-reading with fresh eyes catches a lot.
 
+Match the freedom that you give to the fragility of the task: an exact command
+for a step that breaks easily, general guidance where several routes work.
+
 Be most ruthless with prose that explains a *non*-decision — a choice the
 reader no longer makes, or a mistake the design has made impossible. It does
 not merely cost tokens: it signals that a decision is live, and invites the
-reader to verify it. Observed cost: a 159-word passage explaining that one
-property was *not* selectable at call time led an agent to spend five tool
-calls re-deriving that rule — having implemented it itself an hour earlier.
+reader to verify it.
 State such a rule imperatively in a line or two and move the rationale to a
 reference or contract that is read only when someone is changing it.
 
@@ -141,7 +144,7 @@ For an instruction audit, a weak context pointer, a buried step or unclear compl
 Propose 2–3 realistic test prompts — the kind of thing a real user would
 type. Confirm with the user before running.
 
-Save to `evals/evals.json` (assertions empty for now — added during
+Save to `evals/evals.json` (`expectations` are added during
 grading):
 
 ```json
@@ -171,7 +174,7 @@ The full workflow (workspace layout, spawning baselines + with-skill runs,
 drafting assertions, capturing timing, grading, aggregation, launching the
 viewer, reading feedback, the iteration loop) is in
 [`references/eval-workflow.md`](references/eval-workflow.md). Load it when
-you're about to run test cases.
+you're about to run test cases. Test with each model that will use the skill.
 
 ### Improving the skill (between iterations)
 
@@ -214,7 +217,7 @@ in [`references/description-optimiser.md`](references/description-optimiser.md).
   `generate_review.py` instead of running a server.
 - **Description optimiser harness** — `scripts/run_loop.py` runs queries and the improver through the host harness's CLI: `pi` (default) in a pi session, `claude` (`--harness claude`) only in a Claude Code session or on explicit request. Skip if the host harness has no supported CLI.
 - **Editing an installed (read-only) skill** — copy to a writable location
-  (e.g. `/tmp/<skill-name>/`) before editing.
+  (e.g. `<repository-root>/.tmp/<skill-name>/`) before editing.
   Preserve the original directory name and `name` frontmatter unchanged.
 
 ## Validation and bundled scripts

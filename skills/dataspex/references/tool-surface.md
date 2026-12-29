@@ -11,5 +11,3 @@
 | `actions_tail` | `{ op: "actions_tail", label?, n?, buildId?, port?, host? }` | Last `n` (default 20) action-log entries projected to `{:dispatched-at :actions :dispatch-data}` -- `:actions` unwraps Nexus' `Action.data`; `:expansions`/`:effects`/`:state`/`:f` dropped |
 
 `port` defaults to standard nREPL port files in the current project. `buildId` defaults to the single active shadow build; the tool errors with the candidate list when more than one is running.
-
-Migration note: old top-level names map directly to `op` values. For example, `dataspex_value` is now `dataspex {op: "value", ...}`. Treat remaining old names in previous transcripts as historical aliases and use the new call form.

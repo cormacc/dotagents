@@ -57,4 +57,4 @@ Use the project's review severity and evidence rules; in this repository, [code-
 
 Lead with the assessment verdict, then the threat-boundary summary, severity-ranked findings, checks and limitations. State `No issues found.` when no candidate meets the evidence bar; this is not a claim that the system is secure. Report missing evidence as an unknown, not an invented finding or a clean bill of health.
 
-If delegation is explicitly requested and available, use `reviewer` for a diff and `base-analyst` for a scoped system assessment. Keep orchestration and permission decisions with the root; do not add a specialist persona merely to repeat this skill. Stop after the assessment. Do not change controls, install packages, commit or deploy.
+If delegation is explicitly requested and available, use `reviewer` for a diff and `base-analyst` for a scoped system assessment. Keep orchestration and permission decisions with the root. Stop after the assessment. Do not change controls, install packages, commit or deploy.

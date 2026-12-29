@@ -55,7 +55,8 @@ if (process.argv[2] && process.argv[2] !== "--profile") {
 	process.exit(1);
 }
 
-const SCRAPING_DIR = join(homedir(), ".cache", "chromium-debug");
+// One live browser per profile: a second port needs its own directory.
+const SCRAPING_DIR = join(homedir(), ".cache", String(PORT) === "9222" ? "chromium-debug" : `chromium-debug-${PORT}`);
 
 if (await debugPortLive()) {
 	console.log(`✓ Chrome/Chromium already running on :${PORT}`);

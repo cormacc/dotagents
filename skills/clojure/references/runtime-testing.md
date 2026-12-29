@@ -28,7 +28,7 @@ For shadow-cljs, `shadow.resource/inline` is a macro taking a literal resource p
 
 Inlined content ships in the JS bundle: use small, non-sensitive fixtures and a suitable runtime loading strategy for large resources. Exercise the browser path as well as the JVM path; a Node-only test does not cover browser compatibility.
 
-See the [shadow.resource implementation](https://github.com/thheller/shadow-cljs/blob/master/src/main/shadow/resource.clj). This API distinction was originally source-checked against shadow-cljs 3.4.6 in commit `78ca993` and was rechecked against upstream source when this reference was restored; check the project's pinned version before adopting it.
+See the [shadow.resource implementation](https://github.com/thheller/shadow-cljs/blob/master/src/main/shadow/resource.clj). Checked against shadow-cljs 3.4.6; check the project's pinned version.
 
 ## JVM reflection and Babashka interop
 
@@ -36,7 +36,7 @@ In JVM namespaces with Java interop, enable `(set! *warn-on-reflection* true)` d
 
 Probe the exact interop call, argument types and failure path in the target runtime. Do not infer purity from a method name: the [JDK Path.toUri contract](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/file/Path.html#toUri()) permits directory-sensitive output and I/O-related failure.
 
-A recorded example is `java.util.Arrays/binarySearch` on a `long-array`: the earlier skill reported `No matching method` on Babashka 1.12.218; a new probe on 1.13.223 raised `MissingReflectionRegistrationError` for the `long[], long` overload. These are version/build observations, not a permanent ban on the API. Verify support before depending on it, and use a supported alternative when necessary.
+A recorded example is `java.util.Arrays/binarySearch` on a `long-array`: a probe on Babashka 1.13.223 raised `MissingReflectionRegistrationError` for the `long[], long` overload. These are version/build observations, not a permanent ban on the API. Verify support before depending on it, and use a supported alternative when necessary.
 
 ## Babashka isolation and measurement
 

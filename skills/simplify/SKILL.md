@@ -7,9 +7,7 @@ metadata:
 
 # Simplify
 
-Review the declared range for unneeded complexity, and report concrete simplifications with evidence. Do not apply fixes, and do not broaden the range. Do not assess correctness, security, or performance. Send those to the `code-review` skill.
-
-This workflow is read-only and limited to its scope. It holds the same boundaries as the `reviewer` and `advisor` roles of `herdr-orch`. It proposes replacements and reports evidence. It does not edit the reviewed range, and it does not decide or expand scope for the caller. Stay inside the declared range. Do a wider audit only when the caller's assignment explicitly names that wider scope.
+Review the declared range for unneeded complexity, and report concrete simplifications with evidence. Do not apply fixes, and do not broaden the range. Send correctness to `code-review`, a security assessment to `security-assessment`, and a performance question to `performance-investigation`. Do a wider audit only when the assignment names that scope.
 
 ## 1. Establish the range
 
@@ -23,8 +21,6 @@ git ls-files --others --exclude-standard
 git diff --cached
 git diff <base>...HEAD
 ```
-
-A request to "audit this codebase" or "find bloat repo-wide" is a different, wider assignment. Do it at that scope only when the caller's assignment says so explicitly.
 
 ## 2. Hunt for candidates
 
@@ -66,11 +62,4 @@ Write one item for each finding:
 
 Report a candidate without sufficient evidence separately, as `unknown: <file:line> -- <what looks replaceable>. Missing: <what would need to be shown>.` It does not count as a finding, and you recommend nothing for it.
 
-End with a verdict: the list of findings and unknowns, or **No findings.** when the range has nothing left to remove. A clean range with no findings is a valid and expected result, not a failed review.
-
-## Boundaries
-
-- Scope: over-engineering and unneeded complexity only. Correctness bugs, security issues, and performance are out of scope. Send them to `code-review`.
-- No line-count quota or target. When a range has nothing to cut, report **No findings.** Do not look for something to report.
-- Applies nothing. This workflow produces a report or scratch output. The caller decides whether to act on it, and how.
-- It does not replace the correctness-review workflow. It does not broaden the mid-task remit of `advisor`, and it does not give `advisor` review authority that it does not otherwise have.
+End with a verdict: the list of findings and unknowns, or **No findings.** when the range has nothing left to remove. A clean range with no findings is a valid and expected result, not a failed review. There is no line-count quota or target.

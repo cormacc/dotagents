@@ -212,6 +212,48 @@ The value is fewer compactions, not price. pi compacts near 240k on a 256K windo
 :END:
 From the measurement in [[plan:2026-12-10-harness-improvements-from-jev-note.org]]: the available-skills list is 20,671 of 49,035 system-prompt characters, the largest fixed item on every request. Shorten skill descriptions without loss of trigger accuracy, or load some skills only in matching projects.
 
+** TODO [#C] Report vendored skill faults upstream: glab examples and the hosted OCR instruction :skill:gitlab_cli_skills:
+:PROPERTIES:
+:CUSTOM_ID: 542b8171-eef4-46a6-8cd8-d4645a0ec612
+:CREATED: [2026-12-29 Tue 10:27]
+:END:
+:LOGBOOK:
+- Created [2026-12-29 Tue 10:27]
+:END:
+Raise the faults that the 2026-12 skill review found in two vendored skills, so that a re-sync brings the corrections. Until then, local text covers both: the router note in gitlab-cli-skills says to check =glab <command> --help=, and ms365 and the converter wording require consent before hosted OCR.
+
+gitlab-cli-skills: these examples fail on glab 1.138.0, and upstream =main= at 2691c35 still had most of them.
+
+- =glab mr list --state=opened=, =glab issue list --state opened= :: unknown flag; open is the default.
+- =glab label create --group= :: unknown flag; use =glab api=.
+- =glab label edit bug= :: the help says that =--label-id= is required (not run).
+- =glab job view=, =glab job retry= :: no such subcommand; use =glab ci trace= and =glab ci retry=.
+- =glab job artifact --artifact-type=, =glab ci artifact --pipeline-id=, =glab release update --name=, =glab repo update --default-branch=, =glab repo members --access-level=, =glab dependency-firewall configure npm --repo-resolve= :: unknown flags; =members add= uses =--role=.
+- =glab ci lint --path FILE= :: unknown flag; the file is an argument.
+- =glab mcp serve= :: unknown command in 1.138.0.
+- 466 words on multi-agent identities come before the routing list; ask to move them to =glab-auth=.
+
+convert-documents-to-markdown (firecrawl/anydoc): the skill tells the agent to rerun with =--ocr hosted=, which uploads the document to Firecrawl, without a consent step. Ask for: "Ask the user before you use it."
+
+** TODO [#C] Add evals for the skill behaviours that the 2026-12 review found untested :skill:
+:PROPERTIES:
+:CUSTOM_ID: 57e23764-6bf8-47be-a081-13b14481c58c
+:CREATED: [2026-12-29 Tue 10:27]
+:END:
+:LOGBOOK:
+- Created [2026-12-29 Tue 10:27]
+:END:
+Most skills have no evals, so the 2026-12 text reductions rest on review, not on measured behaviour. Add one case each, highest value first:
+
+- herdr-orch :: a parent that holds a worker's =COMPLETE= starts a fresh validator.
+- org-plan :: closure of a record after a compaction; drafting from "let's plan X" to acceptance.
+- org-tasks :: resume with a stale =#+SELECTED:= pointer.
+- nix :: "set my git identity in Home Manager" gives an option that evaluates.
+- ext-dev :: "add a command to extension X" gives code that type-checks and loads in RPC mode.
+- code-review :: a negative-guard check leaves the reviewed tree unchanged.
+- simplify :: a shorter replacement that drops an edge case is reported as an unknown.
+- git-commit :: in a worktree with foreign edits, only the task's paths are staged.
+
 * Fixes
 ** TODO Chromium live test: browser_pick in the cross-origin frame sometimes returns null :ext:chromium:
 :PROPERTIES:

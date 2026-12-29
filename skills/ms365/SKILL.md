@@ -14,11 +14,11 @@ To change SharePoint or OneDrive files (check out, upload, check in, publish, wr
 
 1. Check that the server runs: `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3365/.well-known/oauth-protected-resource`. Expect `200`.
 2. If the connection fails, start the server: `systemctl --user start ms365-mcp`. Wait approximately 10 seconds for `npx` to start it, then check again. The service is not started at login.
-3. If a tool call reports that authentication is necessary, ask the user to run `/mcp login ms365`. Sign-in uses OAuth in the browser.
+3. If a tool call reports that authentication is necessary, in pi, ask the user to run `/mcp login ms365`. Sign-in uses OAuth in the browser.
 
 ## Finding tools
 
-MCP tools are callable only from a `codemode` script, as `tools.mcp__ms365__<tool>(args)`. Inside a script, use `await searchTools("...", { namespace: "mcp__ms365" })` to find tools, `await describeNamespace("mcp__ms365")` for the server instructions and tool names, and `await describeTool("mcp__ms365__<tool>")` for parameters. Use one script when a task needs several dependent calls, for example site then drive then search, and return only the fields that you need. A tool call resolves with a `CallToolResult`: when `isError` is true, throw so that the error reaches you.
+In pi, MCP tools are callable only from a `codemode` script, as `tools.mcp__ms365__<tool>(args)`. Replace each hyphen in a tool name with an underscore: `search-query` is `tools.mcp__ms365__search_query`. Inside a script, use `await searchTools("...", { namespace: "mcp__ms365" })` to find tools, `await describeNamespace("mcp__ms365")` for the server instructions and tool names, and `await describeTool("mcp__ms365__<tool>")` for parameters. Use one script when a task needs several dependent calls, for example site then drive then search, and return only the fields that you need. A tool call resolves with a `CallToolResult`: when `isError` is true, throw so that the error reaches you.
 
 ## Common tasks
 
@@ -29,7 +29,7 @@ MCP tools are callable only from a `codemode` script, as `tools.mcp__ms365__<too
   Other entity types include `message`, `event`, `chatMessage`, `site`, and `listItem`.
 - Find a SharePoint site :: `search-sharepoint-sites` with a word in `search`, for example `"quality"`. A `*` wildcard is rejected with `400 Bad Request`.
 - Search one document library :: `list-sharepoint-site-drives` for the drive ID, then `search-onedrive-files`.
-- Read file content :: `download-bytes`, or `get-download-url` for a short-lived URL. Convert Office files to text before you analyse them, and check which converter is installed (for example `pandoc`) instead of assuming one.
+- Read file content :: `download-bytes`, or `get-download-url` for a short-lived URL. To read a downloaded Office file or PDF, use the `convert-documents-to-markdown` skill. For a Word file that can hold tracked changes or comments, use the `docx` skill. Do not send company files to hosted OCR without the user's approval.
 - Versions and drafts :: read `references/sharepoint-versions.md` before you list versions, download an earlier version, or rely on a file in a library that has drafts: a read-only token can see the last major version instead of the current draft.
 - Mail :: `list-mail-messages`, `get-mail-message`, `list-mail-attachments`.
 - Calendar :: `get-calendar-view` for a date range, `list-calendar-events`, `find-meeting-times`.

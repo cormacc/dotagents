@@ -44,7 +44,7 @@ negative for a PDF skill tests nothing.
      variable assignment)
    - `__SKILL_NAME_PLACEHOLDER__` → the skill's name
    - `__SKILL_DESCRIPTION_PLACEHOLDER__` → the current description
-3. Write to a temp file (e.g. `/tmp/eval_review_<skill>.html`) and open it.
+3. Write to a temp file (e.g. `<repository-root>/.tmp/eval_review_<skill>.html`) and open it.
 4. The user edits queries, toggles should-trigger, adds/removes entries,
    then clicks "Export Eval Set".
 5. The file downloads to `~/Downloads/eval_set.json`. Check Downloads for
