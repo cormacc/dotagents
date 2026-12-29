@@ -3,6 +3,7 @@
 #+PARENT: [[task:d296402d-c8f6-4eb1-89cd-bf86142c1afc][Reduce replay cost of large bash results]]
 #+SETUPFILE: ../../TASKS.setup.org
 #+SESSION: pi:01a2612b-4dee-76c6-94c9-cdb77e30a705 xps15 [2026-12-10 Thu 18:15]
+#+SESSION: pi:01a2c186-f153-731b-8018-ac13d15873b1 xps15 [2026-12-29 Tue 11:19]
 #+STATUS: Draft
 #+SPEC: [[proj:scripts/README.md]]
 #+SPEC: [[proj:pi/settings.json]]
@@ -13,7 +14,7 @@ Reduce the input tokens that old tool results add to each later request in pi se
 * Summary
 *Level:* MVP · *Tests:* smoke · *Docs:* inline
 
-Research, the pre-install review and the threshold choice are done; the trial runs since 2026-12-11 (commit f7e98cf) and its measurement is due. Replay cost comes from how long a result stays in context, not from its size, so masking old results is the lever and a lower size cap is not. condensed-milk-pi 1.14.0 is the chosen candidate; its code review found no blocker. An offline replay of 261 recorded sessions models -35% prompt tokens and -31% API-price cost with `effectiveContextCap` 400000, against no masking.
+Research, the pre-install review and the threshold choice are done; the trial runs since 2026-12-11 (commit f7e98cf) and was measured on 2026-12-29 (* Implementation, 'Trial measurement'); the decision to keep it is open. Replay cost comes from how long a result stays in context, not from its size, so masking old results is the lever and a lower size cap is not. condensed-milk-pi 1.14.0 is the chosen candidate; its code review found no blocker. An offline replay of 261 recorded sessions models -35% prompt tokens and -31% API-price cost with `effectiveContextCap` 400000, against no masking.
 
 ** Scope
 *** In scope
@@ -46,6 +47,8 @@ Research, the pre-install review and the threshold choice are done; the trial ru
 - `bb tool-usage` before 3a11a87 overstated bash replay (27.1% instead of 20.3%) because it counted requests in file order across branches.
 - condensed-milk-pi has three triggers: context pressure (thresholds `[0.30, 0.45, 0.60]` of `effectiveContextCap`, or of the model window when the cap is null), idle past the prompt-cache lifetime (it advances one zone at a time, at any pressure, when that frees at least 32 KB), and `/cm-boundary`. `claude-opus-5-5` has a 1,000,000-token window in pi 1.8.0, so with defaults the first pressure threshold is 300k tokens, above our usual compaction point near 150k; the idle trigger still masks, which gives most of the defaults' saving.
 - The bench harness must list the unmasked arm first: `bench/analyze.mjs` fits its token model and runs its calibration gate on the first arm against the recording. With a masking arm first the gate failed (cache-read error -25.3%) and the fitted chars per token changed.
+- For sessions recorded with the extension, the bench harness must list the trial configuration first instead, because the first arm must match the recording. With `off` first the cache-read error was 30.3%.
+- `bb tool-usage` replay shares are not valid for masked sessions: the task multiplies each result by all later requests and does not know that the result was masked.
 - 97.5% of processed tokens are cache reads, so a token saving is a much smaller cost saving, and each mask event adds cache writes.
 
 ** Risks
@@ -87,13 +90,16 @@ Acceptance criteria:
 - A baseline `bb tool-usage` report for the 30 days before the install is saved with the install date.
 - Live check: in one session, a masked placeholder appears and `cm_recall` returns the original text.
 
-** TODO [#B] Measure the trial after 1-2 weeks :pi:
+** STARTED [#B] Measure the trial after 1-2 weeks :pi:
 :PROPERTIES:
 :CUSTOM_ID: e91d0262-5e19-4f61-a1da-f96d577bc77f
 :CREATED: [2026-12-11 Fri 11:53]
+:STARTED: [2026-12-29 Tue 13:06]
+:HANDOFF: Measured on 2026-12-29; see * Implementation 'Trial measurement'. Open: the user decides whether to keep the extension (* Open questions; recommendation: keep, thresholds unchanged). Then record it under ** Decisions, and unblock or cancel tasks 70185499 and d5aadd08.
 :END:
 :LOGBOOK:
 - Created [2026-12-11 Fri 11:53]
+- State "STARTED" from "TODO" [2026-12-29 Tue 13:06]
 :END:
 Acceptance criteria:
 - Before and after: bash and read replay share, processed tokens per request, and the cache-write share of processed tokens.
@@ -139,6 +145,33 @@ Evidence from the 2026-12-29 wide retro: six =claude-opus-5-6= skill reviewers o
 
 - The cost intervals of all masking arms overlap; the choice of 400000 rests on prompt tokens (which also set context pressure and compaction frequency), not on a significant cost difference.
 
+** Trial measurement (2026-12-29)
+- Recorded usage, Claude models, sessions named before and after the install (2026-12-11 17:38). An ad-hoc script summed the assistant `usage` fields:
+
+| Measure | Before (from 2026-11-11) | After (to 2026-12-29) |
+|---+---+---|
+| Sessions / requests | 187 / 22,778 | 58 / 6,217 |
+| Processed tokens per request | 231,923 | 132,949 |
+| Cost per request (API price) | $0.085 | $0.059 |
+| Cache-write share of processed tokens | 2.39% | 3.26% |
+| Requests above 150k context tokens | 59.6% | 31.8% |
+
+  This is not a controlled comparison: the later sessions are shorter, and the default model changed to =claude-opus-5-6= on 2026-12-22.
+- Offline replay of the 70 trial sessions (5,509 calls), against the trial configuration (cap 400000). It keeps the recorded actions, so every arm includes the recalls:
+
+| Arm | Prompt Mtok | Cost USD |
+|---+---+---|
+| cap 400000 (trial) | 643 | 234 |
+| off | 1,002 (+359 [159, 620]) | 341 (+108 [44, 191]) |
+| cap 500000 | 664 (+20 [5, 40]) | 242 (+8 [1, 17]) |
+| cap 600000 | 676 (+33 [15, 55]) | 243 (+9 [3, 17]) |
+
+  The harness gate failed by a small margin: the cache-read error is -10.5%, and the limit is 10%. The masking effect is much larger than this error; the differences between the caps are not.
+- The six skill reviewers of 2026-12-22 alone (69 calls, gate passed): masking used 7.5 Mtok against 11.8 Mtok without it, but cost $10.10 against $9.68, because each recall writes the content to the cache again. Caps of 500000 and 600000 did not lower the cost ($10.24 and $10.35). A higher threshold is therefore not a remedy for children that load a large corpus at once. The replay also keeps the recall requests in the `off` arm, so it understates the cost of masking for them.
+- Recalls: 104 in 16 of 58 sessions, about 1.19 million characters. The six reviewers made 51 of them, with about 0.96 million characters.
+- Placeholder text as a tool argument: 3 calls in 70 sessions (one each of `bash`, `edit` and `context_compact`). The extension blocked all three. The control found 250 tool errors in the same sessions.
+- After-trial replay shares were not recorded, because `bb tool-usage` does not know about masks (** Gotchas).
+
 * Validation
 - Live check (2026-12-11, session 01a2662b): `/compress-stats` showed the `default` profile; after `/cm-boundary`, the agent quoted a `[cm-masked bash #00559b00e1] ...` placeholder for a 49.9KB `cat` result, and `cm_recall` returned it with first line `#+TITLE: Harness improvements from the Jev engineering note` (`isError` false in the session file).
 - Offline replay harness gate on 88 held-out sessions, with `off` first: PASS (cache read aggregate error 0.6%, median per-session 3.5%, Spearman 0.999). Positive control: `off` has 0 mask edits and every other arm differs from it. Two runs with the same arms gave identical sums.
@@ -151,3 +184,5 @@ Evidence from the 2026-12-29 wide retro: six =claude-opus-5-6= skill reviewers o
 :DECIDED: [2026-12-11 Fri 12:18]
 :END:
 Decision: default thresholds and coverage with `effectiveContextCap` 400000; see ** Decisions.
+** OPEN Keep condensed-milk-pi with the present thresholds?
+Recommendation from the 2026-12-29 measurement: keep it, with `effectiveContextCap` 400000 and no separate thresholds for children that load a large corpus. The replay gives about a third less cost over all trial sessions, and masking cost about 4% more for the six reviewers that recalled the most. If it is kept, decide whether Home Manager must manage `~/.config/condensed-milk.json`.
