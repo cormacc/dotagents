@@ -157,6 +157,15 @@ test("real CDP: cross-origin iframe routing, screenshots, picking, cookies and s
     await childFrame.evaluate("globalThis.__name = value => value");
     const picking = call("browser_pick", { message: "Select child" });
     await childFrame.waitForFunction(() => document.body.innerText.includes("Select child (0 selected"));
+    // Chromium can deliver input to a cross-origin frame without the iframe's page
+    // offset for a short time, so that a click lands on <body>. Click only after a
+    // pointer move reaches the button.
+    await childFrame.evaluate("document.addEventListener('mousemove', e => { globalThis.pointerTarget = e.target.id; }, true)");
+    const pickDeadline = Date.now() + 5000;
+    do {
+      assert.ok(Date.now() < pickDeadline, "pointer input reaches #pick-me in the cross-origin frame");
+      await childFrame.hover("#pick-me");
+    } while (await childFrame.evaluate("globalThis.pointerTarget") !== "pick-me");
     await childFrame.click("#pick-me");
     const picked = await picking;
     assert.deepEqual(picked.details.target, childTarget);

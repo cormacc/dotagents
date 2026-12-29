@@ -7217,3 +7217,23 @@ CLOSED: [2026-12-29 Tue 12:46]
 skills/design-source/scripts/figma-cdp.mjs is Node host code (CDP transport, input, argument parsing, download polling); every function that runs in the Figma page is in figma-page-snippets.mjs. The repository prefers Babashka for automation, and bb 1.13 has babashka.http-client.websocket built in: a probe on 2026-11-27 sent a CDP Runtime.evaluate to a Figma tab and received the result. Decide whether to port the host to bb and keep the snippets module as JavaScript that the bb host reads and sends as source text. Weigh: one scripting language across the repository against a working, dependency-free Node host; how bb would read the snippet sources (e.g. run node once to list them, or parse the module); keeping the snippet isolation test. A port must repeat the live checks against a Figma tab: select, props, deep click, single and multiple export, search with select-results, comments.
 
 Cancelled [2026-12-29 Tue]: the Node host works without dependencies and has no reported fault, so a port would cost the live checks for no functional gain.
+
+** DONE Chromium live test: browser_pick in the cross-origin frame sometimes returns null :ext:chromium:
+CLOSED: [2026-12-29 Tue 12:57]
+:PROPERTIES:
+:CUSTOM_ID: 890d9630-7cc0-4eb3-976c-302afc802078
+:CREATED: [2026-12-06 Sun 02:07]
+:ARCHIVED: [2026-12-29 Tue 12:57]
+:ARCHIVE_OLPATH: Fixes
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 02:07]
+- State "DONE" from "TODO" [2026-12-29 Tue 12:57]
+:END:
+pi/extensions/chromium/browser.test.ts (test 'real CDP: cross-origin iframe routing...') asserts picked.details.result.id === 'pick-me' after childFrame.click('#pick-me'). On Linux with nix chromium, 2 of 7 runs on 2026-12-06 got null, including one run at the unchanged base commit, so the fault predates the 127.0.0.2 change. Probable cause: the click lands before the picker overlay attaches its listener, or the overlay intercepts the click. Find the cause and make the test deterministic.
+
+Not reproduced on macOS: on 2026-12-07, macOS 27.2.1 with Google Chrome 158.0.8127.108 passed 13 of 13 live runs (3 through test.sh, 10 through browser.test.ts directly), each with the pick assertion executed. Follow up on Linux with nix chromium, where the fault was seen.
+
+Still present on 2026-12-29: 2 of 10 runs of browser.test.ts on xps15 with nix Chromium 159.0.8154.112 failed.
+
+Outcome [2026-12-29 Tue]: the picker was correct. For a short time Chromium delivered input to the cross-origin frame without the iframe's page offset (52,143 instead of 44,77), so the click landed on body. The test waits until a pointer move reaches the button. 60 of 60 runs passed on xps15, against 4 failures in 35 runs before.

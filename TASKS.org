@@ -229,20 +229,6 @@ Most skills have no evals, so the 2026-12 text reductions rest on review, not on
 - git-commit :: in a worktree with foreign edits, only the task's paths are staged.
 
 * Fixes
-** TODO Chromium live test: browser_pick in the cross-origin frame sometimes returns null :ext:chromium:
-:PROPERTIES:
-:CUSTOM_ID: 890d9630-7cc0-4eb3-976c-302afc802078
-:CREATED: [2026-12-06 Sun 02:07]
-:END:
-:LOGBOOK:
-- Created [2026-12-06 Sun 02:07]
-:END:
-pi/extensions/chromium/browser.test.ts (test 'real CDP: cross-origin iframe routing...') asserts picked.details.result.id === 'pick-me' after childFrame.click('#pick-me'). On Linux with nix chromium, 2 of 7 runs on 2026-12-06 got null, including one run at the unchanged base commit, so the fault predates the 127.0.0.2 change. Probable cause: the click lands before the picker overlay attaches its listener, or the overlay intercepts the click. Find the cause and make the test deterministic.
-
-Not reproduced on macOS: on 2026-12-07, macOS 27.2.1 with Google Chrome 158.0.8127.108 passed 13 of 13 live runs (3 through test.sh, 10 through browser.test.ts directly), each with the pick assertion executed. Follow up on Linux with nix chromium, where the fault was seen.
-
-Still present on 2026-12-29: 2 of 10 runs of browser.test.ts on xps15 with nix Chromium 159.0.8154.112 failed.
-
 ** TODO Fix: /mcp login sign-in URL does not copy to the clipboard from herdr-app on macOS to xps15 :herdr:
 :PROPERTIES:
 :CUSTOM_ID: 7ad150f6-9fb3-417a-bcd6-38a69498dde0
