@@ -43,10 +43,15 @@ async function main() {
     const result = join(root, "task-child.result");
     registerUsageReport(fakeOn as any, { HERDR_ORCH_RESULT: result });
     const stored = [assistant("p", "m", usage(4, 0, 0.4))];
-    const ctx = { sessionManager: { getSessionId: () => "s1", getEntries: () => [...stored] } };
+    let context: any = { tokens: 150, contextWindow: 200, percent: 75 };
+    const ctx = { getContextUsage: () => context, sessionManager: { getSessionId: () => "s1", getEntries: () => [...stored] } };
     handlers.get("message_end")!({ message: { role: "assistant", provider: "p", model: "m", usage: usage(6, 0, 0.6) } }, ctx);
     const report = JSON.parse(readFileSync(`${result}${USAGE_SUFFIX}`, "utf8"));
     assert.equal(report.sessions.s1["p/m"].totalTokens, 10);
+    assert.equal(report.context.percent, 75);
+    context = undefined;
+    handlers.get("turn_end")!({}, ctx);
+    assert.equal(JSON.parse(readFileSync(`${result}${USAGE_SUFFIX}`, "utf8")).context, null);
     // Another session's report in the same file survives a write.
     writeReport(`${result}${USAGE_SUFFIX}`, "s0", { "p/m": usage(1, 0, 0.1) });
     handlers.get("message_end")!({ message: { role: "user" } }, ctx);
@@ -82,11 +87,19 @@ async function main() {
     writeFileSync(`${base}.3`, envelope("t1"));
     start()!.stop();
     assert.equal(appended.length, 2);
+    // A continued round reports beside the first round's result, whose path the child still holds.
+    writeFileSync(join(dir, "ledger", "t1.json"), JSON.stringify({ task: "t1", "parent-session": sessionFile, result: base }));
+    writeFileSync(join(dir, "ledger", "t1b.json"), JSON.stringify({ task: "t1b", "parent-session": sessionFile, continues: "t1", result: join(dir, "t1b-c.result") }));
+    writeReport(`${base}${USAGE_SUFFIX}`, "s1", { "anthropic/opus": usage(140, 20, 1.4) });
+    writeFileSync(join(dir, "t1b-c.result"), envelope("t1b"));
+    start()!.stop();
+    assert.equal(appended.length, 3);
+    assert.equal(appended[2].usage.totalTokens, 10);
     // A non-Pi child writes no report; its item adds nothing.
     writeFileSync(join(dir, "ledger", "t2.json"), JSON.stringify({ task: "t2", "parent-session": sessionFile }));
     writeFileSync(join(dir, "t2-c.result"), envelope("t2"));
     start()!.stop();
-    assert.equal(appended.length, 2);
+    assert.equal(appended.length, 3);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

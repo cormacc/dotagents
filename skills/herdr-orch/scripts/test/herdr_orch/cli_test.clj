@@ -5214,6 +5214,17 @@
     (is (= 1 (count (filter #(#{["pane" "split"] ["tab" "create"]} (vec (take 2 %))) (calls log)))))
     (is (= 1 (count (filter #(= ["agent" "start"] (vec (take 2 %))) (calls log)))))
     (is (str/includes? prompt "round two assignment"))))
+(deftest status-reports-context-use-of-a-continued-child-from-its-first-round
+  (let [{:keys [env dir]} (fake-env {})
+        prior (capture-entry! dir (start-child! env dir "round one"))
+        {:keys [entry]} (continue! env dir prior "--task" "round two")
+        usage #(let [proc (call! env "task" "status" (:task entry))]
+                 (is (zero? (:exit proc)) (:err proc))
+                 (get-in (result proc) [:result :context-usage] :absent))]
+    (is (nil? (usage)) "no report is unknown, not empty")
+    (spit (str (:result prior) ".usage.json")
+          (json/generate-string {:sessions {} :context {:tokens 150400 :contextWindow 200000 :percent 75.2}}))
+    (is (= {:tokens 150400 :window 200000 :percent 75} (usage)))))
 
 ;; The prompt carries assignment content and one ready-to-run command whose identity is
 ;; interpolated, never described. Protocol the CLI can guarantee is not restated.

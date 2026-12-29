@@ -78,6 +78,24 @@ export function skipByLedger(root: string, task: string, itemNumber: number, ses
     return false;
   }
 }
+/**
+ * The child keeps the `HERDR_ORCH_RESULT` of its first round, so a continued round's usage
+ * report is beside that round's result and not beside its own.
+ */
+export function spawnResult(root: string, task: string): string | undefined {
+  const seen = new Set<string>();
+  try {
+    for (let id = task; !seen.has(id);) {
+      seen.add(id);
+      const entry = JSON.parse(readFileSync(join(root, ".tmp", "herdr-orch", "ledger", `${id}.json`), "utf8")) as { continues?: string; result?: string };
+      if (!entry.continues) return entry.result;
+      id = entry.continues;
+    }
+  } catch {
+    // Accounting is best effort; the caller falls back to the item's own path.
+  }
+  return undefined;
+}
 export function itemNumber(path: string): number {
   return Number(/\.result\.(\d+)$/.exec(path)?.[1] ?? "1");
 }
@@ -119,7 +137,7 @@ export function startDelivery(pi: Pick<ExtensionAPI, "sendMessage" | "appendUsag
     delivered.add(path);
     persist(); // before sending, so a crash after this point loses at most one delivery, never duplicates it
     pi.sendMessage({ customType: ITEM_ENTRY, content: itemText(item), display: true }, { triggerTurn: true, deliverAs: "steer" });
-    usage.account(path, item.child); // a Pi child's spend since its previous item
+    usage.account(spawnResult(root, item.task) ?? path, item.child); // a Pi child's spend since its previous item
     return true;
   };
   const scan = (): string[] => {

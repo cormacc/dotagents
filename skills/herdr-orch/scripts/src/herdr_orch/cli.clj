@@ -3926,10 +3926,20 @@
 ;; `agent!` is made unconditionally regardless of whether `:child-session` is already
 ;; recorded, so gating `record-session!` on its absence discarded an observation this call
 ;; already paid for, for free -- see `finish-capture!`'s identical fix.
+;; Only a Pi child reports its context use, in the sidecar beside the result path of its first
+;; round: a continuation runs in the same process, which keeps that round's environment.
+;; nil means unknown, so a reader never takes a missing report for an empty context.
+(defn- context-usage [entry]
+  (try
+    (let [origin (loop [e entry] (if-let [prior (:continues e)] (recur (ledger/read! prior)) e))
+          usage (:context (json/parse-string (slurp (str (:result origin) ".usage.json")) true))]
+      (when (:percent usage)
+        {:tokens (:tokens usage) :window (:contextWindow usage) :percent (Math/round (double (:percent usage)))}))
+    (catch Exception _ nil)))
 (defn- live-interactive [entry]
   (let [agent (try (herdr/status! (herdr/selected!) {:scope :agent :target (:child entry)}) (catch Exception _ nil))
         entry (or (record-session! (:task entry) (:agent_session agent)) entry)]
-    (with-reconciliation entry (assoc entry :live-agent agent
+    (with-reconciliation entry (assoc entry :live-agent agent :context-usage (context-usage entry)
                                       :context (core/entry-context entry) :execution (core/entry-execution entry)))))
 ;; A measurement reports its execution from process identity and its monitor separately: a
 ;; closed or replaced monitor says nothing about the execution, and no agent is probed.

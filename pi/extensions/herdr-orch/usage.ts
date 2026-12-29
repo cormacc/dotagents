@@ -14,7 +14,9 @@ export type Usage = { input: number; output: number; cacheRead: number; cacheWri
 /** "provider/model" -> cumulative usage. */
 export type Totals = Record<string, Usage>;
 /** Child session id -> its totals. A continued round can run in a new session beside the old one. */
-export type Report = { sessions: Record<string, Totals> };
+export type Report = { sessions: Record<string, Totals>; context?: ContextUse };
+/** Context use of the session that wrote last; `null` where Pi does not know it, as after a compaction. */
+export type ContextUse = { tokens: number | null; contextWindow: number; percent: number | null } | null;
 /** Sidecar path -> report already added to this parent session. */
 export type Accounted = Record<string, Report>;
 
@@ -57,11 +59,11 @@ function readJson<T>(path: string): T | undefined {
 }
 
 /** Replaces only this session's totals, so another session's report in the same file survives. */
-export function writeReport(path: string, sessionId: string, totals: Totals): void {
+export function writeReport(path: string, sessionId: string, totals: Totals, context: ContextUse = null): void {
   const report = readJson<Report>(path);
   const sessions = { ...(report && typeof report.sessions === "object" ? report.sessions : {}), [sessionId]: totals };
   const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify({ sessions }));
+  writeFileSync(tmp, JSON.stringify({ sessions, context }));
   renameSync(tmp, path); // the parent never reads a half-written report
 }
 
@@ -113,20 +115,23 @@ export function usageLedger(pi: Pick<ExtensionAPI, "appendUsage">, sessionFile: 
 /**
  * Child side. Writing at each assistant `message_end` means the report already counts the
  * message whose tool call runs `oh task publish`. Pi persists that message only after the
- * extension handlers return, so the handler adds it to the stored entries itself.
+ * extension handlers return, so the handler adds it to the stored entries itself. Context use
+ * comes from the stored entries, so `turn_end` writes again once the message is in them.
  */
 export function registerUsageReport(pi: Pick<ExtensionAPI, "on">, env: Record<string, string | undefined> = process.env): void {
   const result = env.HERDR_ORCH_RESULT?.trim();
   if (!result) return;
-  const write = (ctx: Pick<ExtensionContext, "sessionManager">, pending?: unknown) => {
+  const write = (ctx: Pick<ExtensionContext, "sessionManager" | "getContextUsage">, pending?: unknown) => {
     try {
       const entries: unknown[] = ctx.sessionManager.getEntries();
       if (pending) entries.push({ type: "message", message: pending });
-      writeReport(`${result}${USAGE_SUFFIX}`, ctx.sessionManager.getSessionId(), sessionTotals(entries));
+      writeReport(`${result}${USAGE_SUFFIX}`, ctx.sessionManager.getSessionId(), sessionTotals(entries), ctx.getContextUsage() ?? null);
     } catch {
       // Reporting is best effort; delegation never depends on it.
     }
   };
   pi.on("message_end", (event, ctx) => { if ((event.message as { role?: string }).role === "assistant") write(ctx, event.message); });
   pi.on("session_start", (_event, ctx) => write(ctx));
+  pi.on("turn_end", (_event, ctx) => write(ctx));
+  pi.on("session_compact", (_event, ctx) => write(ctx));
 }
