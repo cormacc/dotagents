@@ -90,7 +90,8 @@ Show the top-level tasks of a project as a kanban board, in the terminal and in 
 - Offline mod tests use a fake UI. Mitigation: load the mod in the real app where the host allows it, and list what stays unchecked.
 
 * Plan
-** STARTED Update charm.clj and nexus :org_tasks:
+** DONE Update charm.clj and nexus :org_tasks:
+CLOSED: [2026-12-30 Wed 12:06]
 :PROPERTIES:
 :CUSTOM_ID: 7f20b63b-aa95-4869-8433-6de7a90fbfbc
 :CREATED: [2026-12-30 Wed 11:53]
@@ -99,13 +100,15 @@ Show the top-level tasks of a project as a kanban board, in the terminal and in 
 :LOGBOOK:
 - Created [2026-12-30 Wed 11:53]
 - State "STARTED" from "TODO" [2026-12-30 Wed 11:53]
+- State "DONE" from "STARTED" [2026-12-30 Wed 12:06]
 :END:
 Acceptance criteria:
 - charm.clj is 0.2.126 and nexus is 2026.08.1 in `bb.edn`, `deps.edn` and `skills/org-tasks/scripts/ot`.
 - `bb test-clojure` passes.
 - `ot tui` starts, redraws after a resize, and quits cleanly in a real terminal.
 
-** STARTED Add the ot board model and command :org_tasks:
+** DONE Add the ot board model and command :org_tasks:
+CLOSED: [2026-12-30 Wed 12:06]
 :PROPERTIES:
 :CUSTOM_ID: 67798935-bf99-45e9-86b8-a8e34ef5ad79
 :CREATED: [2026-12-30 Wed 11:53]
@@ -115,6 +118,7 @@ Acceptance criteria:
 :LOGBOOK:
 - Created [2026-12-30 Wed 11:53]
 - State "STARTED" from "TODO" [2026-12-30 Wed 11:53]
+- State "DONE" from "STARTED" [2026-12-30 Wed 12:06]
 :END:
 Acceptance criteria:
 - `ot board --format json` returns the model in the record section "Board model", with tests for column order, card order, progress, blocked and archivable.
@@ -123,14 +127,16 @@ Acceptance criteria:
 
 Pattern: `skills/org-tasks/scripts/src/org_tasks/compact.clj` and `skills/org-tasks/scripts/src/org_tasks/commands/view.clj`.
 
-** TODO Add a board view to ot tui :org_tasks:
+** STARTED Add a board view to ot tui :org_tasks:
 :PROPERTIES:
 :CUSTOM_ID: 06f1854f-925b-4ad2-b369-1be516da7c0f
 :CREATED: [2026-12-30 Wed 11:53]
 :BLOCKED-BY: task:67798935-bf99-45e9-86b8-a8e34ef5ad79
+:STARTED: [2026-12-30 Wed 12:06]
 :END:
 :LOGBOOK:
 - Created [2026-12-30 Wed 11:53]
+- State "STARTED" from "TODO" [2026-12-30 Wed 12:06]
 :END:
 Acceptance criteria:
 - `b` switches between list and board, and keeps the current task; from a subtask, the board goes to its top-level task.
@@ -139,14 +145,16 @@ Acceptance criteria:
 - Columns that do not fit scroll sideways, with a visible sign that more exist; a long column scrolls and keeps the current card visible.
 - Must not: change the list, compact or embedded views.
 
-** TODO Add the board and its button to the org-tasks mod :herdr_app:
+** STARTED Add the board and its button to the org-tasks mod :herdr_app:
 :PROPERTIES:
 :CUSTOM_ID: 1c71efee-ce0e-47c3-80ba-57f31baad56e
 :CREATED: [2026-12-30 Wed 11:53]
 :BLOCKED-BY: task:67798935-bf99-45e9-86b8-a8e34ef5ad79
+:STARTED: [2026-12-30 Wed 12:06]
 :END:
 :LOGBOOK:
 - Created [2026-12-30 Wed 11:53]
+- State "STARTED" from "TODO" [2026-12-30 Wed 12:06]
 :END:
 Acceptance criteria:
 - The layout prop `part` selects `board`, `button` or, by default, the present task widget.
