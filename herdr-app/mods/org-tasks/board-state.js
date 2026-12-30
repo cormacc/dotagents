@@ -12,27 +12,22 @@ export const ARCHIVE_HEIGHT = 48;
 export const DRAG_START = 5;
 export const ARCHIVE = "archive";
 
-// Is node `id` shown? False when it or a node around it is hidden, null when
-// the layout does not have it.
-export function nodeShown(node, id) {
-  if (!node) return null;
-  if (node.id === id) return !node.hidden;
+// The path from `node` down to the layout node `id`, or null.
+function pathTo(node, id) {
+  if (!node || node.id === id) return node ? [node] : null;
   for (const child of node.children ?? []) {
-    const shown = nodeShown(child, id);
-    if (shown !== null) return shown && !node.hidden;
+    const path = pathTo(child, id);
+    if (path) return [node, ...path];
   }
   return null;
 }
 
 // The layout node `id`, or null.
-export function findNode(node, id) {
-  if (!node || node.id === id) return node ?? null;
-  for (const child of node.children ?? []) {
-    const found = findNode(child, id);
-    if (found) return found;
-  }
-  return null;
-}
+export const findNode = (layout, id) => pathTo(layout, id)?.at(-1) ?? null;
+
+// Is node `id` shown? False when it or a node around it is hidden, null when
+// the layout does not have it.
+export const nodeShown = (layout, id) => pathTo(layout, id)?.every(n => !n.hidden) ?? null;
 
 // The widget's block has a weight while it shows the board, and the px of its
 // rows while it is compact. The layout keeps the mode, so a restart restores it.

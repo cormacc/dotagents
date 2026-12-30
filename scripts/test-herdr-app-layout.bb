@@ -47,8 +47,7 @@
 
 (deftest fails-when-shipped-main-moves-an-anchor
   (testing "missing anchor"
-    (doseq [[anchor path] {"work-bottom" ["children" 1 "children"]
-                           "tabs" ["children" 1 "children"]
+    (doseq [[anchor path] {"tabs" ["children" 1 "children"]
                            "work-body" ["children" 1 "children"]}]
       (let [bad (update-in main path #(vec (remove (fn [n] (= anchor (get n "id"))) %)))]
         (is (thrown-with-msg? clojure.lang.ExceptionInfo (re-pattern (str "no " anchor " in")) (layout/build bad "1"))))))

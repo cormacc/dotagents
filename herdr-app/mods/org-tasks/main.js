@@ -5,8 +5,8 @@
 // chooses the project, watches its task files and presents the rows.
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { hc, theme, keys, layout, shared, setShared, focused, panes, spaces, props, settings, run, openOverlay, nextCommand, notify, checking } from "herdr";
-import { statusColor, countParts, hint, parse, fitHeight, project, remoteOt } from "./state.js";
+import { hc, theme, keys, layout, shared, setShared, props, settings, run, openOverlay, nextCommand, notify, checking } from "herdr";
+import { statusColor, hint, parse, fitHeight, remoteOt } from "./state.js";
 import { ProjectView, ot, runOt } from "./project.js";
 import { Board } from "./board.js";
 import { boardButton } from "./button.js";
@@ -23,31 +23,31 @@ const PULL = 48;
 // The board's share of the height for each window shape, kept across restarts.
 const SHARES = "org-tasks.board-shares";
 
+const windowShape = () => {
+  const { width, height } = globalThis.window.viewport_size();
+  return width < height ? "portrait" : "landscape";
+};
+
 export default class OrgTasks extends ProjectView {
   init(_props, cx) {
-    this.part = props()?.part;
-    if (this.part === "button") return;
-    this.selectionRequest = 0;
-    this.board = new Board(this);
-    this.expanded = expanded(layout(), block());
+    this.button = props()?.part === "button";
     // The share that the layout does not have yet, or null.
     this.share = null;
-    this.start(cx, {
-      args: () => this.expanded ? BOARD : COMPACT,
-      // The compact widget follows the project while hidden, for `select`.
-      live: () => !this.expanded || nodeShown(layout(), block()) !== false,
-      moved: () => this.board.reset(),
-      loaded: () => this.board.loaded(),
-    });
+    if (!this.button) {
+      this.selectionRequest = 0;
+      this.board = new Board(this);
+      this.expanded = expanded(layout(), block());
+      this.start(cx);
+    }
     if (checking()) return;
     cx.spawn(async cx => {
       for (;;) {
         const c = await nextCommand();
-        if (c === "select") {
-          // A hidden board did not follow the focus.
-          if (!this.live() && !this.pin) this.transition(cx, project(focused(), panes(), spaces()));
-          cx.spawn(async cx => { await this.select(); cx.notify(); });
+        if (this.button) {
+          if (c === "board") this.openHidden();
+          continue;
         }
+        if (c === "select") cx.spawn(async cx => { await this.select(); cx.notify(); });
         if (c === "board") this.toggleBoard();
         if (c === "pin") this.togglePin(cx);
         cx.notify();
@@ -55,25 +55,41 @@ export default class OrgTasks extends ProjectView {
     });
   }
 
-  // Expand to the board or collapse to the rows. A hidden widget always expands.
+  // The `ot` command for the model.
+  args() {
+    return this.expanded ? BOARD : COMPACT;
+  }
+
+  // False while the block is hidden, although the window shows. The app sends no
+  // command to a hidden copy, so it runs nothing.
+  live() {
+    return nodeShown(layout(), block()) !== false;
+  }
+
+  // Expand to the board or collapse to the rows.
   toggleBoard() {
-    const id = block(), hidden = nodeShown(layout(), id) === false;
-    if (hidden) run("layout.show", { id });
-    if (!expanded(layout(), id)) this.applyShare();
+    if (!expanded(layout(), block())) this.applyShare();
     // The compact rows then fit the block to their height.
-    else if (!hidden) run("layout.resize", { id, px: this.px ?? 64 });
+    else run("layout.resize", { id: block(), px: this.px ?? 64 });
+  }
+
+  // Show a hidden widget as the board. The button copy does this for the widget,
+  // which gets no command while it is hidden; a shown one gets the same command.
+  openHidden() {
+    if (this.live()) return;
+    run("layout.show", { id: block() });
+    if (!expanded(layout(), block())) this.applyShare();
   }
 
   applyShare() {
-    this.share = savedShare(shared(SHARES), this.shape);
+    this.share = savedShare(shared(SHARES), windowShape());
     run("layout.resize", { id: block(), weight: shareWeight(layout(), this.share) });
   }
 
   // Keep a dragged height for this window shape, and give the board the height
   // of the new shape when the window turns.
   keepShare(cx) {
-    const { width, height } = globalThis.window.viewport_size();
-    const shape = width < height ? "portrait" : "landscape", turned = shape !== this.shape;
+    const shape = windowShape(), turned = shape !== this.shape;
     this.shape = shape;
     if (!expanded(layout(), block())) return;
     const share = heightShare(layout(), block());
@@ -142,9 +158,11 @@ export default class OrgTasks extends ProjectView {
       }
     }
     // A detached terminal ends with `ot`, and the overlay closes when it ends.
-    const argv = machine ? remoteOt(["tui"]).flat() : [ot(), "tui"];
+    const args = pin ? ["tui", "--root", pin.root] : ["tui"];
+    const argv = machine ? remoteOt(args).flat() : [ot(), ...args];
     const on = machine ? ["--on", machine] : [];
-    const r = await hc(["run", "--json", "--bg", "--no-parent", "--rm", ...on, "--cwd", dir, "--", ...argv]);
+    const r = await hc(["run", "--json", "--bg", "--no-parent", "--rm", ...on, "--cwd", dir, "--", ...argv])
+      .catch(e => ({ code: 127, stdout: "", stderr: String(e?.message ?? e) }));
     let address = null;
     try { address = JSON.parse(r.stdout)?.address; } catch { /* reported below */ }
     if (r.code !== 0 || !address) {
@@ -177,7 +195,7 @@ export default class OrgTasks extends ProjectView {
     if (m.selection === "stale")
       return [div().text_color(t.muted).child(`Stale selection: ${m.selectedId}`)];
     const summary = h_flex().gap(4).child(div().text_color(t.muted).child(`${m.total} tasks${m.counts.length ? ":" : ""}`))
-      .children(countParts(m).flatMap(({ count, status }, i) => [
+      .children(m.counts.flatMap(({ count, status }, i) => [
         div().text_color(t.muted).child(`${i ? "/ " : ""}${count}`),
         div().text_color(statusColor(t, status)).child(status),
       ]));
@@ -195,7 +213,7 @@ export default class OrgTasks extends ProjectView {
 
   render(cx) {
     const t = theme();
-    if (this.part === "button") return boardButton(t);
+    if (this.button) return boardButton(t);
     this.keepShare(cx);
     this.adoptSize(cx);
     this.catchUp(cx);

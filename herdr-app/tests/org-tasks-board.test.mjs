@@ -2,7 +2,7 @@
 // writes go through the real `ot` too, so these tests pin the ot/mod contract.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { app, colourOf, heading, ids, otRun, remoteSpaces, words } from "./org-tasks-fixtures.mjs";
 import { ARCHIVE, arrange, columnWidth, dropTarget, nodeShown, savedShare } from "../mods/org-tasks/board-state.js";
@@ -27,9 +27,10 @@ const apply = (layout, runs) => {
 };
 
 // Run `f` with a board on a scratch project, on `machine` or this computer.
-async function board(f, { machine = null, ...opts } = {}) {
-  const dir = mkdtempSync(resolve(".tmp/org-tasks-board-"));
-  writeFileSync(join(dir, "TASKS.org"), TASKS);
+async function board(f, { machine = null, size = SIZE, dir = null, ...opts } = {}) {
+  const given = dir;
+  dir ??= mkdtempSync(resolve(".tmp/org-tasks-board-"));
+  if (!given) writeFileSync(join(dir, "TASKS.org"), TASKS);
   writeFileSync(join(dir, "TASKS.local.org"), "#+SELECTED: \n");
   try {
     const layout = layoutWith(false);
@@ -45,7 +46,7 @@ async function board(f, { machine = null, ...opts } = {}) {
     };
     // A point in the board, px at zoom 1; the board starts at (100, 50) in the window.
     const event = (x, y, button = "left") => ({ pressed_button: button, position: { x: 100 + x * zoom, y: 50 + y * zoom },
-      local_position: { x: x * zoom, y: y * zoom }, bounds: { x: 100, y: 50, width: SIZE.width * zoom, height: SIZE.height * zoom } });
+      local_position: { x: x * zoom, y: y * zoom }, bounds: { x: 100, y: 50, width: size.width * zoom, height: size.height * zoom } });
     const b = {
       ...a, dir, layout,
       settle: async () => { for (let i = 0; i < 6; i++) await a.settle(); },
@@ -58,11 +59,11 @@ async function board(f, { machine = null, ...opts } = {}) {
       drawn: () => Object.fromEntries([...a.view.board.columns()].map(c => [c.status, Array.from(c.cards, x => x.summary)])),
       highlighted: () => (a.render(), a.elements.filter(e => e.operations.some(o => o[0] === "bg" && o[1] === "#dddddd"))
         .map(e => e.operations.find(o => o[0] === "id")?.[1])),
-      calls: () => a.execCalls.map(c => (c[0] === "sh" ? c[1].slice(3) : c[1]).join(" ").replace(" --format json", "")),
+      calls: () => a.execCalls.map(c => (c[0] === "sh" ? c[1].slice(3) : c[1]).join(" ").replace(` --root ${dir}`, "").replace(" --format json", "")),
       file: () => readFileSync(join(dir, "TASKS.org"), "utf8"),
     };
     await b.settle();
-    handler("org-kanban", "on_size_change")({ width: SIZE.width * zoom, height: SIZE.height * zoom }, a.cx);
+    handler("org-kanban", "on_size_change")({ width: size.width * zoom, height: size.height * zoom }, a.cx);
     await f(b);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
@@ -93,19 +94,24 @@ test("a drop on another column shows the card there at once, runs ot status, the
   await b.settle();
   assert.deepEqual(b.calls(), ["board", `status ${ONE} WAITING`, "board"]);
   assert.equal(b.execCalls[1][2].cwd, b.dir, "the board's root");
+  assert.equal(b.execCalls[1][1][b.execCalls[1][1].indexOf("--root") + 1], b.dir);
   assert.match(b.file(), /\*\* WAITING \[#A\] One/);
   assert.deepEqual(Array.from(b.view.model.columns[2].cards, c => c.summary), ["One"]);
   assert.deepEqual(b.highlighted(), []);
 }));
 
 test("zoom and sideways scroll do not move the drop column", () => board(async b => {
-  b.setScrolled(COLUMN);
+  // Five columns of 160 px in 480 px; the offset is px at zoom 1 and the pointer is
+  // window px, so mixed units give WAITING here.
+  b.setScrolled(320);
   b.press(ONE);
-  // The scroll offset is px at zoom 1 and the pointer is window px; mixed units
-  // give WAITING here.
-  b.move(410, 200);
+  b.move(155, 200);
+  assert.deepEqual(b.highlighted(), ["column-WAITING"]);
+  b.move(165, 200);
   assert.deepEqual(b.highlighted(), ["column-DONE"]);
-}, { zoom: 1.3 }));
+  b.release(165, 200);
+  assert.deepEqual(b.calls().slice(1), [`status ${ONE} DONE`]);
+}, { zoom: 1.3, size: { width: 480, height: 600 } }));
 
 test("a click, a drop on the own column, a release outside and a lost button run nothing", () => board(async b => {
   const before = b.file();
@@ -180,12 +186,89 @@ test("a card with a write in flight starts no second one, and a reload meanwhile
   }, { run });
 });
 
+test("writes run one at a time, and a refused one does not stop the next", async () => {
+  const waiting = [];
+  const run = (cwd, _command, args) => args[0] === "status"
+    ? new Promise(r => waiting.push(() => r(args[1] === ONE ? { code: 1, stdout: "", stderr: "no" } : otRun(cwd, args)))) : otRun(cwd, args);
+  await board(async b => {
+    const settle = () => new Promise(r => setTimeout(r, 20));
+    const drop = (id, to) => { b.press(id); b.move(over(to), 200); b.release(over(to), 200); };
+    drop(ONE, "DONE"); drop(WORK, "WAITING"); drop(TWO, "WAITING");
+    assert.equal(waiting.length, 1);
+    assert.deepEqual([b.drawn().DONE, b.drawn().WAITING.toSorted()], [["One", "Closed"], ["Two", "Work"]], "each card moves at once");
+    for (const n of [2, 3, 3]) { waiting.at(-1)(); await settle(); assert.equal(waiting.length, n); }
+    assert.equal(b.notes.length, 1);
+    assert.match(b.file(), /TODO \[#A\] One[^]*WAITING Two[^]*WAITING Work/);
+    assert.equal(b.view.board.writes.size, 0);
+  }, { run });
+});
+
+test("a write never reaches a parent project when the task file is gone", async () => {
+  const parent = mkdtempSync(resolve(".tmp/org-tasks-board-")), dir = join(parent, "child");
+  const text = "* Improvements\n" + heading(2, "TODO", "One", ONE);
+  mkdirSync(dir);
+  for (const d of [parent, dir]) writeFileSync(join(d, "TASKS.org"), text);
+  try {
+    await board(async b => {
+      await b.command("pin"); await b.settle();
+      b.press(ONE); b.move(over("DONE"), 200);
+      rmSync(join(dir, "TASKS.org"));
+      assert.equal(JSON.parse(otRun(dir, ["board", "--format", "json"]).stdout).result.root, parent, "control: ot finds the parent");
+      b.release(over("DONE"), 200); await b.settle();
+      assert.ok(b.calls().some(c => c.startsWith("status")), "control: the write ran");
+      assert.match(b.notes[0].body, /^Cannot move/);
+      assert.equal(readFileSync(join(parent, "TASKS.org"), "utf8"), text);
+    }, { dir });
+  } finally { rmSync(parent, { recursive: true, force: true }); }
+});
+
+test("a drag ends when a reload of the same folder finds another project", async () => {
+  let root = "/w/sub";
+  const run = (_cwd, _command, args) => ({ code: 0, stderr: "", stdout: JSON.stringify({ ok: true, result: args[0] !== "board" ? {} : { root, memory: true, title: "Board", files: [],
+    columns: STATUSES.map(status => ({ status, cards: status === "TODO" ? [{ id: ONE, summary: "One", tags: [] }] : [] })) } }) });
+  await board(async b => {
+    for (const [next, count] of [["/w/sub", 1], ["/w", 0]]) {
+      b.press(ONE); b.move(over("DONE"), 200);
+      root = next;
+      b.refresh(); await b.settle();
+      const before = b.calls().length;
+      b.release(over("DONE"), 200); await b.settle();
+      assert.equal(b.calls().slice(before).filter(c => c.startsWith("status")).length, count, next);
+    }
+  }, { run });
+});
+
+test("a read that a write overtakes while the board is hidden does not bring the old state back", async () => {
+  let wait = false;
+  const waiting = [];
+  const run = (cwd, _command, args) => {
+    const result = args[0] === "status" ? null : otRun(cwd, args);
+    return wait ? new Promise(r => waiting.push(() => r(result ?? otRun(cwd, args)))) : result ?? otRun(cwd, args);
+  };
+  await board(async b => {
+    const settle = () => new Promise(r => setTimeout(r, 20));
+    wait = true;
+    b.press(ONE); b.move(over("DONE"), 200); b.release(over("DONE"), 200);
+    b.refresh();
+    block(b.layout).hidden = true;
+    waiting[0](); await settle();
+    assert.equal(waiting.length, 2, "control: a hidden board reads nothing");
+    block(b.layout).hidden = false;
+    b.render(); await settle();
+    waiting[1](); await settle();
+    assert.deepEqual(b.drawn().DONE, ["One", "Closed"]);
+    assert.equal(waiting.length, 3, "a new read");
+    waiting[2](); await settle();
+    assert.deepEqual(Array.from(b.view.model.columns[3].cards, c => c.summary).toSorted(), ["Closed", "One"]);
+  }, { run });
+});
+
 test("the board of another machine writes there", () => board(async b => {
   b.press(ONE); b.move(over("DONE"), 200); b.release(over("DONE"), 200);
   await b.settle();
   const [cmd, args, opts] = b.execCalls[1];
   assert.equal(cmd, "sh");
-  assert.equal(JSON.stringify(args.slice(3)), JSON.stringify(["status", ONE, "DONE", "--format", "json"]));
+  assert.equal(JSON.stringify(args.slice(3)), JSON.stringify(["status", ONE, "DONE", "--root", b.dir, "--format", "json"]));
   assert.equal(JSON.stringify(opts), JSON.stringify({ cwd: b.dir, on: "vps" }));
   assert.deepEqual(b.watched, []);
   assert.deepEqual(b.drawn().DONE.toSorted(), ["Closed", "One"]);
@@ -242,7 +325,7 @@ test("a board that starts hidden loads only when it shows", async () => {
   assert.equal(a.execCalls.length, 1);
 });
 
-test("the board and the rows share one pin, and the button copy takes no command", async () => {
+test("the board and the rows share one pin", async () => {
   await board(async b => {
     await b.click("org-kanban-pin"); await b.settle();
     assert.ok(words(b.render()).includes("Pinned"));
@@ -252,9 +335,6 @@ test("the board and the rows share one pin, and the button copy takes no command
     assert.ok(w.includes("Pinned") && w.includes(b.dir) && !w.includes("WAITING"), JSON.stringify(w));
     assert.deepEqual(b.calls().filter((c, i, all) => c !== all[i - 1]), ["board", "compact"]);
   });
-  const none = { focus: () => null, panes: () => [], layout: layoutWith(false) };
-  assert.equal((await app({ ...none, props: { part: "button" } })).listening(), 0);
-  assert.equal((await app(none)).listening(), 1, "control: the widget listens");
 });
 
 test("the button expands the widget and is highlighted while the board shows", async () => {
@@ -271,7 +351,7 @@ test("the button expands the widget and is highlighted while the board shows", a
   assert.equal(a.timers.length + a.execCalls.length, 0);
 });
 
-test("org-tasks.board expands, collapses, and shows a hidden widget expanded", () => board(async b => {
+test("org-tasks.board expands and collapses", () => board(async b => {
   const size = () => JSON.stringify(block(b.layout).size);
   const press = async () => { await b.command("board"); apply(b.layout, b.runs); b.render(); await b.settle(); b.render(); };
   await press();
@@ -280,10 +360,19 @@ test("org-tasks.board expands, collapses, and shows a hidden widget expanded", (
   await press();
   assert.equal(size(), '{"weight":1}');
   assert.ok(words(b.render()).includes("Collapse") && b.ids().includes(`card-${ONE}`));
-  block(b.layout).hidden = true;
-  await press();
-  assert.deepEqual([size(), block(b.layout).hidden], ['{"weight":1}', false]);
 }));
+
+test("the button copy opens a hidden widget, which gets no command, and else leaves the command to it", async () => {
+  for (const size of [{ px: 64 }, { weight: 1 }]) {
+    const layout = layoutWith(true, size);
+    const a = await app({ props: { part: "button" }, layout, focus: () => null, panes: () => [] });
+    await a.command("board");
+    apply(layout, a.runs);
+    assert.deepEqual([JSON.stringify(block(layout).size), block(layout).hidden], ['{"weight":1}', false]);
+    await a.command("board");
+    assert.deepEqual(a.runs, []);
+  }
+});
 
 test("a dragged height is kept for each window shape and through a collapse", () => board(async b => {
   const step = async () => { b.render(); await b.flush(); apply(b.layout, b.runs); b.render(); await b.flush(); };

@@ -17,10 +17,6 @@ const REFRESH_MS = 30000;
 // polled instead. A run still in flight skips the poll, so a slow link never
 // stacks runs up to exec's 30 s limit.
 const REMOTE_MS = 5000;
-// A pane's live folder is its foreground process's, so an agent's tool commands
-// move it for a moment. Within one terminal, switch only once a new project
-// holds for this many polls; focusing another terminal switches at once.
-const STABLE_POLLS = 2;
 
 // A start failure is reported as not installed only when the file is absent;
 // a failed check is not proof of absence.
@@ -44,12 +40,9 @@ async function runRemote(args, dir, machine) {
 // The result of `ot` with `args` in a project's folder; it never rejects.
 export const runOt = (args, dir, machine) => machine ? runRemote(args, dir, machine) : runLocal(args, dir);
 
+// The subclass has `args`, `live` and `board`.
 export class ProjectView extends View {
-  // `args` gives the `ot` command for the model. `live` is false while this
-  // copy must run nothing although the window shows. `moved` runs when the
-  // project changes, `loaded` when a run's result is installed.
-  start(cx, { args, live = () => true, moved = () => {}, loaded = () => {} }) {
-    Object.assign(this, { args, live, moved, loaded });
+  start(cx) {
     // known-limit: pins are view-local; revisit if cross-widget synchronisation is required.
     this.pin = null;
     this.dir = null;
@@ -84,14 +77,23 @@ export class ProjectView extends View {
     return false;
   }
 
-  // Call from render, which runs when the copy shows again.
+  // Call from render, which runs when the copy shows again: the app draws again
+  // only for what the last render read, so read `shown` each time.
   catchUp(cx) {
-    if (!this.missed || !this.shown()) return;
+    if (!this.shown() || !this.missed) return;
     this.missed = false;
     cx.spawn(async cx => {
       this.follow(cx);
       if (this.dir && this.busy === null) this.load(cx);
     });
+  }
+
+  // A write ended. A run that started before it can have the old state, also when
+  // this copy is hidden and loads only later.
+  reload(cx) {
+    ++this.request;
+    this.busy = null;
+    if (this.awake() && this.dir) this.load(cx);
   }
 
   // The `ot` command changed: drop the model of the old one, and load.
@@ -121,9 +123,7 @@ export class ProjectView extends View {
     }
     this.pin = this.pin ? null : { root: this.model.root, machine: this.machine };
     // Focus can move arbitrarily while pinned; no earlier candidate is relevant.
-    this.source = null;
     this.candidate = null;
-    this.seen = 0;
     const focus = focused();
     const p = this.pin ? { dir: this.pin.root, machine: this.pin.machine } : project(focus, panes(), spaces());
     this.source = focus?.pane ?? focus?.terminal ?? null;
@@ -135,7 +135,7 @@ export class ProjectView extends View {
     if (this.pin) return;
     const focus = focused();
     const p = project(focus, panes(), spaces());
-    const next = settle(this, p, STABLE_POLLS, focus?.pane ?? focus?.terminal ?? null);
+    const next = settle(this, p, focus?.pane ?? focus?.terminal ?? null);
     if (!next) return;
     this.transition(cx, p);
   }
@@ -150,7 +150,7 @@ export class ProjectView extends View {
     this.model = null;
     this.unwatch();
     ++this.generation;
-    this.moved();
+    this.board.reset();
     if (this.dir) this.load(cx);
     cx.notify();
   }
@@ -162,11 +162,11 @@ export class ProjectView extends View {
       try {
         const result = await runOt(this.args(), dir, machine);
         // A later run, or a focus change, supersedes this result.
-        if (request !== this.request || generation !== this.generation) return;
+        if (request !== this.request) return;
         const parsed = parse(result, pin);
         this.model = parsed.model ?? null;
         this.reason = parsed.reason ?? null;
-        this.loaded();
+        this.board.loaded();
         // ot resolves the project root upwards from the pane's folder, so watch
         // that root. A remote root is polled instead.
         const root = pin?.root ?? this.model?.root;
@@ -200,9 +200,10 @@ export class ProjectView extends View {
         this.folderWatch = pending;
         const changed = await pending.catch(() => null);
         if (this.folderWatch === pending) this.folderWatch = null;
-        if (changed === null || !current()) return;
-        if (!this.live()) { this.awake(); return; }
-        if (!this.model || touches(changed, this.model.files)) this.load(cx);
+        if (!current()) return;
+        // A refused watch: the next load of this root asks again.
+        if (changed === null) { this.watched = null; return; }
+        if (this.awake() && (!this.model || touches(changed, root, this.model.files))) this.load(cx);
       }
     });
   }

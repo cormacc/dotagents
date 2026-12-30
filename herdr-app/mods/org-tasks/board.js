@@ -24,10 +24,11 @@ export class Board {
     // The board's size, px at zoom 1; it is known after the first layout.
     this.size = { width: 0, height: 0 };
     this.hovered = null;
-    // { id, summary, from, at, over }: `at` is null until the press is a drag.
+    // { key, id, summary, from, at, over }: `at` is null until the press is a drag.
     this.drag = null;
     // Writes that no reload has confirmed yet, by project and card.
     this.writes = new Map();
+    this.queue = [];
   }
 
   // The project or the view changed.
@@ -36,8 +37,10 @@ export class Board {
   }
 
   // A run ended. A finished write reloads, which supersedes each earlier run, so
-  // this model has it.
+  // this model has it. The same pane folder can resolve to another root, whose
+  // cards can have the same ids.
   loaded() {
+    if (this.drag && this.drag.key !== this.key(this.drag.id)) this.drag = null;
     for (const [key, w] of this.writes) if (w.done) this.writes.delete(key);
   }
 
@@ -58,22 +61,30 @@ export class Board {
     return null;
   }
 
-  // Run one `ot` write for a card and draw `change` until a reload confirms it.
+  // Queue one `ot` write for a card and draw `change` until a reload confirms it.
   write(cx, card, what, args, change = {}) {
     const { machine, model } = this.view, key = this.key(card.id);
     if (this.writes.has(key)) return;
-    const write = { ...change, done: false };
-    this.writes.set(key, write);
+    this.writes.set(key, { ...change, done: false });
+    // Without `--root`, `ot` changes a parent project when this one is gone.
+    this.queue.push({ key, what, machine, root: model.root, args: [...args, "--root", model.root, "--format", "json"] });
+    if (this.queue.length === 1) cx.spawn(cx => this.runWrites(cx));
     cx.notify();
-    cx.spawn(async cx => {
-      const { reason } = parse(await runOt([...args, "--format", "json"], model.root, machine));
+  }
+
+  // One `ot` at a time: two that change one file together can lose a change.
+  async runWrites(cx) {
+    while (this.queue.length) {
+      const { key, what, machine, root, args } = this.queue[0];
+      const { reason } = parse(await runOt(args, root, machine));
+      this.queue.shift();
       if (reason) {
         this.writes.delete(key);
         notify({ title: "Org tasks", body: `Cannot ${what}: ${reason}`, level: "error" });
-      } else write.done = true;
-      if (this.view.awake() && this.view.dir) this.view.load(cx);
+      } else this.writes.get(key).done = true;
+      this.view.reload(cx);
       cx.notify();
-    });
+    }
   }
 
   archive(cx, card) {
@@ -82,7 +93,7 @@ export class Board {
 
   press(e, card) {
     if (!card.id || this.writes.has(this.key(card.id))) return;
-    this.drag = { id: card.id, summary: card.summary, from: e.position, at: null, over: null };
+    this.drag = { key: this.key(card.id), id: card.id, summary: card.summary, from: e.position, at: null, over: null };
   }
 
   target(e) {

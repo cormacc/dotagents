@@ -44,6 +44,7 @@ function validateLayout(value) {
   // The tabs keep the row's free width and the window drag.
   const row = work.children.find(x => x.id === "tab-row");
   assert.deepEqual(row.children.map(x => [x.id, x.window_drag]), [["tabs", true], ["org-kanban-button", true]]);
+  assert.deepEqual([row.children[1], split.children[1]].map(x => x.content.props?.part ?? null), ["button", null]);
   // One block per local mod part: a docked copy would repeat one.
   for (const [name, count] of localMods)
     assert.equal(used.filter(m => m === name).length, count, name);
@@ -70,14 +71,6 @@ function validateWiring(value) {
   assert.ok(value.includes('keys="${herdrAppConfig}/keys.json"') && value.includes(`check_herdr_leaf app "$keys" ${keys[1]}`), "keys guard");
 }
 
-test("each platform has a key table that binds the org-tasks actions", () => {
-  for (const platform of ["darwin", "linux"]) {
-    const actions = Object.values(JSON.parse(readFileSync(`herdr-app/keys.${platform}.json`, "utf8")).global);
-    for (const action of ["org-tasks.select", "org-tasks.pin", "layout.toggle:org-tasks", "org-tasks.board"])
-      assert.ok(actions.includes(action), `${platform}: ${action}`);
-  }
-});
-
 test("platform pin chords dispatch the mod action without replacing select or app defaults", () => {
   const darwin = JSON.parse(readFileSync("herdr-app/keys.darwin.json", "utf8")).global;
   const linux = JSON.parse(readFileSync("herdr-app/keys.linux.json", "utf8")).global;
@@ -90,6 +83,7 @@ test("platform pin chords dispatch the mod action without replacing select or ap
   assert.equal(linux["ctrl-alt-t"], "org-tasks.select");
   assert.equal(linux["ctrl-shift-t"], "tab.new");
   assert.equal(linux["ctrl-shift-o"], "pane.split:right");
+  for (const table of [darwin, linux]) assert.ok(Object.values(table).includes("layout.toggle:org-tasks"));
 });
 
 test("layout validator rejects a missing sidebar widget", () => {

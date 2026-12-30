@@ -15,6 +15,10 @@ test("project follows the focused terminal, with its machine, and refuses everyt
   assert.deepEqual(project({ space: "s1", pane: "p2" }, [shellPane], [local]), { dir: "/work/b" }, "a shell pane");
   assert.deepEqual(project({ space: "s1", pane: null, terminal: "t1", cwd: "/work/c" }, [], [local]), { dir: "/work/c" },
                    "a layout terminal block");
+  // A window can show a terminal of another machine than the space's.
+  const remote = { id: "vps/s9", machine: "vps" };
+  assert.deepEqual(project({ space: "s1", pane: null, terminal: "vps/t1", cwd: "/c" }, [], [local]), { dir: "/c", machine: "vps" });
+  assert.deepEqual(project({ space: "vps/s9", pane: null, terminal: "t1", cwd: "/c" }, [], [remote]), { dir: "/c" });
   assert.match(project({ space: "s1", pane: null, terminal: null, cwd: "/x" }, [agentPane], [local]).reason, /Focus a terminal/,
                "a mod pane");
   assert.match(project({ space: "s1", pane: "gone" }, [agentPane], [local]).reason, /Focus a terminal/);
@@ -28,38 +32,38 @@ test("project follows the focused terminal, with its machine, and refuses everyt
 
 test("a project switch waits until the new folder holds", () => {
   const memo = { dir: null, reason: null };
-  assert.equal(settle(memo, { dir: "/a" }, 2), true, "the first project switches at once");
+  assert.equal(settle(memo, { dir: "/a" }), true, "the first project switches at once");
   memo.dir = "/a";
-  assert.equal(settle(memo, { dir: "/a" }, 2), false);
-  assert.equal(settle(memo, { dir: "/tmp/x" }, 2), false, "a tool command's folder for one poll");
-  assert.equal(settle(memo, { dir: "/a" }, 2), false, "back again: no switch");
-  assert.equal(settle(memo, { dir: "/b" }, 2), false);
-  assert.equal(settle(memo, { dir: "/b" }, 2), true, "held for two polls");
+  assert.equal(settle(memo, { dir: "/a" }), false);
+  assert.equal(settle(memo, { dir: "/tmp/x" }), false, "a tool command's folder for one poll");
+  assert.equal(settle(memo, { dir: "/a" }), false, "back again: no switch");
+  assert.equal(settle(memo, { dir: "/b" }), false);
+  assert.equal(settle(memo, { dir: "/b" }), true, "held for two polls");
   memo.dir = "/b";
-  assert.equal(settle(memo, { reason: "Focus a terminal" }, 2), false);
-  assert.equal(settle(memo, { reason: "Focus a terminal" }, 2), true);
+  assert.equal(settle(memo, { reason: "Focus a terminal" }), false);
+  assert.equal(settle(memo, { reason: "Focus a terminal" }), true);
 });
 
 test("focusing another terminal switches at once; a folder change inside the same terminal still holds", () => {
   const memo = { dir: null, reason: null };
-  assert.equal(settle(memo, { dir: "/a" }, 2, "p1"), true);
+  assert.equal(settle(memo, { dir: "/a" }, "p1"), true);
   memo.dir = "/a";
-  assert.equal(settle(memo, { dir: "/tmp/x" }, 2, "p1"), false, "control: same terminal, a tool command moved its folder");
-  assert.equal(settle(memo, { dir: "/b" }, 2, "p2"), true, "another terminal with a project: no wait");
+  assert.equal(settle(memo, { dir: "/tmp/x" }, "p1"), false, "control: same terminal, a tool command moved its folder");
+  assert.equal(settle(memo, { dir: "/b" }, "p2"), true, "another terminal with a project: no wait");
   memo.dir = "/b";
-  assert.equal(settle(memo, { dir: "/b" }, 2, "p3"), false, "another terminal, same project: nothing to switch");
-  assert.equal(settle(memo, { dir: "/tmp/y" }, 2, "p3"), false, "the hold follows the terminal that is now focused");
-  assert.equal(settle(memo, { reason: "Focus a terminal" }, 2, "m1"), false, "a mod pane gives a reason: still held");
-  assert.equal(settle(memo, { reason: "Focus a terminal" }, 2, "m1"), true);
+  assert.equal(settle(memo, { dir: "/b" }, "p3"), false, "another terminal, same project: nothing to switch");
+  assert.equal(settle(memo, { dir: "/tmp/y" }, "p3"), false, "the hold follows the terminal that is now focused");
+  assert.equal(settle(memo, { reason: "Focus a terminal" }, "m1"), false, "a mod pane gives a reason: still held");
+  assert.equal(settle(memo, { reason: "Focus a terminal" }, "m1"), true);
 });
 
 test("the same folder on another machine is another project", () => {
-  const memo = { dir: "/a", machine: null, reason: null };
-  assert.equal(settle(memo, { dir: "/a" }, 1), false, "control: the shown project");
-  assert.equal(settle(memo, { dir: "/a", machine: "vps" }, 1), true);
+  const memo = { dir: "/a", machine: null, reason: null, source: "t1" };
+  assert.equal(settle(memo, { dir: "/a" }, "t2"), false, "control: the shown project");
+  assert.equal(settle(memo, { dir: "/a", machine: "vps" }, "vps/t1"), true);
   memo.machine = "vps";
-  assert.equal(settle(memo, { dir: "/a", machine: "vps" }, 1), false);
-  assert.equal(settle(memo, { dir: "/a" }, 1), true, "back to this computer");
+  assert.equal(settle(memo, { dir: "/a", machine: "vps" }, "vps/t2"), false);
+  assert.equal(settle(memo, { dir: "/a" }, "t1"), true, "back to this computer");
 });
 
 test("remoteOt runs the home-installed ot and reports only a missing file as missing", () => {
@@ -113,11 +117,11 @@ test("hint joins only the bound actions, with their keys, on one line", () => {
 
 test("only changes to watched files reload", () => {
   const files = ["/p/TASKS.org", "/p/design/log/plan.org"];
-  assert.equal(touches(["/p/TASKS.org"], files), true);
-  assert.equal(touches(["/p/src/main.clj", "/p/design/log/plan.org"], files), true);
-  assert.equal(touches(["/p/src/main.clj"], files), false);
-  assert.equal(touches([], files), true, "an empty report means the watch cannot say, so reload");
-  assert.equal(touches(["/p/TASKS.org"], undefined), false, "before the first model, nothing is watched");
+  assert.equal(touches(["/p/TASKS.org"], "/p", files), true);
+  assert.equal(touches(["/p/src/main.clj", "/p/design/log/plan.org"], "/p", files), true);
+  assert.equal(touches(["/p/src/main.clj"], "/p", files), false);
+  assert.equal(touches([], "/p", files), true, "an empty report means the watch cannot say, so reload");
+  assert.equal(touches(["/p"], "/p", files), true, "a report of the root stands for all");
 });
 
 test("ot results parse to a model or a reason", () => {

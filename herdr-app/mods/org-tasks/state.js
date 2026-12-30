@@ -10,10 +10,11 @@
 export function project(focus, panes, spaces) {
   const none = { reason: "Focus a terminal to show its tasks" };
   if (!focus) return none;
-  const machine = spaces.find(s => s.id === focus.space)?.machine ?? null;
-  // A focused layout terminal block has no pane; its `cwd` describes it.
+  // A focused layout terminal block or a terminal in a window has no pane: its
+  // `cwd` and address describe it, and its machine can differ from the space's.
   const pane = focus.pane ? panes.find(p => p.pane === focus.pane) : null;
   if (focus.pane ? !pane : !focus.terminal) return none;
+  const machine = pane ? spaces.find(s => s.id === focus.space)?.machine : /^(.*?)\//.exec(focus.terminal)?.[1];
   const dir = pane?.cwd ?? focus.cwd;
   if (!dir) return { reason: "Terminal folder unknown" };
   return machine ? { dir, machine } : { dir };
@@ -24,21 +25,18 @@ const projectKey = (dir, machine, reason) => dir ? JSON.stringify([machine ?? nu
 
 // Should the widget switch to project `p`? `memo` keeps the shown project
 // (`dir`, `reason`), the terminal it last saw (`source`) and a pending
-// candidate between polls. The first project switches at once. So does a
+// candidate between polls of the focus. The first project switches at once. So does a
 // project in another terminal than the last one seen: that is the user moving
-// focus. Any other change holds for `polls` polls, because a terminal's live
+// focus. Any other change must hold for two polls, because a terminal's live
 // folder is its foreground process's and a tool command moves it for a moment;
 // a reason, such as a mod pane, is held the same way.
-export function settle(memo, p, polls, source = null) {
+export function settle(memo, p, source = null) {
   const key = projectKey(p.dir, p.machine, p.reason);
   const shown = memo.dir || memo.reason != null ? projectKey(memo.dir, memo.machine, memo.reason) : null;
   const moved = source !== (memo.source ?? null);
   memo.source = source;
   if (key === shown) { memo.candidate = null; return false; }
-  if (shown !== null && !(moved && p.dir)) {
-    if (memo.candidate !== key) { memo.candidate = key; memo.seen = 1; return polls <= 1; }
-    if (++memo.seen < polls) return false;
-  }
+  if (shown !== null && !(moved && p.dir) && memo.candidate !== key) { memo.candidate = key; return false; }
   memo.candidate = null;
   return true;
 }
@@ -54,11 +52,6 @@ export function fitHeight(height, padY, zoom) {
 // themes. ANSI has no orange, so WAITING takes the theme's blocked colour.
 export function statusColor(t, status) {
   return ({ TODO: t.ansi3, STARTED: t.ansi4, WAITING: t.blocked, DONE: t.ansi2, CANCELLED: t.dim })[status] ?? t.foreground;
-}
-
-// `<N> tasks: <n> TODO / ...` parts, in the order `ot compact` gives.
-export function countParts(model) {
-  return (model.counts ?? []).map(c => ({ count: c.count, status: c.status }));
 }
 
 const ACTIONS = [
@@ -78,9 +71,10 @@ export function hint(bindings) {
   return parts.length ? parts.join(" / ") : null;
 }
 
-// Did a watch report touch a file the view reads?
-export function touches(changed, files) {
-  const watched = new Set(files ?? []);
+// Did a watch report touch a file the view reads? A report of the root itself, or
+// an empty one, means that anything can have changed.
+export function touches(changed, root, files) {
+  const watched = new Set([root, ...files]);
   return changed.length === 0 || changed.some(p => watched.has(p));
 }
 
