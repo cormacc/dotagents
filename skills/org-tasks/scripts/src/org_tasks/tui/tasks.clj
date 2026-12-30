@@ -337,7 +337,7 @@
                          :selected-id (:selectedId result)
                          :remove-confirmation nil)
                   with-visible-tasks)
-        idx (task-index-by-id (:visible-tasks state) prev-id)
+        idx (when prev-id (task-index-by-id (:visible-tasks state) prev-id))
         cursor (max 0 (min (dec (count (:visible-tasks state)))
                            (or idx (:cursor state 0))))
         cursor (if (:board? state)

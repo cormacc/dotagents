@@ -26,7 +26,7 @@
                      {:property-lines (:propertyLines node)}
                      find-task)))))
 
-(defn- card [{:keys [selected-id]} find-task {:keys [id status] :as node}]
+(defn- card [{:keys [selected-id]} find-task unique-id? {:keys [id status] :as node}]
   (let [{:keys [done total] :as counts} (compact/progress (descendants-of node))
         counted? (pos? total)]
     {:id id
@@ -40,7 +40,9 @@
      :selected (boolean (and id (= id selected-id)))
      :local (:local node)
      :blocked (blocked? node find-task)
-     :archivable (nil? (lifecycle/archive-refusal status (:local node)))}))
+     ;; `ot archive` addresses a task by id.
+     :archivable (and (unique-id? id)
+                      (nil? (lifecycle/archive-refusal status (:local node))))}))
 
 (defn- ordered
   "Column order. Open columns: priority, A first and unset last, then file
@@ -59,6 +61,8 @@
   (let [{:keys [folder root memory]} (compact/project-info state)
         roots (:task-tree state)
         by-id (into {} (map (juxt :id identity)) (:tasks state))
+        id-counts (frequencies (map :id (:tasks state)))
+        unique-id? #(and (some? %) (= 1 (id-counts %)))
         by-status (group-by :status roots)]
     {:title (str/join " :: " (remove nil? ["Board" folder]))
      :root root
@@ -70,7 +74,7 @@
                          :let [nodes (ordered status (get by-status status))]]
                      {:status status
                       :count (count nodes)
-                      :cards (mapv #(with-meta (card state by-id %) {:node %}) nodes)}))
+                      :cards (mapv #(with-meta (card state by-id unique-id? %) {:node %}) nodes)}))
      :files (vec (:watch-files state))}))
 
 (defn- card-line [{:keys [summary idPrefix priority tags progressText blocked]}]

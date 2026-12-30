@@ -976,3 +976,11 @@
         down (first (tui/update-fn {} state (msg/key-press "j")))]
     (is (= "Two" (on down)))
     (is (str/includes? (tui/view down) ">  Two"))))
+
+(deftest reload-keeps-the-cursor-on-a-task-without-an-id
+  (let [rows [{:id nil :summary "First" :status "TODO"} {:id nil :summary "Second" :status "DONE"}]
+        result {:rows rows :tree rows :selectedId nil :files {}}]
+    (with-redefs [tasks/load-tasks (constantly result)]
+      (doseq [board? [false true]]
+        (is (= 1 (:cursor (tasks/reload-state {} (assoc (tasks/initial-state result)
+                                                        :cursor 1 :board? board?)))))))))

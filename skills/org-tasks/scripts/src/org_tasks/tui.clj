@@ -703,8 +703,10 @@
           ;; bb does not expose the ControlChar class, only its values.
           intr (first (filter #(= "VINTR" (str %))
                               (keys (.getControlChars raw))))]
-      (.setControlChar raw intr -1)
-      (.setAttributes terminal raw)
+      ;; A dumb terminal has no control characters.
+      (when intr
+        (.setControlChar raw intr -1)
+        (.setAttributes terminal raw))
       original)))
 
 (defn- run-program! [opts state0]

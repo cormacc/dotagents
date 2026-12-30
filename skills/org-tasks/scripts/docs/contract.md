@@ -411,11 +411,11 @@ The kanban board view model. Native hosts render the JSON and keep only presenta
 | `selectedId` | The persisted selection, or null. It can be a subtask, in which case no card is selected. |
 | `total` | The number of cards. |
 | `columns` | Always TODO, STARTED, WAITING, DONE and CANCELLED, in that order, also when empty. `count` is the number of `cards`. |
-| `cards` | One for each top-level task in `TASKS.org` and `TASKS.local.org`; archived tasks and subtasks are not cards. Open columns are ordered by priority, A first and unset last, then by file order. Closed columns are ordered by the most recent `CLOSED:` timestamp first. |
+| `cards` | One for each top-level task in `TASKS.org`, `TASKS.local.org` and the files that they import at file level; archived tasks and subtasks are not cards. Open columns are ordered by priority, A first and unset last, then by file order. Closed columns are ordered by the most recent `CLOSED:` timestamp first. |
 | `cards[].priority` | The priority letter, or null. |
 | `cards[].progress` / `progressText` | Null without descendants. `total` counts every descendant, including plan tasks from the linked record; `done` counts DONE and CANCELLED. `progressText` is `done/total`. |
 | `cards[].blocked` | True when an open task has an unresolved blocker, by the rule of `ot ready`. |
-| `cards[].archivable` | True when `ot archive` accepts the task: closed and not local. |
+| `cards[].archivable` | True when `ot archive` accepts the task: closed, not local, and with an id that no other task has. |
 
 ### `ot remove <id> [--prune-blockers] --yes`
 

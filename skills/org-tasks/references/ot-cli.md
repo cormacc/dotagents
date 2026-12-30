@@ -186,7 +186,7 @@ Key map:
 | `Ctrl-d` / `Ctrl-u` | scroll details pane |
 | `Esc` / `Alt-t` | quit |
 
-`b` switches to the board view of expanded mode (standalone TUI only; the list is the default). It shows the top-level tasks as cards in the status columns of `ot board`. The current card is the current task; from a subtask, the board goes to its top-level task. The footer shows the keys of the current view. These keys differ from the list:
+`b` switches to the board view of expanded mode (the list is the default). It shows the top-level tasks as cards in the status columns of `ot board`. The current card is the current task; from a subtask, the board goes to its top-level task. The footer shows the keys of the current view. These keys differ from the list:
 
 | Keys | Board action |
 |------|--------------|

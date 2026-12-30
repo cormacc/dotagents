@@ -3,6 +3,7 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [babashka.process]
+            [org-tasks.board :as board]
             [org-tasks.commands.test-util :refer :all]))
 
 (defn- compact-json [root]
@@ -185,3 +186,12 @@
                (take 3 lines)))
         (is (= ["WAITING (0)" "DONE (3)"]
                (->> lines (drop-while #(not= "WAITING (0)" %)) (take 2))))))))
+
+(deftest board-archivable-needs-an-unambiguous-id
+  (let [node (fn [id] {:id id :status "DONE" :local false})
+        archivable (fn [nodes]
+                     (->> (board/model {:tasks nodes :task-tree nodes})
+                          :columns (mapcat :cards) (map :archivable)))]
+    (is (= [true] (archivable [(node "a")])))
+    (is (= [false] (archivable [(node nil)])))
+    (is (= [false false] (archivable [(node "a") (node "a")])))))
