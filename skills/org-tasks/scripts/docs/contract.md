@@ -451,8 +451,8 @@ The task tree view model, for a task browser that a native host draws. The host 
 | `rows[].emphasis` | True for the selected task and its descendants. |
 | `rows[].archivable` / `removable` | True when `ot archive`, or `ot remove`, accepts the task. |
 | `rows[].plan` / `issues` | True for a task with a linked change-record; the number of linked issues. |
-| `rows[].facts` | What to show of the task besides its row and body, in order: handoff, blockers, plan, issues, dates and source. |
-| `rows[].markdown` | The body as GitHub-Flavored Markdown, or an empty string. Text of the task is escaped, so it holds no raw HTML. |
+| `rows[].facts` | What to show of the task besides its row and body, in order: blockers, plan, issues, dates and source. |
+| `rows[].markdown` | The body as GitHub-Flavored Markdown, after the handoff as a quote, or an empty string. Text of the task is escaped, so it holds no raw HTML. |
 
 A `facts[].url`, and a link in `markdown`, is a web URL, `task:<id>` or `file:<absolute path>`. A `file:` path is percent-encoded, exists and is inside the project; decode it and open it with [`ot edit`](#ot-edit-id---plan----file-path). A link that a host cannot open is plain text, and its `url` is null.
 
