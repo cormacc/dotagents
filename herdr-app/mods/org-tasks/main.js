@@ -4951,7 +4951,7 @@ _STAR_dispatch_STAR_.val = (function(event_map, actions2) {
   const event_5 = get(map___1_4, "event");
   const cx_6 = get(map___1_4, "cx");
   const view_7 = get(map___1_4, "view");
-  return view_7.dispatch(cx_6, actions2, event_5);
+  return view_7.handle(cx_6, actions2, event_5);
 });
 var methods$ = /* @__PURE__ */ new Map();
 var method = function(k) {
@@ -5246,7 +5246,8 @@ var element = function(root2) {
   return root2.el.entity;
 };
 var release_BANG_ = function(root2) {
-  return unmount_BANG_(root2.el);
+  unmount_BANG_(root2.el);
+  return run_BANG_(unmount_BANG_, Array.from(touched));
 };
 var render_BANG_ = function(root2, cx, hiccup) {
   touched.clear();
@@ -5257,7 +5258,15 @@ var render_BANG_ = function(root2, cx, hiccup) {
   for (let G__4 of iterable(nodes_3)) {
     const n_5 = G__4;
     if (truth_(attached_QMARK_2(n_5, top_1))) {
-      const b_6 = boundary(n_5);
+      const b_6 = boundary(truth_((() => {
+        const or_7_8 = n_5.entity;
+        if (truth_(or_7_8)) {
+          return or_7_8;
+        } else {
+          return not(boundary_QMARK_(n_5));
+        }
+        ;
+      })()) ? n_5 : n_5.parent);
       if (truth_(b_6.entity)) {
         dirty_2.add(b_6);
       }
@@ -5268,14 +5277,14 @@ var render_BANG_ = function(root2, cx, hiccup) {
     }
   }
   ;
-  for (let G__7 of iterable(Array.from(dirty_2))) {
-    const b_8 = G__7;
-    cx.notify(b_8.entity);
+  for (let G__9 of iterable(Array.from(dirty_2))) {
+    const b_10 = G__9;
+    cx.notify(b_10.entity);
   }
   return null;
 };
 var task_BANG_ = function(ctx, f) {
-  return get(get(ctx, "dispatch-data"), "root-cx").spawn(f);
+  return get(get(ctx, "dispatch-data"), "tasks").push(f);
 };
 var open_terminal_BANG_ = async function(argv, dir, machine) {
   const map___1_3 = await hc(into_array(concat(["run", "--json", "--bg", "--no-parent", "--rm"], truth_(machine) ? ["--on", machine] : null, ["--cwd", dir, "--"], argv)));
@@ -5425,14 +5434,19 @@ var Mod$ = class extends View {
   system;
   tree;
   drawn;
-  pending;
+  own_cx;
+  wanted;
+  scheduled;
   init(_, cx) {
     const this$ = this;
     const self__ = this;
     self__.mod_spec = this$.spec();
     self__.nexus = nexus_map(self__.mod_spec);
     self__.tree = root(cx, this$);
-    self__.system = merge({ "cx": cx, "state": atom((() => {
+    cx.spawn((function(cx2) {
+      return self__.own_cx = cx2;
+    }));
+    self__.system = merge({ "tasks": [], "state": atom((() => {
       const or_1_2 = get(self__.mod_spec, "state");
       if (truth_(or_1_2)) {
         return or_1_2;
@@ -5474,45 +5488,63 @@ var Mod$ = class extends View {
       }));
     }
     ;
-    return this$.refresh(cx);
+    return this$.update(cx);
   }
   get state() {
     const _ = this;
     const self__ = this;
     return deref(get(self__.system, "state"));
   }
-  dispatch(cx, actions2, event) {
+  dispatch(cx, actions2) {
+    const this$ = this;
+    const self__ = this;
+    this$.run(cx, actions2, null);
+    return this$.schedule(cx);
+  }
+  handle(cx, actions2, event) {
     const this$ = this;
     const self__ = this;
     this$.run(cx, actions2, event);
-    return this$.later();
+    self__.wanted = true;
+    return self__.own_cx.notify();
   }
   run(cx, actions2, event) {
     const _ = this;
     const self__ = this;
-    return dispatch(self__.nexus, self__.system, assoc(self__.system, "root-cx", get(self__.system, "cx"), "cx", cx, "event", event), actions2);
+    return dispatch(self__.nexus, self__.system, assoc(self__.system, "cx", cx, "event", event), actions2);
   }
-  later() {
+  schedule(cx) {
     const this$ = this;
     const self__ = this;
-    if (truth_(self__.pending)) {
+    if (truth_(self__.scheduled)) {
       return null;
     } else {
-      self__.pending = true;
-      return get(self__.system, "cx").timer.after(0, (function(cx) {
-        self__.pending = false;
-        return this$.refresh(cx);
+      self__.scheduled = true;
+      return cx.timer.after(0, (function(cx2) {
+        self__.scheduled = false;
+        return this$.update(cx2);
       }));
     }
+  }
+  update(cx) {
+    const this$ = this;
+    const self__ = this;
+    self__.wanted = false;
+    this$.refresh(cx);
+    for (let G__15 of iterable(get(self__.system, "tasks").splice(0))) {
+      const f_16 = G__15;
+      cx.spawn(f_16);
+    }
+    return null;
   }
   environment() {
     const _ = this;
     const self__ = this;
     return merge(environment(), (() => {
-      const temp__23171__auto___15 = get(self__.mod_spec, "environment");
-      if (truth_(temp__23171__auto___15)) {
-        const more_16 = temp__23171__auto___15;
-        return more_16();
+      const temp__23171__auto___17 = get(self__.mod_spec, "environment");
+      if (truth_(temp__23171__auto___17)) {
+        const more_18 = temp__23171__auto___17;
+        return more_18();
       }
       ;
     })());
@@ -5520,50 +5552,59 @@ var Mod$ = class extends View {
   refresh(cx) {
     const this$ = this;
     const self__ = this;
-    const env_17 = this$.environment();
-    const temp__23171__auto___18 = get(self__.mod_spec, "sync");
-    if (truth_(temp__23171__auto___18)) {
-      const actions_19 = temp__23171__auto___18;
-      this$.run(cx, actions_19);
+    const env_19 = this$.environment();
+    const temp__23171__auto___20 = get(self__.mod_spec, "sync");
+    if (truth_(temp__23171__auto___20)) {
+      const actions_21 = temp__23171__auto___20;
+      this$.run(cx, actions_21);
     }
     ;
-    const state_20 = (() => {
-      const or_21_22 = get(self__.mod_spec, "drawn-state");
-      if (truth_(or_21_22)) {
-        return or_21_22;
+    const state_22 = (() => {
+      const or_23_24 = get(self__.mod_spec, "drawn-state");
+      if (truth_(or_23_24)) {
+        return or_23_24;
       } else {
         return identity;
       }
       ;
     })()(deref(get(self__.system, "state")));
-    if (!_EQ_([env_17, state_20], self__.drawn)) {
-      self__.drawn = [env_17, state_20];
+    if (!_EQ_([env_19, state_22], self__.drawn)) {
+      self__.drawn = [env_19, state_22];
       try {
-        return render_BANG_(self__.tree, cx, get(self__.mod_spec, "view")(env_17, state_20, self__.system));
-      } catch (e_23) {
+        return render_BANG_(self__.tree, cx, get(self__.mod_spec, "view")(env_19, state_22, self__.system));
+      } catch (e_25) {
         console.error(`${get(self__.mod_spec, "name") ?? ""}${": the view failed: "}${(() => {
-          const or_24_25 = e_23.stack;
-          if (truth_(or_24_25)) {
-            return or_24_25;
+          const or_26_27 = e_25.stack;
+          if (truth_(or_26_27)) {
+            return or_26_27;
           } else {
-            return e_23;
+            return e_25;
           }
           ;
         })() ?? ""}`);
         release_BANG_(self__.tree);
         self__.tree = root(cx, this$);
-        render_BANG_(self__.tree, cx, failure(env_17, get(self__.mod_spec, "name"), e_23));
-        return cx.notify();
+        render_BANG_(self__.tree, cx, failure(env_19, get(self__.mod_spec, "name"), e_25));
+        return self__.own_cx.notify();
       }
       ;
     }
     ;
   }
-  render(_) {
+  render(cx) {
     const this$ = this;
     const self__ = this;
-    if (!_EQ_(this$.environment(), first(self__.drawn))) {
-      this$.later();
+    const env_28 = this$.environment();
+    if (truth_((() => {
+      const or_29_30 = self__.wanted;
+      if (truth_(or_29_30)) {
+        return or_29_30;
+      } else {
+        return !_EQ_(env_28, first(self__.drawn));
+      }
+      ;
+    })())) {
+      this$.schedule(cx);
     }
     ;
     return element(self__.tree);

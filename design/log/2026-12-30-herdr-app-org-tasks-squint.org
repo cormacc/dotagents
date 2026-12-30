@@ -52,6 +52,7 @@ Squint compiles `herdr-app/src` to one tracked module. Replicant reconciles the 
 ** Gotchas
 - A task that `render` spawns, and that then awaits a settled promise, continues only when something else wakes the app, up to a second later. Use `cx.timer.after(0, ...)`. `herdr-app check` and the fake UI of the tests do not show this: toggle the board repeatedly in the real app.
 - Do not key the cards with `:replicant/key`. In Replicant 2026.07.1, `move-nodes` drops the new content of a keyed node that moves to the front and changes in one update, and `update-children` does not end on a repeated key. Upstream `d5d3e9d` fixes the first, but no release has it yet; the second remains. Without keys, 900 random sequences of states gave the same tree as a fresh render.
+- The app gives a task, a timer, an `exec` or a new `View` to the `View` whose code runs, not to the `cx` that makes it, and ends it with that `View`. Work that a card's event starts directly is lost when the card goes. `herdr.clj.core` queues it for a timer of the mod's own `View`, and the tests' app has the same ownership.
 - Compare an absent value with care: Squint keeps `undefined` and nil apart in `=`, so the `(or x nil)` forms are needed.
 - The app sends a mod command only to copies whose block shows, so the button opens a hidden widget.
 - Nexus looks for placeholders in all action data. `:project/loaded` marks the model with `:nexus/skip-interpolation`.
@@ -66,11 +67,11 @@ Squint compiles `herdr-app/src` to one tracked module. Replicant reconciles the 
 - The tests load the compiled `main.js`. It exports `model` for them; the app uses only the default export.
 
 * Validation
-- Script time for each pointer move over the board, in Herdr app 0.1.21 under Xvfb on `strix`, means of two alternated rounds:
+- Script time for each pointer move over the board, in Herdr app 0.1.21 under Xvfb on `strix`. The rows for 32 and 108 cards are one round of the final code; the row for 308 cards is the mean of two rounds before the updates moved to a timer of the mod's own `View`, which adds about 1 ms:
   | Cards | JavaScript, hover | JavaScript, drag | ClojureScript, hover | ClojureScript, drag |
   |---|---|---|---|---|
-  | 32 | 1.6 ms | 2.6 ms | 6.8 ms | 7.6 ms |
-  | 108 | 3.2 ms | 4.4 ms | 11.6 ms | 13.6 ms |
+  | 32 | 1.4 ms | 1.9 ms | 8.4 ms | 9.7 ms |
+  | 108 | 3.3 ms | 4.5 ms | 12.5 ms | 15.0 ms |
   | 308 | 8.2 ms | 10.9 ms | 21.6 ms | 24.6 ms |
   - Almost all of the ClojureScript time finds what changed: the hiccup, the diff and the layout check.
 - 1500 random sequences of states drew the same as a full draw, and left no nested `View` behind.

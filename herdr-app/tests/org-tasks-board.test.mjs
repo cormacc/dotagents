@@ -396,3 +396,50 @@ test("board geometry: least column width, the Archive zone, and nested hidden no
   const own = [{ status: "TODO", cards: [{ id: "a", status: "TODO" }] }, { status: "DONE", cards: [] }];
   assert.deepEqual(arrange(own, () => ({ archive: true })).map(c => c.cards.length), [0, 0]);
 });
+
+// A board of a fake `ot`, whose cards are [id, status, tags].
+async function fakeBoard(cards, writes = () => ({ ok: true, result: {} })) {
+  const b = { cards };
+  const out = envelope => ({ code: envelope.ok ? 0 : 1, stderr: "", stdout: JSON.stringify(envelope) });
+  const run = (_dir, _command, args) => out(args[0] !== "board" ? writes(args) : { ok: true, result: { root: "/w", memory: true, title: "Board", files: [], total: b.cards.length,
+    columns: STATUSES.map(status => ({ status, cards: b.cards.filter(c => c[1] === status).map(([id, , tags = []]) => ({ id, summary: `Card ${id}`, tags, archivable: status === "DONE" })) })) } });
+  const a = await app({ layout: layoutWith(false), focus: () => ({ space: "s1", pane: "p1" }), panes: () => [{ pane: "p1", cwd: "/w" }], run });
+  const settle = async () => { for (let i = 0; i < 4; i++) await a.settle(); };
+  await settle();
+  const press = async (card, control) => {
+    a.render();
+    const on = (id, op) => a.elements.find(e => e.operations.some(o => o[0] === "id" && o[1] === id)).operations.find(o => o[0] === op)[1];
+    on(`card-${card}`, "on_hover")(true, a.cx); a.render();
+    on(`${control}-${card}`, "on_click")({}, a.cx); await settle();
+  };
+  return Object.assign(b, { a, settle, press, shown: () => words(a.render()).filter(w => w.startsWith("Card ")), reload: async () => { a.refresh(); await settle(); } });
+}
+
+test("a write that a card starts reports its failure after the card is gone", async () => {
+  const b = await fakeBoard([["a", "DONE"]], () => ({ ok: false, error: { message: "boom" } }));
+  await b.press("a", "archive");
+  assert.match(b.a.notes.at(-1)?.body ?? "no toast", /^Cannot archive "Card a": .*boom/);
+  assert.deepEqual(b.shown(), ["Card a"]);
+});
+
+test("the end of a card leaves the cards that came after its event", async () => {
+  const b = await fakeBoard([["a", "TODO"], ["s", "STARTED"]]);
+  b.cards = [["a", "TODO"], ["s", "STARTED"], ["d", "STARTED"]];
+  await b.press("a", "select");
+  b.cards = [["s", "STARTED"], ["d", "STARTED"]];
+  await b.reload();
+  assert.deepEqual(b.shown(), ["Card s", "Card d"]);
+  b.cards = [["s", "STARTED"]];
+  await b.reload();
+  assert.deepEqual(b.shown(), ["Card s"]);
+});
+
+test("a draw that fails after a card's event says so, and good data draws again", async () => {
+  const b = await fakeBoard([["a", "TODO"]]);
+  b.cards = [["a", "TODO", 5]];
+  await b.press("a", "select");
+  assert.ok(words(b.a.render()).some(w => w.startsWith("The org-tasks view failed")));
+  b.cards = [["a", "TODO"]];
+  await b.reload();
+  assert.deepEqual(b.shown(), ["Card a"]);
+});

@@ -138,7 +138,7 @@
 (set! r/*dispatch*
       (fn [event-map actions]
         (let [{:keys [event cx view]} (:replicant/dom-event event-map)]
-          (.dispatch ^js view cx actions event))))
+          (.handle ^js view cx actions event))))
 
 ;; A large view makes some thousand calls in each draw, so each name is converted once.
 (def ^:private methods (js/Map.))
@@ -262,9 +262,11 @@
   (.-entity (.-el root)))
 
 (defn- release!
-  "End the nested Views of ROOT, which the app otherwise keeps."
+  "End the nested Views of ROOT, which the app otherwise keeps, also those that a
+  failed `render!` had detached."
   [^js root]
-  (unmount! (.-el root)))
+  (unmount! (.-el root))
+  (run! unmount! (js/Array.from touched)))
 
 (defn- render!
   "Make the tree of ROOT match HICCUP, and draw the Views that changed. After a
@@ -277,7 +279,10 @@
   (let [top (.-el root) dirty (js/Set.) nodes (js/Array.from touched)]
     (doseq [n nodes]
       (if (attached? n top)
-        (let [b (boundary n)] (when (.-entity b) (.add dirty b)) (mount! n cx (.-view root)))
+        ;; The parent of a node that becomes a View drew it inline until now.
+        (let [b (boundary (if (or (.-entity n) (not (boundary? n))) n (.-parent n)))]
+          (when (.-entity b) (.add dirty b))
+          (mount! n cx (.-view root)))
         (unmount! n)))
     (doseq [b (js/Array.from dirty)] (.notify cx (.-entity b)))))
 
@@ -285,10 +290,9 @@
 
 (defn task!
   "Run the async function F of a `cx` in its own task, for an effect with CTX. An
-  effect that awaits must dispatch with that `cx`."
+  effect that awaits must start here, and dispatch with that `cx`."
   [ctx f]
-  ;; The app ends a nested View's tasks with it, so the mod's own View owns them.
-  (.spawn ^js (-> ctx :dispatch-data :root-cx) f))
+  (.push (-> ctx :dispatch-data :tasks) f))
 
 (defn ^:async open-terminal!
   "Run ARGV in folder DIR, on MACHINE if there is one, in a detached terminal inside
@@ -362,6 +366,10 @@
                      (js/console.error (str (:name spec) ": " (js/JSON.stringify (first action)) " failed: "
                                             (or (some-> err .-stack) err))))})
 
+;; The app gives a task, a timer or a new View to the View whose code runs, whatever
+;; `cx` makes it, and ends it with that View. So the event of a card must start
+;; none: `handle` asks for a `render` of the mod's own View, and the timer that
+;; this `render` sets does the work.
 (defclass Mod
   (extends View)
   (field mod-spec)
@@ -369,14 +377,18 @@
   (field system)
   (field tree)
   (field drawn)
-  (field pending)
+  (field own-cx)
+  (field wanted)
+  (field scheduled)
 
   Object
   (init [this _ cx]
     (set! mod-spec (.spec this))
     (set! nexus (nexus-map mod-spec))
     (set! tree (root cx this))
-    (set! system (merge {:cx cx :state (atom (or (:state mod-spec) {}))
+    ;; Unlike the `cx` of `init`, this one always notifies the mod's own View.
+    (.spawn cx (fn [cx] (set! own-cx cx)))
+    (set! system (merge {:tasks #js [] :state (atom (or (:state mod-spec) {}))
                          :dispatch! (fn [cx actions] (.dispatch this cx actions))}
                         (when-let [more (:system mod-spec)] (more))))
     ;; `herdr-app check` runs init too, and must run no command.
@@ -388,27 +400,41 @@
                      (let [command (js-await (nextCommand))]
                        (when-let [actions (get (:commands mod-spec) command)]
                          (.dispatch this cx actions)))))))
-    (.refresh this cx))
+    (.update this cx))
 
   ;; For the tests.
   (^:get state [_] @(:state system))
 
-  (dispatch [this cx actions event]
+  ;; From the mod's own timers, tasks and commands. A hidden mod gets no `render`,
+  ;; so this does not wait for one.
+  (dispatch [this cx actions]
+    (.run this cx actions nil)
+    (.schedule this cx))
+
+  ;; From an event of a nested View.
+  (handle [this cx actions event]
     (.run this cx actions event)
-    (.later this))
+    (set! wanted true)
+    (.notify own-cx))
 
   (run [_ cx actions event]
-    (nexus/dispatch nexus system (assoc system :root-cx (:cx system) :cx cx :event event) actions))
+    (nexus/dispatch nexus system (assoc system :cx cx :event event) actions))
 
   ;; Several events in one turn, such as a leave and an enter, need one update. A
   ;; timer also leaves the time limit of `render`. So does an `await` in a spawned
   ;; task, but the app does not wake to continue it.
-  (later [this]
-    (when-not pending
-      (set! pending true)
-      (.after (.-timer (:cx system)) 0 (fn [cx]
-                                         (set! pending false)
-                                         (.refresh this cx)))))
+  (schedule [this cx]
+    (when-not scheduled
+      (set! scheduled true)
+      (.after (.-timer cx) 0 (fn [cx]
+                               (set! scheduled false)
+                               (.update this cx)))))
+
+  (update [this cx]
+    (set! wanted false)
+    (.refresh this cx)
+    (doseq [f (.splice (:tasks system) 0)]
+      (.spawn cx f)))
 
   (environment [_]
     (merge (environment) (when-let [more (:environment mod-spec)] (more))))
@@ -429,9 +455,10 @@
               (set! tree (root cx this))
               (render! tree cx (failure env (:name mod-spec) e))
               ;; `render` must return the new root.
-              (.notify cx)))))))
+              (.notify own-cx)))))))
 
-  (render [this _]
+  (render [this cx]
     ;; The app renders again only for what a render read, so read it all here.
-    (when (not= (.environment this) (first drawn)) (.later this))
+    (let [env (.environment this)]
+      (when (or wanted (not= env (first drawn))) (.schedule this cx)))
     (element tree)))

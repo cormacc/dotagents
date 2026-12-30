@@ -45,29 +45,56 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
   const elements = [], timers = [], overlays = [], notes = [], hcCalls = [], execCalls = [], runs = [], watched = [], watches = [], cancels = [];
   let visible = true, scrolled = 0, viewport = { width: 1600, height: 900 };
   const sharedState = {};
-  let receiveCommand;
+  let receiveCommand, instance;
   // The app sends a command only to a copy whose block shows.
   const hidden = node => node?.id === "org-tasks" ? Boolean(node.hidden) : (node?.children ?? []).some(hidden);
   const dispatch = c => { if (props.part || !hidden(layout)) receiveCommand?.(c); };
   const flush = () => new Promise(r => setImmediate(r));
-  let sink = [];
-  // A nested view draws again only when it was notified, as in the app.
+  // As in the app: a task, a timer and a new View belong to the View whose code
+  // runs, and end with it. A View draws again only when it was notified.
+  let sink = [], rendering = false, afterRender = [];
+  const outer = { dirty: true, owned: [] };
+  let current = outer;
+  const within = (view, f) => { const before = current; current = view; try { return f(); } finally { current = before; } };
+  const drawing = (view, f) => { rendering = true; try { return within(view, f); } finally { rendering = false; } };
   class Entity {
-    constructor(Class, props) { this.view = new Class(props); this.view.init?.(props, cx); this.dirty = true; }
-    release() { this.released = true; return true; }
+    constructor(Class, props) {
+      assert.ok(!rendering, "a new View in a render");
+      this.dirty = true; this.owned = []; current.owned.push(this);
+      this.view = new Class(props); within(this, () => this.view.init?.(props, cx));
+    }
+    end() { this.released = true; for (const e of this.owned) if (!e.released) e.end(); }
+    release() { assert.ok(!this.released, "this Entity has been released"); this.end(); return true; }
     flat() {
-      assert.ok(!this.released, "a released view is still mounted");
-      if (this.dirty) { this.dirty = false; sink = this.items = []; this.view.render(cx); }
+      if (this.released) return [];
+      if (this.dirty) { this.dirty = false; sink = this.items = []; drawing(this, () => this.view.render(cx)); }
       return this.items.flatMap(x => x instanceof Entity ? x.flat() : [x]);
     }
   }
-  let outer = { dirty: true };
-  const cx = { notify(entity) { if (entity) assert.ok(!entity.released); (entity ?? outer).dirty = true; }, new: (Class, props) => new Entity(Class, props), spawn: f => { f(cx); }, stop_propagation() {}, timer: { every: (ms, cb) => timers.push({ ms, cb }), after: (_ms, cb) => cb(cx) } };
+  const alive = (view, f) => (...args) => view.released ? undefined : within(view, () => f(...args));
+  const makeCx = bound => ({
+    notify(entity) { assert.ok(!entity?.released); (entity ?? bound ?? current).dirty = true; },
+    new: (Class, props) => new Entity(Class, props), stop_propagation() {},
+    spawn: f => { f(makeCx(current)); },
+    timer: {
+      every: (ms, cb) => timers.push({ ms, cb: alive(current, cb) }),
+      after: (_ms, cb) => { const run = alive(current, () => cb(cx)); if (rendering) afterRender.push(run); else run(); },
+    },
+  });
+  const cx = makeCx(null);
+  const frame = () => {
+    if (!outer.dirty) return;
+    outer.dirty = false;
+    outer.shown = drawing(outer, () => instance.render(cx));
+    for (const run of afterRender.splice(0)) run();
+  };
   function element() {
-    const record = { operations: [] };
+    const record = { operations: [] }, owner = current;
     const proxy = new Proxy(record, { get(target, name) {
       if (name === "operations") return target.operations;
       return (...args) => {
+        // An event runs in the View that drew the element; then comes a frame.
+        if (String(name).startsWith("on_")) args = args.map(a => typeof a === "function" ? (...e) => { const run = alive(owner, a); run(...e); frame(); } : a);
         target.operations.push([name, ...args]);
         if (name === "child" && args[0] instanceof Entity) sink.push(args[0]);
         if (name === "when" && args[0]) args[1](proxy);
@@ -83,7 +110,7 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
     "gpui-kit": { View: class {}, div: element, svg: element },
     "gpui-base": { h_flex: element, v_flex: element, ScrollHandle: { new: () => ({ offset: () => ({ x: scrolled, y: 0 }) }) } },
     herdr: {
-      exec: (cmd, args, opts) => { execCalls.push([cmd, args, opts]); let p; try { p = Promise.resolve(runOt(opts.cwd, cmd, args, opts)); } catch (e) { p = Promise.reject(e); } pendingExec.push(p.catch(() => {})); return p; },
+      exec: (cmd, args, opts) => { execCalls.push([cmd, args, opts]); let p; try { p = Promise.resolve(runOt(opts.cwd, cmd, args, opts)); } catch (e) { p = Promise.reject(e); } pendingExec.push(p.catch(() => {})); const owner = current; const settled = f => v => { if (owner.released) return new Promise(() => {}); current = owner; return f(v); }; return p.then(settled(v => v), settled(e => { throw e; })); },
       readTextFile: readText,
       hc: async args => { hcCalls.push(args); return { code: 0, stdout: JSON.stringify({ address: "t42" }), stderr: "" }; },
       home: () => "/home/fixture", focused: () => focus(), panes: () => panes(), spaces: () => spaces,
@@ -121,7 +148,7 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
   // over the modules that two others share.
   await mod.link((name, referring) => load(name, referring.identifier));
   await mod.evaluate();
-  const instance = new mod.namespace.default();
+  instance = new mod.namespace.default();
   instance.init({}, cx);
   // The tests read the state by name, and drive the rest through the app.
   const view = new Proxy({}, { get: (_, name) => ({
@@ -129,9 +156,9 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
     switchTo: p => instance.dispatch(cx, [["project/switch", p]]),
     load: () => instance.dispatch(cx, [["project/load"]]),
   })[name] ?? instance.state[name] ?? null });
-  const settle = async () => { await Promise.all(pendingExec); pendingExec = []; await new Promise(r => setImmediate(r)); };
+  const settle = async () => { await Promise.all(pendingExec); pendingExec = []; await new Promise(r => setImmediate(r)); current = outer; };
   // The app gives a render's deferred refresh its turn before the next frame.
-  const render = () => { instance.refresh(cx); if (outer.dirty) { outer.dirty = false; outer.shown = instance.render(cx); } elements.length = 0; elements.push(...outer.shown.flat()); return elements.flatMap(e => e.operations); };
+  const render = () => { current = outer; instance.update(cx); frame(); frame(); elements.length = 0; elements.push(...outer.shown.flat()); return elements.flatMap(e => e.operations); };
   const tick = () => timers.find(x => x.ms === 1000).cb(cx);
   const poll = () => timers.find(x => x.ms === 5000).cb(cx);
   const refresh = () => timers.find(x => x.ms === 30000).cb(cx);
