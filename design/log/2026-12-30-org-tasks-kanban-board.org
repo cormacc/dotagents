@@ -127,7 +127,8 @@ Acceptance criteria:
 
 Pattern: `skills/org-tasks/scripts/src/org_tasks/compact.clj` and `skills/org-tasks/scripts/src/org_tasks/commands/view.clj`.
 
-** STARTED Add a board view to ot tui :org_tasks:
+** DONE Add a board view to ot tui :org_tasks:
+CLOSED: [2026-12-30 Wed 12:12]
 :PROPERTIES:
 :CUSTOM_ID: 06f1854f-925b-4ad2-b369-1be516da7c0f
 :CREATED: [2026-12-30 Wed 11:53]
@@ -137,6 +138,7 @@ Pattern: `skills/org-tasks/scripts/src/org_tasks/compact.clj` and `skills/org-ta
 :LOGBOOK:
 - Created [2026-12-30 Wed 11:53]
 - State "STARTED" from "TODO" [2026-12-30 Wed 12:06]
+- State "DONE" from "STARTED" [2026-12-30 Wed 12:12]
 :END:
 Acceptance criteria:
 - `b` switches between list and board, and keeps the current task; from a subtask, the board goes to its top-level task.
