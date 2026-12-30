@@ -207,15 +207,17 @@
       (spit (str (fs/path root "TASKS.org"))
             (str "#+LINK: jira https://jira.example/%s\n* Improvements\n"
                  (board-task "1" "STARTED [#A] Parent :one:" :blocked-by (str "task:" (board-id "3")))
-                 "See [[jira:AB-1]], [[file:a%20b c.org::*Part][the notes]] and [[file:gone.org]].\n"
+                 "See [[jira:AB-1]], [[file:a%20b c.org::*Part][the notes]] and [[file:gone.org]], [[task:gone]].\n"
                  (board-task "2" "DONE Child" :level 3 :closed "2026-01-01 Thu 09:00")
                  (str/replace (board-task "3" "TODO Other") ":END:" ":HANDOFF: Run =bb test= next\n:END:")
-                 "Body\n"
+                 "Body\n** TODO No id\n"
+                 (board-task "5" "TODO Waits" :blocked-by "url:https://x.y")
                  (board-task "4" "DONE Twin" :closed "2026-01-01 Thu 09:00")
                  (board-task "4" "DONE Twin" :closed "2026-01-01 Thu 09:00")))
       (spit (str (fs/path root "a%20b c.org")) "* Part\n")
       (spit (str (fs/path root "TASKS.local.org")) (str "#+SELECTED: " (board-id "1") "\n"))
-      (let [[parent child other & twins] (tree-rows root)]
+      (let [[parent child other _ waits & twins] (tree-rows root)]
+        (is (= {:label "Blocked by" :text "url:https://x.y" :url "https://x.y"} (first (:facts waits))))
         (is (= [[0 nil true true] [1 (board-id "1") false true] [0 nil false false]]
                (map (juxt :depth :parentKey :parent :emphasis) [parent child other]))
             "the selected task's subtree has the emphasis")
@@ -225,8 +227,8 @@
         (is (= {:label "Blocked by" :text "Other" :url (str "task:" (board-id "3"))}
                (first (:facts parent))))
         (is (= (str "See [jira:AB-1](<https://jira.example/AB-1>), [the notes](<file:"
-                    (fs/real-path root) "/a%2520b%20c.org>) and gone.org.")
+                    (fs/real-path root) "/a%2520b%20c.org>) and gone.org, task:gone.")
                (:markdown parent)))
         (is (= "> **Handoff:** Run `bb test` next\n\nBody" (:markdown other)))
-        (is (= [["2"] ["3"]] (map (juxt :key) twins)) "an ambiguous id is no key")
+        (is (= [["4"] ["5"]] (map (juxt :key) twins)) "an ambiguous id is no key")
         (is (= [false false] (map :archivable twins)))))))

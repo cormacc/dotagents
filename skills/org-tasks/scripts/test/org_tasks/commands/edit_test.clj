@@ -27,6 +27,10 @@
           (is (re-matches #"\+\d+ .*TASKS\.org" args)))
         (is (= [0 (at 1 "design" "log" "linked-plan.org")] (edit linked-plan-parent-id "--plan")))
         (is (= [0 (at 1 "TASKS.org")] (edit "--file" "TASKS.org")))
+        (let [{:keys [out err]} (process/shell {:continue true :out :string :err :string
+                                                :extra-env {"OT_EDITOR" "no-such-editor-xyz"}}
+                                               "skills/org-tasks/scripts/ot" "--root" root "--format" "json" "edit" "--file" "TASKS.org")]
+          (is (str/includes? (str out err) "editor-failed")))
         (is (= nil (second (edit "--file" "../outside.org"))
                (second (edit linked-plan-child-id "--plan"))))))))
 
