@@ -91,15 +91,33 @@
     "type" : "column"
   }, {
     "children" : [ {
-      "content" : {
-        "mod" : "sheet-tabs"
-      },
-      "id" : "tabs",
+      "children" : [ {
+        "content" : {
+          "mod" : "sheet-tabs"
+        },
+        "id" : "tabs",
+        "type" : "block",
+        "window_drag" : true
+      }, {
+        "content" : {
+          "mod" : "org-tasks",
+          "props" : {
+            "part" : "button"
+          }
+        },
+        "id" : "org-kanban-button",
+        "size" : {
+          "px" : 92
+        },
+        "type" : "block",
+        "window_drag" : true
+      } ],
+      "id" : "tab-row",
+      "resizable" : false,
       "size" : {
         "px" : 46
       },
-      "type" : "block",
-      "window_drag" : true
+      "type" : "row"
     }, {
       "children" : [ {
         "children" : [ ],
@@ -139,6 +157,21 @@
             "tab" : "active"
           },
           "id" : "main",
+          "type" : "block"
+        }, {
+          "background" : "background",
+          "content" : {
+            "mod" : "org-tasks",
+            "props" : {
+              "part" : "board"
+            }
+          },
+          "hidden" : true,
+          "id" : "org-kanban",
+          "min" : 240,
+          "size" : {
+            "px" : 800
+          },
           "type" : "block"
         }, {
           "children" : [ {
@@ -221,7 +254,7 @@
   } ],
   "cloned_from" : {
     "name" : "main",
-    "version" : "0.1.20"
+    "version" : "0.1.21"
   },
   "id" : "root",
   "options" : {

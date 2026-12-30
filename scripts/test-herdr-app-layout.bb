@@ -19,8 +19,11 @@
                 "children" [{"id" "sidebar-lists" "type" "column" "children" []}
                             {"id" "sidebar-footer" "type" "block"}]}
                {"id" "work" "type" "column"
-                "children" [{"id" "tabs" "type" "block"}
-                            {"id" "work-body" "type" "row" "children" []}
+                "children" [{"id" "tabs" "type" "block" "size" {"px" 46} "window_drag" true}
+                            {"id" "work-body" "type" "row"
+                             "children" [{"id" "sheet" "type" "row"
+                                          "children" [{"id" "main" "type" "block"}
+                                                      {"id" "panel" "type" "column" "children" []}]}]}
                             {"id" "work-bottom" "type" "row" "children" []}]}]})
 
 (defn ids [node id]
@@ -31,14 +34,23 @@
 
 (deftest inserts-local-blocks-before-anchors
   (let [out (layout/build main "9.9.9")]
-    (is (= ["tabs" "work-body" "org-tasks" "work-bottom"] (ids out "work")))
+    (is (= ["tab-row" "work-body" "org-tasks" "work-bottom"] (ids out "work")))
+    (is (= ["tabs" "org-kanban-button"] (ids out "tab-row")))
+    (is (= ["main" "org-kanban" "panel"] (ids out "sheet")))
+    (testing "the row takes the tabs' height, and the tabs keep the window drag"
+      (let [row (get-in out ["children" 1 "children" 0])]
+        (is (= {"px" 46} (get row "size")))
+        (is (= {"id" "tabs" "type" "block" "window_drag" true} (get-in row ["children" 0])))))
     (is (= ["sidebar-lists" "system" "herdr-orch" "sidebar-footer"] (ids out "sidebar")))
     (is (= {"name" "main" "version" "9.9.9"} (get out "cloned_from")))))
 
 (deftest fails-when-shipped-main-moves-an-anchor
   (testing "missing anchor"
-    (let [bad (update-in main ["children" 1 "children"] #(vec (remove (fn [n] (= "work-bottom" (get n "id"))) %)))]
-      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"no work-bottom" (layout/build bad "1")))))
+    (doseq [[anchor path] {"work-bottom" ["children" 1 "children"]
+                           "tabs" ["children" 1 "children"]
+                           "panel" ["children" 1 "children" 1 "children" 0 "children"]}]
+      (let [bad (update-in main path #(vec (remove (fn [n] (= anchor (get n "id"))) %)))]
+        (is (thrown-with-msg? clojure.lang.ExceptionInfo (re-pattern (str "no " anchor " in")) (layout/build bad "1"))))))
   (testing "missing container"
     (let [bad (update main "children" #(vec (take 1 %)))]
       (is (thrown-with-msg? clojure.lang.ExceptionInfo #"no container work" (layout/build bad "1"))))))

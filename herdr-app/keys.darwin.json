@@ -60,6 +60,7 @@
     "cmd-shift-t": "org-tasks.select",
     "cmd-alt-t": "org-tasks.pin",
     "cmd-shift-o": "layout.toggle:org-tasks",
+    "cmd-alt-k": "layout.toggle:org-kanban",
     "cmd-shift-m": "mod.open:emacs-magit",
     "cmd-shift-i": "mod.open:emacs-plan"
   },

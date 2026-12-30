@@ -121,7 +121,10 @@ function parseResult(result) {
   if (result.missing) return { reason: notInstalled(result.missing) };
   if (result.code !== 0) {
     let message = null;
-    try { message = JSON.parse(result.stderr || result.stdout)?.error?.message; } catch { /* plain text */ }
+    // Without TERM, as in a desktop-started app, a colour warning precedes the
+    // envelope on stderr.
+    const text = String(result.stderr || result.stdout);
+    try { message = JSON.parse(text.slice(text.search(/^\{/m)))?.error?.message; } catch { /* plain text */ }
     return { reason: `ot failed: ${message ?? (result.stderr || `exit ${result.code}`).trim().split("\n")[0]}` };
   }
   try {

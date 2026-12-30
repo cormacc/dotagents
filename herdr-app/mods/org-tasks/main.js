@@ -1,175 +1,40 @@
-// Compact selected-task context for the focused agent's project, drawn natively
-// from `ot compact --format json`. `ot` owns every task decision; this mod only
+// The layout prop `part` selects what this copy draws: the kanban `board`, the
+// tab-row `button` that shows it, or by default the compact selected-task
+// context for the focused agent's project, drawn natively from
+// `ot compact --format json`. `ot` owns every task decision; this mod only
 // chooses the project, watches its task files and presents the rows.
-import { View, div } from "gpui-kit";
+import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { exec, hc, home, focused, panes, spaces, theme, keys, props, settings, run, openOverlay, nextCommand, watchFolder, notify, readTextFile, checking, window } from "herdr";
-import { project, settle, statusColor, countParts, hint, touches, parse, fitHeight, remoteOt, missingRemote } from "./state.js";
+import { hc, theme, keys, props, settings, run, openOverlay, nextCommand, notify, checking } from "herdr";
+import { statusColor, countParts, hint, parse, fitHeight, remoteOt } from "./state.js";
+import { ProjectView, ot, runOt } from "./project.js";
+import { Board } from "./board.js";
+import { boardButton } from "./button.js";
 
-// Layout props may name the local `ot` executable and the block that holds this
-// widget (default: `org-tasks`), which it sizes to its rows. The default `ot` is
-// the home-installed skill script by absolute path, like the quota mod's `oh`:
-// a desktop-started app's PATH can omit the user's shell PATH additions.
-// Another machine always runs its own home-installed `ot` (`remoteOt`).
-const ot = () => props()?.ot ?? home() + "/.agents/skills/org-tasks/scripts/ot";
+// The block that holds the widget, which it sizes to its rows.
 const block = () => props()?.block ?? "org-tasks";
 // Vertical padding around the rows, px at zoom 1.
 const PAD_Y = 6;
-// Picks up focus changes without an exec; file changes arrive through watchFolder.
-const FOCUS_MS = 1000;
-// A fallback for edits a watch misses, such as a replaced folder.
-const REFRESH_MS = 30000;
-// watchFolder sees only this computer, so a project on another machine is
-// polled instead. A run still in flight skips the poll, so a slow link never
-// stacks runs up to exec's 30 s limit.
-const REMOTE_MS = 5000;
-// A pane's live folder is its foreground process's, so an agent's tool commands
-// move it for a moment. Within one terminal, switch only once a new project
-// holds for this many polls; focusing another terminal switches at once.
-const STABLE_POLLS = 2;
-
 const COMPACT = ["compact", "--format", "json"];
 
-// A start failure is reported as not installed only when the file is absent;
-// a failed check is not proof of absence.
-async function runLocal(dir) {
-  const path = ot();
-  return exec(path, COMPACT, { cwd: dir })
-    .catch(async e => await readTextFile(path).then(text => text === null, () => false)
-      ? { missing: path }
-      : { code: 127, stdout: "", stderr: String(e?.message ?? e) });
-}
-
-// A rejection here means the machine or its folder could not be reached.
-async function runRemote(dir, machine) {
-  const [command, args] = remoteOt(COMPACT);
-  const result = await exec(command, args, { cwd: dir, on: machine })
-    .catch(e => ({ code: 127, stdout: "", stderr: `${machine}: ${String(e?.message ?? e)}` }));
-  const missing = missingRemote(result);
-  return missing ? { missing: `${machine}:${missing}` } : result;
-}
-
-export default class OrgTasks extends View {
+export default class OrgTasks extends ProjectView {
   init(_props, cx) {
-    // known-limit: pins are view-local; revisit if cross-widget synchronisation is required.
-    this.pin = null;
-    this.dir = null;
-    this.machine = null;
-    this.reason = null;
-    this.model = null;
-    this.generation = 0;
-    this.request = 0;
+    this.part = props()?.part;
+    if (this.part === "button") return;
+    if (this.part === "board") {
+      this.board = new Board(this);
+      this.start(cx, this.board.source());
+      return;
+    }
     this.selectionRequest = 0;
-    this.busy = null;
-    this.watched = null;
-    this.folderWatch = null;
-    // `herdr-app check` runs init too; following focus runs `ot`.
+    this.start(cx, { args: COMPACT });
     if (checking()) return;
-    this.follow(cx);
-    // A hidden window skips the timers; render catches up when it shows again.
-    const shown = () => {
-      if (window()?.visible) return true;
-      this.missed = true;
-      return false;
-    };
-    cx.timer.every(FOCUS_MS, cx => shown() && this.follow(cx));
-    cx.timer.every(REFRESH_MS, cx => shown() && this.dir && !this.machine && this.load(cx));
-    cx.timer.every(REMOTE_MS, cx => shown() && this.dir && this.machine && this.busy === null && this.load(cx));
     cx.spawn(async cx => {
       for (;;) {
         const c = await nextCommand();
         if (c === "select") cx.spawn(async cx => { await this.select(); cx.notify(); });
         if (c === "pin") this.togglePin(cx);
         cx.notify();
-      }
-    });
-  }
-
-  togglePin(cx) {
-    if (!this.pin && (this.reason || !this.model?.memory || !this.model?.root)) {
-      notify({ title: "Org tasks", body: "Cannot pin without resolved task memory", level: "info" });
-      return;
-    }
-    this.pin = this.pin ? null : { root: this.model.root, machine: this.machine };
-    // Focus can move arbitrarily while pinned; no earlier candidate is relevant.
-    this.source = null;
-    this.candidate = null;
-    this.seen = 0;
-    const focus = focused();
-    const p = this.pin ? { dir: this.pin.root, machine: this.pin.machine } : project(focus, panes(), spaces());
-    this.source = focus?.pane ?? focus?.terminal ?? null;
-    this.transition(cx, p);
-  }
-
-  // Re-read focus only when it owns the project's identity.
-  follow(cx) {
-    if (this.pin) return;
-    const focus = focused();
-    const p = project(focus, panes(), spaces());
-    const next = settle(this, p, STABLE_POLLS, focus?.pane ?? focus?.terminal ?? null);
-    if (!next) return;
-    this.transition(cx, p);
-  }
-
-  transition(cx, p) {
-    // Invalidate even when the new state has no folder and starts no request.
-    ++this.request;
-    this.busy = null;
-    this.dir = p.dir ?? null;
-    this.machine = p.machine ?? null;
-    this.reason = p.reason ?? null;
-    this.model = null;
-    this.unwatch();
-    ++this.generation;
-    if (this.dir) this.load(cx);
-    cx.notify();
-  }
-
-  load(cx) {
-    const dir = this.dir, machine = this.machine, pin = this.pin, generation = this.generation, request = ++this.request;
-    this.busy = request;
-    cx.spawn(async cx => {
-      try {
-        const result = machine ? await runRemote(dir, machine) : await runLocal(dir);
-        // A later run, or a focus change, supersedes this result.
-        if (request !== this.request || generation !== this.generation) return;
-        const parsed = parse(result, pin);
-        this.model = parsed.model ?? null;
-        this.reason = parsed.reason ?? null;
-        // ot resolves the project root upwards from the pane's folder, so watch
-        // that root. A remote root is polled instead.
-        const root = pin?.root ?? this.model?.root;
-        if (!machine && root && root !== this.watched) {
-          this.unwatch();
-          this.watched = root;
-          this.watch(cx, root, generation);
-        }
-        cx.notify();
-      } finally {
-        if (this.busy === request) this.busy = null;
-      }
-    });
-  }
-
-  // Release the shown root's watch: the app has at most 64 folder watches for all mods.
-  unwatch() {
-    this.folderWatch?.cancel();
-    this.folderWatch = null;
-    this.watched = null;
-  }
-
-  // One watch loop per project root; `unwatch` ends it when the root is superseded.
-  // Without a model (a failed run) any change reloads, so a fix shows at once.
-  watch(cx, root, generation) {
-    const current = () => generation === this.generation && root === this.watched;
-    cx.spawn(async cx => {
-      while (current()) {
-        const pending = watchFolder(root);
-        this.folderWatch = pending;
-        const changed = await pending.catch(() => null);
-        if (this.folderWatch === pending) this.folderWatch = null;
-        if (changed === null || !current()) return;
-        if (!this.model || touches(changed, this.model.files)) this.load(cx);
       }
     });
   }
@@ -184,7 +49,7 @@ export default class OrgTasks extends View {
       // Observe the display request epoch without superseding an in-flight load.
       const request = this.request, selectionRequest = ++this.selectionRequest;
       // Check again at selection time: memory may disappear between refreshes.
-      const result = machine ? await runRemote(dir, machine) : await runLocal(dir);
+      const result = await runOt(COMPACT, dir, machine);
       if (generation !== this.generation) return;
       const parsed = parse(result, pin);
       if (parsed.reason) {
@@ -224,9 +89,8 @@ export default class OrgTasks extends View {
 
   lines(t) {
     const m = this.model;
-    const where = this.machine ? `${this.machine}:${this.dir}` : this.dir;
-    if (this.reason || !m) return [div().text_color(t.muted).child(this.reason ?? `Loading tasks in ${where}…`)];
-    if (!m.memory) return [div().text_color(t.muted).child(`No TASKS.org in ${m.folder}`)];
+    const message = this.message();
+    if (message !== null) return [div().text_color(t.muted).child(message)];
     if (m.selection === "selected")
       return m.rows.map(r => r.role === "parent"
         ? div().truncate().text_color(t.muted).child(`Parent: ${r.summary}`)
@@ -250,17 +114,13 @@ export default class OrgTasks extends View {
   }
 
   render(cx) {
-    if (this.missed && window()?.visible) {
-      this.missed = false;
-      cx.spawn(async cx => {
-        this.follow(cx);
-        if (this.dir && this.busy === null) this.load(cx);
-      });
-    }
     const t = theme();
+    if (this.part === "button") return boardButton(t);
+    this.catchUp(cx);
+    if (this.board) return this.board.render(t);
     const title = this.model?.title ?? "Tasks";
     const keyHint = hint(keys());
-    const pinnedLocation = this.pin ? (this.pin.machine ? `${this.pin.machine}:${this.pin.root}` : this.pin.root) : null;
+    const pinnedLocation = this.pin ? this.where() : null;
     // The rows column keeps its natural height, so its size is what the block needs.
     // The key hint shares the title row, right-justified, so it costs no row of
     // its own and stays visible in every state. The title truncates first.
