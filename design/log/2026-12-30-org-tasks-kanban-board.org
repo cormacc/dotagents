@@ -147,7 +147,8 @@ Acceptance criteria:
 - Columns that do not fit scroll sideways, with a visible sign that more exist; a long column scrolls and keeps the current card visible.
 - Must not: change the list, compact or embedded views.
 
-** STARTED Add the board and its button to the org-tasks mod :herdr_app:
+** DONE Add the board and its button to the org-tasks mod :herdr_app:
+CLOSED: [2026-12-30 Wed 12:24]
 :PROPERTIES:
 :CUSTOM_ID: 1c71efee-ce0e-47c3-80ba-57f31baad56e
 :CREATED: [2026-12-30 Wed 11:53]
@@ -157,6 +158,7 @@ Acceptance criteria:
 :LOGBOOK:
 - Created [2026-12-30 Wed 11:53]
 - State "STARTED" from "TODO" [2026-12-30 Wed 12:06]
+- State "DONE" from "STARTED" [2026-12-30 Wed 12:24]
 :END:
 Acceptance criteria:
 - The layout prop `part` selects `board`, `button` or, by default, the present task widget.
