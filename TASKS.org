@@ -66,6 +66,24 @@ To settle in planning:
 - A limit on note length, and at most one display of each note in a session.
 - Whether Claude Code and Codex children need the same behaviour.
 
+** STARTED Clojure tooling improvements :clojure:pi:
+:PROPERTIES:
+:CUSTOM_ID: a6d05a3f-4c58-4776-868c-ab26312f6144
+:CREATED: [2026-12-30 Wed 18:10]
+:STARTED: [2026-12-30 Wed 18:29]
+:END:
+:LOGBOOK:
+- Created [2026-12-30 Wed 18:10]
+- State "STARTED" from "TODO" [2026-12-30 Wed 18:29]
+:END:
+#+IMPORT: [[plan:2026-12-30-clojure-tooling-improvements.org]]
+Evaluate four external projects against the current Clojure tooling (the `clojure` skill, `pi/extensions/pi-clojure/`, `pi/extensions/lsp/`), and recommend for each whether to adopt, borrow from, defer or reject it. The results are for human review; adopt nothing before that review.
+
+- [[https://github.com/mapidentity/formwork][formwork]]: the tooling layer (automatic delimiter repair, new-problem diagnostics, bounded test runs).
+- [[https://github.com/jlt-commons/jolt-lsp][jolt-lsp]]: language server, linter and structural refactoring tools.
+- [[https://github.com/jlt-commons/jolt-nrepl-mcp][jolt-nrepl-mcp]]: nREPL tools through MCP.
+- [[https://github.com/jlt-commons/jolt-metrics][jolt-metrics]]: complexity, duplication and hotspot reports.
+
 * Improvements
 
 ** TODO [#C] Claude Code and Codex UserPromptSubmit trait adapters :herdr_orch:
