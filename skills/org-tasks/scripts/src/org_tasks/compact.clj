@@ -50,6 +50,21 @@
 (def ^:private completed? #(contains? lifecycle/closed-statuses (:status %)))
 (def ^:private started? #(= "STARTED" (:status %)))
 
+(defn progress
+  "`{:done :total}` over a task's descendants; CANCELLED counts as done."
+  [descendants]
+  {:done (count (filter completed? descendants))
+   :total (count descendants)})
+
+(defn project-info
+  "`:folder` (home-shortened), `:root` and `:memory` (TASKS.org exists) of the
+  project behind `state`."
+  [{:keys [task-memory-path]}]
+  (let [root (some-> task-memory-path fs/parent str)]
+    {:folder (home-shortened root)
+     :root root
+     :memory (boolean (some-> task-memory-path fs/exists?))}))
+
 (defn- row [role t current? token]
   {:role role
    :id (:id t)
@@ -80,14 +95,15 @@
         [next-task & hidden] (remove #(or (completed? %) (started? %)) descendants)
         current-ids (set (map :id (or (seq started) [selected])))
         current? #(contains? current-ids (:id %))
-        progress (str (count (filter completed? descendants)) "/" (count descendants))
-        folder (some-> (:task-memory-path state) fs/parent str home-shortened)
+        {:keys [done total]} (progress descendants)
+        progress-text (str done "/" total)
+        {:keys [folder root memory]} (project-info state)
         plan-name (plan-file-name plan)
         counts (frequencies (map :status (:tasks state)))]
     {:title (str/join " :: " (remove nil? ["Tasks" folder plan-name]))
      :folder folder
-     :root (some-> (:task-memory-path state) fs/parent str)
-     :memory (boolean (some-> (:task-memory-path state) fs/exists?))
+     :root root
+     :memory memory
      :plan plan-name
      :selectedId (:selected-id state)
      :selection (cond selected "selected" (:selected-id state) "stale" :else "none")
@@ -97,9 +113,9 @@
                         :when (pos? n)]
                     {:status status :count n}))
      :rows (if selected
-             (vec (concat [(row "task" selected (current? selected) (when (empty? started) progress))]
+             (vec (concat [(row "task" selected (current? selected) (when (empty? started) progress-text))]
                           (when parent [(row "parent" parent false nil)])
-                          (map-indexed #(row "started" %2 (current? %2) (when (zero? %1) progress)) started)
+                          (map-indexed #(row "started" %2 (current? %2) (when (zero? %1) progress-text)) started)
                           (when next-task [(row "next" next-task false (when (seq hidden) "..."))])))
              [])
      :files (vec (:watch-files state))}))

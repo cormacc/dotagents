@@ -13,6 +13,14 @@
 
 (def closed-statuses #{"DONE" "CANCELLED"})
 
+(defn archive-refusal
+  "Why a top-level task with `status` cannot be archived: `:local`, `:open`, or
+  nil when it can. `ot archive` and `ot board` share this rule."
+  [status local?]
+  (cond
+    local? :local
+    (not (closed-statuses status)) :open))
+
 (def status-cycle
   "Canonical status order used when cycling forward/back. Single source of
   truth for the standalone TUI and the pi overlay (both dispatch through

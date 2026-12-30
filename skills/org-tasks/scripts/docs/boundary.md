@@ -6,6 +6,8 @@ The shared compact/expanded terminal renderer also supports embedding. Host adap
 
 Native hosts draw the compact view from `ot compact --format json` ([contract.md#`ot compact [--width <n>]`](contract.md#ot-compact---width-n)). `ot` owns row choice, order, emphasis, progress and counts; the host owns project choice, refresh triggers and presentation. The herdr-app widget is such a host.
 
+Board renderers likewise read `ot board --format json` ([contract.md#`ot board`](contract.md#ot-board)). `ot` owns the columns, cards, order, progress and the blocked and archivable marks, and every board change is an `ot` command. The Pi overlay has no board: the board adds no mutation.
+
 ## Ownership table
 
 | Concern                                        | `ot` | pi extension | Notes                                                                                                          |
@@ -39,6 +41,7 @@ Native hosts draw the compact view from `ot compact --format json` ([contract.md
 | Overlay rendering (split pane, highlighting)    |      | ✅           | Pi-owned expanded overlay; behaviour mirrors the standalone TUI where practical.                               |
 | Compact selected-task widget (Pi legacy UI)      |      | ✅           | Layout, truncation rules, side-bar markers.                                                                    |
 | Compact selected-task view model (`ot compact`)  | ✅   |              | Rows, order, emphasis, progress, status counts and watched files for native hosts and the TUI compact view.   |
+| Board view model (`ot board`)                    | ✅   |              | Columns, cards, order, progress, blocked and archivable marks, and watched files for board renderers.         |
 | Pi overlay keybindings (`s`, `m`, `r`, `D`, `e`, `p`, `n`, `N`, `A`, `P`, `U`, `J`, scroll, status cycle) |      | ✅           | Standalone TUI has its own Clojure key loop; pi event wiring stays in TypeScript. Status-cycle and create-placement *policy* now live in `ot` (both UIs only send direction / anchor+relation). |
 | Pi file watchers (`TASKS.org`, `TASKS.local.org`, plan files) | | ✅ | Pi-specific watchers remain separate from the shared TUI's per-instance polling. |
 | Confirmation / input prompts | ✅ | ✅ | Each UI owns interaction state; `ot` commands own validation and writes. Embedded terminal interactions freeze the original root. |

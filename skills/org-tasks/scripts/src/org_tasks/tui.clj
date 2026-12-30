@@ -13,6 +13,7 @@
             [charm.program :as program]
             [charm.render.core :as render]
             [charm.style.core :as style]
+            [charm.terminal :as term]
             [clojure.string :as str]
             [org-tasks.compact :as compact]
             [org-tasks.styling :as styling]
@@ -491,9 +492,6 @@
     (or (msg/key-match? m :tab) (msg/key-match? m :enter) (msg/key-match? m " ")) [[:tree/toggle-expansion]]
     (msg/key-match? m "ctrl+d") [[:task-details/scroll 5]]
     (msg/key-match? m "ctrl+u") [[:task-details/scroll -5]]
-    ;; Shift+arrow checks must precede the bare :left/:right keyword
-    ;; matches: keyword key-match? ignores modifiers, so :right would
-    ;; also swallow shift+right.
     (msg/key-match? m "shift+right") [[:task/cycle-priority 1]]
     (msg/key-match? m "shift+left") [[:task/cycle-priority -1]]
     (or (msg/key-match? m "l") (msg/key-match? m :right)) [[:task/cycle-status 1]]
@@ -600,6 +598,22 @@
       (render/repaint! renderer))
     (update state m)))
 
+(defn- without-interrupt-char
+  "Wrap charm's raw-mode entry to unset the interrupt character. JLine raises
+  INT when it reads that character and also delivers it, so one Ctrl+C press
+  reaches `update` twice: the first cancels a prompt and the second quits. An
+  external SIGINT still reaches charm's handler."
+  [enter-raw-mode]
+  (fn [^org.jline.terminal.Terminal terminal]
+    (let [original (enter-raw-mode terminal)
+          raw (.getAttributes terminal)
+          ;; bb does not expose the ControlChar class, only its values.
+          intr (first (filter #(= "VINTR" (str %))
+                              (keys (.getControlChars raw))))]
+      (.setControlChar raw intr -1)
+      (.setAttributes terminal raw)
+      original)))
+
 (defn- run-program! [opts state0]
   (let [original-out System/out
         !renderer (atom nil)
@@ -609,13 +623,23 @@
       ;; writer to stderr while the TUI owns the screen so stdout remains clean
       ;; for the final selected-task JSON emitted after program/run returns.
       (System/setOut System/err)
+      ;; Without this, JLine writes the scrollbar track through the alternate
+      ;; character set without designating it, so screen and tmux show `x`.
+      (System/setProperty "org.jline.utils.disableAlternateCharset" "true")
       (emit! state0)
-      (with-redefs [render/create-renderer (full-screen-renderer render/create-renderer !renderer)]
+      (with-redefs [render/create-renderer (full-screen-renderer render/create-renderer !renderer)
+                    term/enter-raw-mode (without-interrupt-char term/enter-raw-mode)]
         (program/run {:init (fn [] [state0 (poll-cmd)])
                       :update (repaint-on-resize (:update titled) !renderer)
                       :view view
                       :alt-screen true
                       :hide-cursor true
+                      ;; Prompts and the move picker cancel on Ctrl+C, so it
+                      ;; must reach `update` instead of ending the program.
+                      :ctrl-c :message
+                      ;; No adaptive colours: skip the background query and
+                      ;; its wait on terminals that do not answer.
+                      :dark-background? true
                       :fps 60}))
       (finally
         (System/setOut original-out)))))

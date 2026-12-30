@@ -302,6 +302,8 @@
             startup (atom nil)
             output (with-out-str
                      (with-redefs [program/run (fn [options]
+                                                 (is (= :message (:ctrl-c options))
+                                                     "Ctrl+C reaches update, which cancels prompts")
                                                  (reset! startup ((:init options)))
                                                  (first @startup))]
                        (tui/run! {:root a :no-color true})))

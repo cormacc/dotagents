@@ -193,14 +193,15 @@
 
       :else
       (let [target (top-level-with-id tasks id opts)
-            full-id (parser/get-task-id target)]
+            full-id (parser/get-task-id target)
+            refusal (lifecycle/archive-refusal (:status target) (:is-local target))]
         (cond
-          (:is-local target)
+          (= :local refusal)
           (out/emit-error opts
                           {:code "validation"
                            :message "Cannot archive local tasks; publish first."})
 
-          (not (contains? lifecycle/closed-statuses (:status target)))
+          (= :open refusal)
           (out/emit-error opts
                           {:code "validation"
                            :message (str "Cannot archive: status is " (:status target)

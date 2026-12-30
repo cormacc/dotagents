@@ -40,6 +40,6 @@ if [ -f "$repo_root/bb.edn" ]; then
 else
   # Keep fallback deps in sync with ../../../bb.edn, the source of truth.
   exec bb --deps-root "$script_dir" \
-          -Sdeps '{:paths ["src"] :deps {io.github.paintparty/bling {:mvn/version "0.10.0"} de.timokramer/charm.clj {:mvn/version "0.2.71"} no.cjohansen/nexus {:mvn/version "2026.06.4"}}}' \
+          -Sdeps '{:paths ["src"] :deps {io.github.paintparty/bling {:mvn/version "0.10.0"} de.timokramer/charm.clj {:mvn/version "0.2.126"} no.cjohansen/nexus {:mvn/version "2026.08.1"}}}' \
           -m org-tasks.cli -- "$@"
 fi

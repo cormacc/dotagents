@@ -260,6 +260,9 @@
    {:cmds ["compact"]            :fn view/compact-cmd
     :spec {:width {:desc "Text width for right-justified tokens (default 80)" :ref "<n>" :coerce :long}}
     :summary ["[--width <n>]" "Show the compact selected-task view (--format json for its view model)"]}
+   {:cmds ["board"]              :fn view/board-cmd
+    :spec {}
+    :summary ["" "Show the kanban board of top-level tasks (--format json for its view model)"]}
    {:cmds ["archive"]            :fn archive-publish/archive-cmd
     :spec include-content-spec :args->opts [:id]
     :tui-key :archive

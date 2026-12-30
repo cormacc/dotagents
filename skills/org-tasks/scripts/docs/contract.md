@@ -383,6 +383,40 @@ The compact selected-task view model. The TUI compact view renders from the same
 | `rows[].token` | Right-justified text or null: the `done/total` descendant progress on the first `started` row (on the `task` row when nothing has started), and `...` on the `next` row when more pending descendants are hidden. |
 | `files` | Absolute paths of the task files the view reads: `TASKS.org`, `TASKS.local.org`, `TASKS.setup.org` and every loaded import. The archive is excluded. Watch them to refresh. |
 
+### `ot board`
+
+The kanban board view model. Native hosts render the JSON and keep only presentation. Text output is plain: each column heading with its count, then one line for each card with its title, id prefix, priority, tags, progress and blocked mark.
+
+```json
+{
+  "title": "Board :: ~/project",
+  "root": "/abs/project",
+  "folder": "~/project",
+  "memory": true,
+  "selectedId": null,
+  "total": 1,
+  "columns": [{"status": "TODO", "count": 1,
+               "cards": [{"id": "…", "idPrefix": "9cdc958c", "status": "TODO", "summary": "…",
+                          "priority": "A", "tags": ["herdr"],
+                          "progress": {"done": 3, "total": 15}, "progressText": "3/15",
+                          "selected": false, "local": false, "blocked": false, "archivable": false}]}],
+  "files": ["/abs/project/TASKS.org"]
+}
+```
+
+| Field | Contract |
+| --- | --- |
+| `title` | `Board :: <folder>`. |
+| `root` / `folder` / `memory` / `files` | As in [`ot compact`](#ot-compact---width-n). |
+| `selectedId` | The persisted selection, or null. It can be a subtask, in which case no card is selected. |
+| `total` | The number of cards. |
+| `columns` | Always TODO, STARTED, WAITING, DONE and CANCELLED, in that order, also when empty. `count` is the number of `cards`. |
+| `cards` | One for each top-level task in `TASKS.org` and `TASKS.local.org`; archived tasks and subtasks are not cards. Open columns are ordered by priority, A first and unset last, then by file order. Closed columns are ordered by the most recent `CLOSED:` timestamp first. |
+| `cards[].priority` | The priority letter, or null. |
+| `cards[].progress` / `progressText` | Null without descendants. `total` counts every descendant, including plan tasks from the linked record; `done` counts DONE and CANCELLED. `progressText` is `done/total`. |
+| `cards[].blocked` | True when an open task has an unresolved blocker, by the rule of `ot ready`. |
+| `cards[].archivable` | True when `ot archive` accepts the task: closed and not local. |
+
 ### `ot remove <id> [--prune-blockers] --yes`
 
 ```json
