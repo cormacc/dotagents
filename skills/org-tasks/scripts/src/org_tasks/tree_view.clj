@@ -28,7 +28,9 @@
                                       root sourcePath effective
                                       (-> target (str/split #"::") first (str/replace #"^file:" "")))
                                      (catch Exception _ nil))]
-                  (when (fs/regular-file? path) (str "file:" path))))))))
+                  (when (fs/regular-file? path)
+                    ;; A host decodes the path, as Markdown needs some encoding.
+                    (str "file:" (str/replace path "%" "%25")))))))))
 
 (defn- blocker-fact [by-id raw]
   (let [[_ id] (re-find #"^(?:\[\[)?task:([^\]\s]+)" raw)
