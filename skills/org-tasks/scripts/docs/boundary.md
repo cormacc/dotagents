@@ -8,6 +8,8 @@ Native hosts draw the compact view from `ot compact --format json` ([contract.md
 
 Board renderers likewise read `ot board --format json` ([contract.md#`ot board`](contract.md#ot-board)). `ot` owns the columns, cards, order, progress and the blocked and archivable marks, and every board change is an `ot` command. The board view of `ot tui` renders the same model in process. The Pi overlay has no board: the board adds no mutation.
 
+Task browsers that a native host draws read `ot tree --format json` ([contract.md#`ot tree`](contract.md#ot-tree)). `ot` owns the rows, their order and marks, the facts, and the conversion of Org bodies to Markdown. The host owns collapse, cursor, prompts and presentation, and every change is an `ot` command.
+
 ## Ownership table
 
 | Concern                                        | `ot` | pi extension | Notes                                                                                                          |
@@ -41,6 +43,7 @@ Board renderers likewise read `ot board --format json` ([contract.md#`ot board`]
 | Overlay rendering (split pane, highlighting)    |      | ✅           | Pi-owned expanded overlay; behaviour mirrors the standalone TUI where practical.                               |
 | Compact selected-task widget (Pi legacy UI)      |      | ✅           | Layout, truncation rules, side-bar markers.                                                                    |
 | Compact selected-task view model (`ot compact`)  | ✅   |              | Rows, order, emphasis, progress, status counts and watched files for native hosts and the TUI compact view.   |
+| Task tree view model (`ot tree`)                 | ✅   |              | Rows, marks, facts and bodies as Markdown, and watched files for native task browsers.                        |
 | Board view model (`ot board`)                    | ✅   |              | Columns, cards, order, progress, blocked and archivable marks, and watched files for board renderers.         |
 | Pi overlay keybindings (`s`, `m`, `r`, `D`, `e`, `p`, `n`, `N`, `A`, `P`, `U`, `J`, scroll, status cycle) |      | ✅           | Standalone TUI has its own Clojure key loop; pi event wiring stays in TypeScript. Status-cycle and create-placement *policy* now live in `ot` (both UIs only send direction / anchor+relation). |
 | Pi file watchers (`TASKS.org`, `TASKS.local.org`, plan files) | | ✅ | Pi-specific watchers remain separate from the shared TUI's per-instance polling. |

@@ -13,7 +13,7 @@
             [org-tasks.readiness :as readiness]
             [org-tasks.task :as task]))
 
-(defn- descendants-of
+(defn descendants-of
   "Every descendant in an `ot list --full` tree node, plan tasks included."
   [node]
   (rest (tree-seq (constantly true)
@@ -26,7 +26,9 @@
                      {:property-lines (:propertyLines node)}
                      find-task)))))
 
-(defn- card [{:keys [selected-id]} find-task unique-id? {:keys [id status] :as node}]
+(defn- card
+  "What every view shows of a task: the card of `ot board`, the row of `ot tree`."
+  [{:keys [selected-id]} find-task unique-id? {:keys [id status] :as node}]
   (let [{:keys [done total] :as counts} (compact/progress (descendants-of node))
         counted? (pos? total)]
     {:id id
@@ -44,6 +46,13 @@
      :archivable (and (unique-id? id)
                       (nil? (lifecycle/archive-refusal status (:local node))))}))
 
+(defn card-of
+  "`card` for the graph of `state`: a function of a `:task-tree` node."
+  [state]
+  (let [by-id (into {} (map (juxt :id identity)) (:tasks state))
+        id-counts (frequencies (map :id (:tasks state)))]
+    (partial card state by-id #(and (some? %) (= 1 (id-counts %))))))
+
 (defn- ordered
   "Column order. Open columns: priority, A first and unset last, then file
   order. Closed columns: most recently closed first; org timestamps start with
@@ -60,9 +69,7 @@
   [state]
   (let [{:keys [folder root memory]} (compact/project-info state)
         roots (:task-tree state)
-        by-id (into {} (map (juxt :id identity)) (:tasks state))
-        id-counts (frequencies (map :id (:tasks state)))
-        unique-id? #(and (some? %) (= 1 (id-counts %)))
+        card (card-of state)
         by-status (group-by :status roots)]
     {:title (str/join " :: " (remove nil? ["Board" folder]))
      :root root
@@ -74,7 +81,7 @@
                          :let [nodes (ordered status (get by-status status))]]
                      {:status status
                       :count (count nodes)
-                      :cards (mapv #(with-meta (card state by-id unique-id? %) {:node %}) nodes)}))
+                      :cards (mapv #(with-meta (card %) {:node %}) nodes)}))
      :files (vec (:watch-files state))}))
 
 (defn- card-line [{:keys [summary idPrefix priority tags progressText blocked]}]

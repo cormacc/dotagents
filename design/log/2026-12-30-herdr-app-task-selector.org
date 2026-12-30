@@ -1,0 +1,79 @@
+#+TITLE: Replace the ot tui popover of the herdr-app widget with a native task selector
+#+DATE: 2026-12-30 Wed
+#+PARENT: [[task:383e7ca1-b7d6-45bd-96cd-52246e8137c6][Replace the ot tui popover of the herdr-app widget with a native task selector]]
+#+SETUPFILE: ../../TASKS.setup.org
+#+SESSION: pi:01a2c6bc-551d-73f0-860b-174923fc1ff7 strix [2026-12-30 Wed 11:36]
+
+* Intent
+The popover of the =org-tasks= mod runs =ot tui= in a terminal. A terminal cannot render an Org body well, starts slowly and does not look like the rest of the app. Replace it with a view that the mod draws, which also fits in the widget at the foot of the window, as the board does.
+
+Two variants follow this design, for a comparison: JavaScript (branch =herdr-app-task-selector-js=) and ClojureScript (branch =herdr-app-task-selector-cljs=). Behaviour and appearance are the same in both. The structure of the code is free.
+
+* Design
+** Division of work
+- =ot= :: owns the rows, their order and marks, the facts, the conversion of Org to Markdown (=ot tree=) and every change. See [[file:../../skills/org-tasks/scripts/docs/contract.md]] section '`ot tree`'.
+- The mod :: owns collapse, cursor, prompts, layout and colours. It holds no rule about tasks.
+
+** Where it shows
+- Popover :: a dialog of 80% of the window's width and height, which is a second copy of the mod with the prop =part: "popover"= and the project's =root= and =machine=. It stays on that project, as a pinned widget does. A click beside it closes it.
+- Inline :: the expanded widget, in place of the board and with the same saved height. =shared= keeps which of the two views, List or Board, was last used.
+- The two are one view: the same drawing and behaviour, with other controls in the title row.
+
+** Commands
+| Command | Key on Linux | Key on macOS | Effect |
+|---+---+---+---|
+| =org-tasks.select= | ctrl-alt-t | cmd-shift-t | Open the popover, or close an open one. |
+| =org-tasks.tree= | ctrl-alt-shift-l | cmd-alt-l | Show the list in the widget, or collapse the widget when it shows the list. |
+| =org-tasks.board= | ctrl-alt-shift-k | cmd-alt-k | The same for the board. From the list, it changes to the board. |
+| =org-tasks.pin= | ctrl-alt-p | cmd-alt-t | No change. |
+- =org-tasks.tree= shows a hidden widget, through the button copy, as =org-tasks.board= does.
+- A click on the compact rows opens the popover. Expand opens the last used view.
+- =org-tasks.select= without a project that has task memory gives a notification with the reason.
+
+** Layout
+From top to bottom:
+1. Title row, 32 px. Inline: title; List and Board, the shown one highlighted; Following or Pinned; Pop out; Collapse. Popover: title; Dock, which closes the popover and shows the inline list; Close. The board's title row gets List and Board too.
+2. Body. From 900 px of width, the list has the left 45% and the details have the rest. Below 900 px, the list has the upper 45%. A border separates them, and each scrolls.
+3. Foot row, 28 px: a prompt, a confirmation, the instructions of a move, or the key hints in the muted colour.
+
+A row is 26 px high: indentation of 16 px for each level, a triangle on a row with children, the status in its colour, the priority, a star on the selected task, the title (truncated), and at the right in the muted colour the progress and "blocked". While a task is selected, rows without =emphasis= have the muted colour. The cursor's row has the =selected= background, and an accent mark at its left while the view has the keyboard. A row with an unfinished command has an opacity of 0.5.
+
+The details show, in one scrolling area: the title at 15 px, which wraps; the status, priority, tags and id prefix; the controls Select or Deselect, Edit, Plan and Archive, each only where it applies; the facts as label and value; and the body with =TextView.markdown=, selectable and without raw HTML. A link opens by its scheme: a web URL in the browser, =task:= moves the cursor to that task and expands its parents, =file:= in the editor.
+
+** Behaviour
+- The list starts with the cursor on the selected task and its parents expanded, else on the first row. Everything else is collapsed.
+- A click on a row moves the cursor. A click on the triangle expands or collapses.
+- A reload keeps the cursor on its task. When the task is gone, the cursor keeps its place in the list. The details go back to the top only when the cursor's task changes.
+- The view takes the keyboard when a command or a click opens it, and on a click in it. Close and Collapse give the keyboard back to the terminal.
+- Every change goes through the queue of the board: one =ot= at a time for each project, with =--root=, and a notification when =ot= refuses. A change of a row with an unfinished command does nothing, except that status and priority steps queue.
+
+** Keys
+They are those of =ot tui=, while the view has the keyboard:
+| Key | Effect |
+|---+---|
+| j, k, down, up | Move the cursor. |
+| Enter, Space | Expand or collapse. |
+| ctrl-d, ctrl-u | Scroll the details. |
+| l, h, right, left | Next or previous status: =ot status --cycle=. |
+| shift-right, shift-left | Next or previous priority: =ot priority --cycle=. |
+| s | Select, or deselect the selected task. |
+| n, N | New sibling, new child: a prompt, then =ot create --relative-to --as=. Without tasks, a new top-level task. The cursor goes to the new task. |
+| r | Retitle: a prompt with the present title. |
+| m | Move: choose a place with j and k, then b (before), a (after) or i (inside). |
+| D | Remove: =ot remove --dry-run --prune-blockers= gives the impact in the foot row; D or Enter confirms. Only on a removable row. |
+| A | Archive, only on an archivable row. |
+| P, U | Publish, unpublish. |
+| e, p | Edit the task; edit its plan, or create one when it has none. The editor runs in a terminal in a dialog, through =ot edit=, on the project's machine. |
+| J | Open the linked issues. |
+| b | Show the board in the widget. |
+| Esc | Cancel a prompt, confirmation or move. Else close the popover or collapse the widget. |
+
+** Not included
+- A move to another section stays in =ot move= and =ot tui=.
+- A text filter of the list.
+
+* Summary
+
+* Plan
+
+* Implementation
