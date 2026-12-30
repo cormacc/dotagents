@@ -5,8 +5,8 @@
 
   A mod is a subclass of `Mod` whose `spec` returns a map:
   - `:name`, for messages;
-  - `:state`, the first state, and `:system`, a function that gives more keys for
-    the system, such as a ScrollHandle;
+  - `:state`, the first state, and `:system`, a function of a `cx` and `dispatch!`
+    that gives more keys for the system, such as a ScrollHandle or an InputState;
   - `:actions`, `:effects` and `:placeholders`, the Nexus registries of the mod, in
     addition to `effects` and `placeholders` below. An action is pure: it takes the
     state, with what the app says under `:host`, and returns more actions;
@@ -17,19 +17,22 @@
     that a change of it draws nothing;
   - `:sync`, `{:keys :actions}`: the actions run before an update when the environment
     or one of these keys of the state has another value than after their last run;
-  - `:timers`, pairs of ms and actions, and `:commands`, a map of command to actions.
+  - `:timers`, pairs of ms and actions, and `:commands`, a map of command to actions;
+  - `:close`, a function that runs when the app drops this copy.
 
   In the hiccup:
-  - tags are `:div`, `:h-flex`, `:v-flex` and `:svg` (with `:src`);
+  - tags are `:div`, `:h-flex`, `:v-flex`, `:svg` (with `:src`), `:input` (with
+    `:state`, an InputState) and `:markdown` (with `:id` and `:text`), which shows
+    HTML as text;
   - an attribute is a builder call: `:px 9` is `.px(9)`, and `:truncate true`
     is `.truncate()`. nil and false make no call;
-  - `:hover` takes a map of attributes for the hover style;
+  - `:hover` and `:focus` take a map of attributes for that style;
   - `:scroll-x` and `:scroll-y` take `{:handle ScrollHandle :mode \"hover\"}`;
   - `:on` maps the events in `listeners` to actions;
   - `:view true` makes the node a nested View of the app. The app draws a View again
     only when it is notified, and an update notifies only the Views in which a node
     changed. Use it for the parts that change on their own, such as a card."
-  (:require ["gpui-base" :refer [h_flex v_flex]]
+  (:require ["gpui-base" :refer [h_flex v_flex Input TextView]]
             ["gpui-kit" :refer [View div svg]]
             ["herdr" :refer [checking focused hc keys layout nextCommand notify openOverlay panes run
                              settings spaces theme]
@@ -164,6 +167,8 @@
 (def ^:private listeners
   {"click" (fn [^js el f] (.on_click el f))
    "hover" (fn [^js el f] (.on_hover el f))
+   "key-down" (fn [^js el f] (.on_key_down el f))
+   "link-click" (fn [^js el f] (.on_link_click el f))
    "mouse-down" (fn [^js el f] (.on_mouse_down el "left" f))
    "size-change" (fn [^js el f] (.on_size_change el f))
    "window-mouse-move" (fn [^js el f] (.on_window_mouse_move el f))
@@ -183,12 +188,16 @@
                "h-flex" (h_flex)
                "v-flex" (v_flex)
                "svg" (svg (.get attrs "src"))
+               "input" (.new Input (.get attrs "state"))
+               "markdown" (.raw_html (.markdown TextView (.get attrs "id") (.get attrs "text")) false)
                "root" (.size_full (div))
                (unsupported (str "tag " (.-tag n))))]
       (doseq [[k v] attrs]
         (case k
-          ("src" "view" "scroll-x" "scroll-y") nil
+          ("src" "state" "text" "view" "scroll-x" "scroll-y") nil
+          "id" (when-not (= "markdown" (.-tag n)) (call el k v))
           "hover" (.hover el #(style % v))
+          "focus" (.focus el #(style % v))
           (call el k v)))
       (doseq [[event handler] (.-events n)]
         ((or (get listeners event) (unsupported (str "event " event)))
@@ -297,8 +306,8 @@
 
 (defn ^:async open-terminal!
   "Run ARGV in folder DIR, on MACHINE if there is one, in a detached terminal inside
-  a dialog, which closes when the program ends. The promise gives nil, or why the
-  program did not start."
+  a dialog, which closes when the program ends. The promise gives `{:terminal}`, its
+  address, or `{:error}`, why the program did not start."
   [argv dir machine]
   (let [{:keys [code stdout stderr]}
         (js-await (-> (hc (into-array (concat ["run" "--json" "--bg" "--no-parent" "--rm"]
@@ -310,13 +319,16 @@
     (if (and (= 0 code) address)
       (do (openOverlay {:kind "dialog" :modal true :width 0.8 :height 0.8
                         :layout {:type "block" :content {:terminal address}}})
-          nil)
-      (.trim (if (seq stderr) stderr (str stdout))))))
+          {:terminal address})
+      {:error (.trim (if (seq stderr) stderr (str stdout)))})))
 
 (def ^:private effects
   {:state/merge (fn [_ {:keys [state]} changes] (swap! state merge changes))
+   :state/assoc (fn [_ {:keys [state]} & kvs] (swap! state merge (apply hash-map kvs)))
    :host/run (fn [_ _ command args] (run command args))
    :host/notify (fn [_ _ toast] (notify toast))
+   ;; The app opens http and https only.
+   :host/open-url (fn [ctx _ url] (.open_url ^js (-> ctx :dispatch-data :cx) url))
    :event/stop (fn [ctx _] (.stop_propagation ^js (-> ctx :dispatch-data :cx)))})
 
 (defn- point [^js p] {:x (.-x p) :y (.-y p)})
@@ -329,8 +341,22 @@
    :bounds (when-let [^js b (.-bounds e)] {:width (.-width b) :height (.-height b)})
    :button (.-pressed_button e)})
 
+(defn key-pattern
+  "The key of a keyboard event. A key that types a character is that character, so
+  Shift and n is `N`, and Space is a space. Another has its modifiers in front, as in
+  `ctrl+d` and `shift+right`."
+  [^js e]
+  (let [{:keys [control alt shift platform]} (.-modifiers e)
+        k (.-key e)]
+    (cond
+      (or control alt platform (and (not= 1 (count k)) (not= "space" k)))
+      (str/join "+" (filter some? [(when control "ctrl") (when alt "alt") (when platform "cmd")
+                                   (when shift "shift") k]))
+      :else (or (.-key_char e) (if shift (str/upper-case k) k)))))
+
 (def ^:private placeholders
-  {:event/value (fn [{:keys [event]}] event)
+  {:event/key (fn [{:keys [event]}] (key-pattern event))
+   :event/value (fn [{:keys [event]}] event)
    :event/size (fn [{:keys [event]}] {:width (.-width ^js event) :height (.-height ^js event)})
    :event/height (fn [{:keys [event]}] (.-height ^js event))
    :event/pointer (fn [{:keys [event]}] (pointer event))})
@@ -365,7 +391,7 @@
    :nexus/placeholders (merge placeholders (:placeholders spec))
    :nexus/on-error (fn [_ {:keys [err action]}]
                      (js/console.error (str (:name spec) ": " (js/JSON.stringify (first action)) " failed: "
-                                            (or (some-> err .-stack) err))))})
+                                            (or (some-> err .-message) err) "\n" (some-> err .-stack))))})
 
 ;; The app gives a task, a timer or a new View to the View whose code runs, whatever
 ;; `cx` makes it, and ends it with that View. So the event of a card must start
@@ -393,7 +419,8 @@
     (.spawn cx (fn [cx] (set! own-cx cx)))
     (set! system (merge {:tasks #js [] :state (atom (or (:state mod-spec) {}))
                          :dispatch! (fn [cx actions] (.dispatch this cx actions))}
-                        (when-let [more (:system mod-spec)] (more))))
+                        (when-let [more (:system mod-spec)]
+                          (more cx (fn [cx actions] (.dispatch this cx actions))))))
     ;; `herdr-app check` runs init too, and must run no command.
     (when-not (checking)
       (doseq [[ms actions] (:timers mod-spec)]
@@ -404,6 +431,9 @@
                        (when-let [actions (get (:commands mod-spec) command)]
                          (.dispatch this cx actions)))))))
     (.update this cx))
+
+  (close [_ _cx]
+    (when-let [f (:close mod-spec)] (f)))
 
   ;; For the tests.
   (^:get state [_] @(:state system))

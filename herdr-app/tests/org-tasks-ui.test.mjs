@@ -164,18 +164,6 @@ test("a remote ot reported missing shows as not installed on that machine; anoth
   }
 });
 
-test("select on a remote space opens that machine's ot tui", async () => {
-  const a = await app({ focus: () => ({ space: "vps/s2", pane: "vps/p1", cwd: "/work" }),
-                        panes: () => [{ pane: "vps/p1", status: "idle", cwd: "/work" }], spaces: remoteSpaces,
-                        run: () => new Promise(() => {}) });
-  await a.view.select(a.cx);
-  const call = a.hcCalls[0];
-  assert.equal(JSON.stringify(call.slice(0, 9)), JSON.stringify(["run", "--json", "--bg", "--no-parent", "--rm", "--on", "vps", "--cwd", "/work"]));
-  assert.equal(JSON.stringify([...call.slice(9, 12), ...call.slice(13)]), JSON.stringify(["--", "sh", "-c", "ot", "tui"]));
-  assert.match(call[12], /\$HOME\/\.agents\/skills\/org-tasks\/scripts\/ot/);
-  assert.equal(a.overlays.length, 1);
-});
-
 test("a project without task memory and a failing ot give explicit lines", async () => {
   // Outside the repository, so ot finds no ancestor TASKS.org.
   const empty = mkdtempSync(join(tmpdir(), "org-tasks-empty-"));
@@ -187,20 +175,6 @@ test("a project without task memory and a failing ot give explicit lines", async
     assert.ok(w.some(x => x.startsWith("No TASKS.org in ")), `explicit state, got ${JSON.stringify(w)}`);
     assert.ok(!w.some(x => /tasks:?$/.test(x)), "no count line");
   } finally { rmSync(empty, { recursive: true, force: true }); }
-});
-
-test("select opens ot tui in a dialog around a detached terminal", async () => {
-  const dir = project(PARENT);
-  try {
-    const a = await app({ focus: () => ({ space: "s1", pane: "p1", cwd: dir }),
-                          panes: () => [{ pane: "p1", status: "idle", cwd: dir }] });
-    await a.settle();
-    await a.view.select(a.cx);
-    assert.equal(JSON.stringify(a.hcCalls), JSON.stringify([["run", "--json", "--bg", "--no-parent", "--rm", "--cwd", dir, "--", "/home/fixture/.agents/skills/org-tasks/scripts/ot", "tui"]]));
-    assert.equal(a.overlays.length, 1);
-    assert.equal(a.overlays[0].kind, "dialog");
-    assert.equal(JSON.stringify(a.overlays[0].layout), JSON.stringify({ type: "block", content: { terminal: "t42" } }));
-  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("the block fits the rows column and resizes only when it changes", async () => {
@@ -218,9 +192,8 @@ test("the block fits the rows column and resizes only when it changes", async ()
 
 test("select without a project explains instead of opening", async () => {
   const a = await app({ focus: () => ({ space: "s1", pane: "p2" }), panes: () => [{ pane: "p2", status: null }] });
-  await a.view.select(a.cx);
+  await a.command("select");
   assert.equal(a.overlays.length, 0);
-  assert.equal(a.hcCalls.length, 0);
   assert.match(a.notes[0].body, /folder unknown/);
 });
 
@@ -276,17 +249,6 @@ test("focusing another terminal loads its project on the first poll; a folder ch
 const fixture = (options = {}) => app({ focus: () => ({ space: "s1", pane: "p1" }),
   panes: () => [{ pane: "p1", cwd: "/project/src" }], run: () => compact("/project"), ...options });
 
-// A pinned project whose later `ot` runs wait in `pending` for their result.
-async function pendingPin(machine = null) {
-  const pending = [];
-  let wait = false;
-  const a = await fixture({ focus: () => ({ space: machine ? "vps/s2" : "s1", pane: "p1" }), spaces: remoteSpaces,
-    run: () => wait ? new Promise(r => pending.push(r)) : compact("/project") });
-  await a.settle(); await a.command("pin"); await a.settle();
-  wait = true;
-  return { a, pending };
-}
-
 test("pin command captures the displayed resolved root and click unpins without selection", async () => {
   const a = await fixture({ bindings: [{ keys: "custom-p", action: "org-tasks.pin" }] });
   await a.settle();
@@ -307,7 +269,7 @@ test("pin command captures the displayed resolved root and click unpins without 
   await a.click("org-tasks-pin"); await a.settle();
   assert.ok(a.view.pin, "click also pins through the mod command");
   await a.click("org-tasks-selection");
-  assert.equal(a.hcCalls.length, 1, "the separate selection region still launches");
+  assert.equal(a.overlays.length, 1, "the separate selection region still opens the list");
   const fresh = await fixture(); await fresh.settle();
   assert.equal(fresh.view.pin, null, "another widget starts unpinned");
 });
@@ -372,12 +334,9 @@ for (const machine of [null, "vps"]) {
     await a.settle();
     assert.equal(a.execCalls.at(-1)[2].cwd, "/project");
     assert.equal(a.execCalls.at(-1)[2].on ?? null, machine);
-    await a.view.select(a.cx);
-    const call = a.hcCalls[0];
-    assert.equal(call[call.indexOf("--cwd") + 1], "/project");
-    assert.equal(call.includes("--on"), machine !== null);
-    assert.equal(call.slice(-3).join(" "), "tui --root /project", "never an ancestor");
-    if (machine) assert.equal(call[call.indexOf("--on") + 1], machine);
+    await a.command("select");
+    const { part, root, machine: on } = a.overlays[0].layout.content.props;
+    assert.deepEqual([part, root, on], ["popover", "/project", machine], "never an ancestor");
     await a.command("pin"); await a.settle();
     assert.equal(a.view.pin, null);
     assert.equal(a.view.dir, null, "unpin follows mod focus immediately");
@@ -431,14 +390,16 @@ test("pinned memory disappearing refuses ancestor models in display and selectio
     assert.equal(a.view.model.root, child, "control: the child root resolves before deletion");
     rmSync(join(child, "TASKS.org"));
     assert.equal(JSON.parse(otRun(child, ["compact", "--format", "json"]).stdout).result.root, ancestor, "control: ot would substitute ancestor memory");
-    await a.view.select(a.cx);
-    assert.equal(a.hcCalls.length, 0, "selection rechecks even before display refresh");
+    await a.command("select"); await a.settle();
+    assert.ok(words(a.popover.render()).some(w => w.startsWith("Pinned tasks unavailable at ")), "the list reads again, before the widget does");
+    await a.command("select");
     a.refresh(); await a.settle();
     assert.equal(a.view.model, null);
     assert.ok(words(a.render()).some(w => w.startsWith("Pinned tasks unavailable at ")));
     assert.equal(a.view.pin.root, child);
-    await a.view.select(a.cx);
-    assert.equal(a.hcCalls.length, 0);
+    await a.command("select");
+    assert.equal(a.overlays.length, 1);
+    assert.match(a.notes.at(-1).body, /^Pinned tasks unavailable at/);
     rmSync(child, { recursive: true });
     a.refresh(); await a.settle();
     assert.equal(a.view.model, null, "a missing working directory also stays unavailable");
@@ -456,8 +417,8 @@ test("an unreachable pinned machine stays pinned and selection refuses it", asyn
   assert.equal(a.view.model, null);
   assert.match(a.view.reason, /Pinned tasks unavailable at vps:\/project.*unreachable/);
   assert.equal(a.view.pin.machine, "vps");
-  await a.view.select(a.cx);
-  assert.equal(a.hcCalls.length, 0);
+  await a.command("select");
+  assert.equal(a.overlays.length, 0);
   assert.ok(words(a.render()).includes("Pinned"));
 });
 
@@ -481,100 +442,6 @@ test("delayed completions across pin and unpin cannot restore the old project", 
   assert.equal(a.view.busy, null);
 });
 
-test("unpin supersedes a pending pinned selection check", async () => {
-  let delay = false, finish;
-  const a = await fixture({ run: () => delay ? new Promise(r => { finish = r; }) : compact("/project") });
-  await a.settle(); await a.command("pin"); await a.settle();
-  delay = true;
-  await a.command("select");
-  const selection = finish;
-  delay = false;
-  await a.command("pin");
-  assert.equal(a.view.pin, null, "unpin is not blocked by a selection check");
-  selection(compact("/project")); await a.settle();
-  assert.equal(a.hcCalls.length, 0, "an obsolete selection check cannot launch");
-});
-
-for (const [name, result] of [
-  ["failed", { code: 1, stdout: "", stderr: "old connection failed" }],
-  ["ancestor", compact("/ancestor")],
-  ["memory-free", compact("/project", { memory: false })],
-  ["successful", compact("/project")],
-]) {
-  test(`a late ${name} selection preflight preserves newer display and validates selection`, async () => {
-    const { a, pending } = await pendingPin();
-    await a.command("select");
-    assert.equal(pending.length, 1, "selection preflight is pending");
-    a.refresh();
-    assert.equal(pending.length, 2, "a later display refresh is pending");
-    pending[1](compact("/project", { title: "Recovered project" }));
-    await a.flush();
-    assert.equal(a.view.model.title, "Recovered project", "positive control: newer display installed");
-    pending[0](result);
-    await a.settle();
-    assert.equal(a.view.model?.title, "Recovered project", "obsolete preflight must not erase the newer model");
-    assert.equal(a.view.reason, null);
-    if (name === "successful") {
-      assert.equal(a.notes.length, 0);
-      assert.equal(a.hcCalls.length, 1, "a valid selection still launches");
-      const call = a.hcCalls[0];
-      assert.equal(call[call.indexOf("--cwd") + 1], "/project");
-    } else {
-      assert.equal(a.hcCalls.length, 0, "failed validation must refuse selection");
-      assert.equal(a.notes.length, 1, "selection refusal must not be silent");
-      assert.match(a.notes[0].body, /^Cannot select pinned tasks: Pinned tasks unavailable at \/project:/);
-    }
-  });
-}
-
-test("a successful remote selection survives the registered background poll", async () => {
-  const { a, pending } = await pendingPin("vps");
-  assert.equal(a.view.pin.machine, "vps");
-  assert.equal(a.view.busy, null);
-  await a.command("select");
-  assert.equal(pending.length, 1, "control: user selection started a preflight");
-  assert.equal(a.view.busy, null, "preflight does not reserve the remote poll slot");
-  a.poll();
-  assert.equal(pending.length, 2, "control: registered five-second timer starts a display load");
-  pending[0](compact("/project"));
-  await a.flush();
-  assert.equal(a.notes.length, 0);
-  assert.notEqual(a.view.busy, null, "display request is still pending at selection completion");
-  assert.equal(a.hcCalls.length, 1, "a healthy pinned project must open despite background polling");
-  const call = a.hcCalls[0];
-  assert.equal(call[call.indexOf("--cwd") + 1], "/project");
-  assert.equal(call[call.indexOf("--on") + 1], "vps");
-  pending[1](compact("/project")); await a.settle();
-  assert.equal(a.view.model.root, "/project", "control: display still works");
-});
-
-for (const machine of [null, "vps"]) {
-  for (const [failure, result] of [
-    ["transport failure", { code: 1, stdout: "", stderr: "obsolete transport failure" }],
-    ["ancestor memory", compact("/ancestor")],
-    ["missing memory", compact("/project", { memory: false })],
-  ]) {
-    test(`an older ${machine ?? "local"} selection with ${failure} cannot erase a newer successful validation`, async () => {
-      const { a, pending } = await pendingPin(machine);
-      await a.command("select");
-      await a.command("select");
-      assert.equal(pending.length, 2, "control: both commands start preflights");
-      pending[1](compact("/project"));
-      await a.flush();
-      assert.equal(a.hcCalls.length, 1, "control: newer preflight successfully launches selection");
-      assert.equal(a.view.model.root, "/project", "control: current display is healthy");
-      pending[0](result);
-      await a.settle();
-      assert.equal(a.view.model?.root, "/project", "older preflight must not erase the validated model");
-      assert.equal(a.view.reason, null);
-      assert.equal(a.hcCalls.length, 1, "the invalid older attempt never launches");
-      assert.equal(a.notes.length, 1, "the older attempt still reports its refusal");
-      assert.match(a.notes[0].body, /^Cannot select pinned tasks:/);
-      assert.equal(a.view.pin.machine, machine);
-    });
-  }
-}
-
 test("a report of the root reloads, and only a watch that stopped is asked for again at the next load", async () => {
   const a = await fixture();
   await a.settle();
@@ -589,26 +456,6 @@ test("a report of the root reloads, and only a watch that stopped is asked for a
     a.refresh(); await a.settle(); await a.settle();
     assert.equal(a.watched.length, watched + more, reason);
   }
-});
-
-test("a terminal that does not start says so", async () => {
-  const a = await fixture({ hc: () => Promise.reject(new Error("hc timed out")) });
-  await a.settle();
-  await a.view.select(a.cx);
-  assert.equal(a.overlays.length, 0);
-  assert.match(a.notes.at(-1)?.body ?? "no toast", /Could not start ot: hc timed out/);
-});
-
-test("a refused selection reads again, and an older read cannot hide the reason", async () => {
-  const { a, pending } = await pendingPin();
-  a.refresh();
-  await a.command("select");
-  assert.equal(pending.length, 2, "control: an older read and the check");
-  pending[1](compact("/")); await a.flush();
-  pending[0](compact("/project", { title: "before deletion" })); await a.flush();
-  pending[2](compact("/")); await a.flush();
-  assert.match(a.view.reason, /^Pinned tasks unavailable at/);
-  assert.equal(a.view.model, null);
 });
 
 test("under herdr-app check, init runs no ot and starts no timer", async () => {

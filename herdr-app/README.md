@@ -1,6 +1,6 @@
 # Herdr app personal layout
 
-This layout is the shipped `main` layout with local blocks: the org-tasks widget, which expands to a kanban board, with its button, local quota and system load. The [mod sources](mods/) are the authority for behaviour; the [design record](../design/log/2026-11-05-herdr-app-orch-mod.org) records the accepted contract.
+This layout is the shipped `main` layout with local blocks: the org-tasks widget, which expands to a task list or a kanban board, with its button, local quota and system load. The [mod sources](mods/) are the authority for behaviour; the [design record](../design/log/2026-11-05-herdr-app-orch-mod.org) records the accepted contract.
 
 ## Install and select
 
@@ -49,20 +49,55 @@ Each local `mod.json` keeps `"place": "none"`. With another value, the app docks
 The `org-tasks` block at the foot of the work column shows the selected task of the focused terminal's project: the task, its top-level parent, every STARTED subtask and the next pending one. With no selection it shows the status counts. The rows, their order, emphasis and counts come from `ot compact --format json` ([contract](../skills/org-tasks/scripts/docs/contract.md#ot-compact---width-n)); the mod only picks the project and draws the rows in theme colours.
 
 - Project :: when unpinned, the folder of the focused terminal, an agent's or a shell's, so a tab without an agent still shows its tasks. In a space on another machine, the folder is on that machine, and `ot` runs there. A terminal in a window or a layout block uses its own machine, which can differ from that of the space. A mod pane, a project without `TASKS.org` or a failed `ot` run shows a line that says so, never another project's tasks. Focusing another terminal switches the widget on the next one-second poll. A pane's folder is its foreground process's, so a folder change inside the focused terminal must hold for two polls before the widget switches.
-- Pin :: `org-tasks.pin`, or a click on the separate Following/Pinned indicator, toggles one pin for this widget. Pinning needs a successful displayed project with task memory and captures its resolved task root and machine, not the focused subfolder. The indicator shows Pinned and the location while pinned, or Following otherwise. The pin overrides focus across workspace, agent, task-browser and mod-pane changes. Display and selection run in that root on that machine. Unpinning immediately follows current focus. A missing root, missing task memory or unreachable machine shows unavailable and keeps the pin until you unpin; ancestor task memory is not substituted, and selection rechecks the pinned memory before it opens. Pins are session-only and local to each widget: a fresh widget or app restart starts unpinned.
+- Pin :: `org-tasks.pin`, or a click on the separate Following/Pinned indicator, toggles one pin for this widget. Pinning needs a successful displayed project with task memory and captures its resolved task root and machine, not the focused subfolder. The indicator shows Pinned and the location while pinned, or Following otherwise. The pin overrides focus across workspace, agent, task-browser and mod-pane changes. Display and selection run in that root on that machine. Unpinning immediately follows current focus. A missing root, missing task memory or unreachable machine shows unavailable and keeps the pin until you unpin; ancestor task memory is not substituted, and the task list reads the pinned memory itself. Pins are session-only and local to each widget: a fresh widget or app restart starts unpinned.
 - Refresh :: on changes to the task files that `ot compact` lists, through `watchFolder` on the project root that `ot` resolved, and every 30 seconds as a fallback. After a failed `ot` run, any change under that root reloads. An unpinned first run that fails has no root to watch and waits for the fallback. `watchFolder` sees only this computer, so a project on another machine reloads every 5 seconds instead; a poll is skipped while the previous run has not ended. When the app refuses a watch, such as for a tree of more than 4096 directories on Linux, only the 30-second fallback applies. The fallback also catches a change that lands between a read and the start of its watch.
-- Select :: `org-tasks.select` (or a click on the task area, separate from the pin indicator) runs `ot tui` in a detached `hc` terminal inside a dialog, with `hc run --on <machine>` for a space on another machine. `Esc` ends `ot`; the terminal is removed and the dialog closes.
+- Select :: `org-tasks.select`, or a click on the task area, opens the [task list](#task-list) in a dialog. The pin indicator and Expand are separate.
 - Toggle :: `layout.toggle:org-tasks` hides or shows the block. The app saves the state with the layout.
-- Key hint :: the title row shows the bound keys, right-justified and muted, such as `cmd-shift-t: select / cmd-shift-o: show/hide`, whether or not a task is selected. It uses no row of its own; in a narrow widget the title truncates first. The widget reads the live key table, including the effective `org-tasks.pin` key; an unbound action has no hint, and with no actions bound the hint does not show.
+- Key hint :: the title row shows the bound keys, right-justified and muted, such as `cmd-shift-t: select / cmd-shift-o: show/hide`, whether or not a task is selected. It uses no row of its own; in a narrow widget the title truncates first. The widget reads the live key table; an unbound action has no hint, and with no actions bound the hint does not show.
 - Size :: the compact widget resizes its block to the rows it shows with `layout.resize`. Layout props can name another block id: `{"mod": "org-tasks", "props": {"block": "my-tasks"}}`.
 
 The mod runs `~/.agents/skills/org-tasks/scripts/ot` by absolute path, not `ot` on `PATH`: an app started from the desktop session can have a `PATH` without the shell's additions, such as `~/.local/bin`. Layout props can name another executable for this computer: `{"mod": "org-tasks", "props": {"ot": "/path/to/ot"}}`. On another machine, Herdr runs `sh` there, which starts `$HOME/.agents/skills/org-tasks/scripts/ot` in that machine's home; that machine needs the dotagents skills and `bb`. When `ot` cannot start and its file is absent, the widget shows `ot not installed at <path>`, or `<machine>:<path>` for another machine, with a link to the [install-surfaces reference](../skills/herdr-orch/references/install-surfaces.md).
+
+## Task list
+
+The list shows all tasks of the project as a tree, with the details of the task at the cursor beside it, or below it when the view is narrower than 900 px. The rows, marks, facts and Markdown bodies come from `ot tree --format json` ([contract](../skills/org-tasks/scripts/docs/contract.md#ot-tree)), and every change is an `ot` command. It shows in two places:
+
+- Popover :: `org-tasks.select` opens it in a dialog, or closes an open one. So do Esc, Close and a click beside it. It is a second copy of the mod with the layout prop `part` set to `popover`, and it stays on the project that it was opened for. Dock closes it and shows the list in the widget.
+- Widget :: `org-tasks.tree`, or List in the title row, expands the widget to the list, in place of the board and with the same height. Pop out opens the popover. Expand opens the view, List or Board, that was used last; the app keeps it in `shared.json` under `org-tasks.view`. As for the board, `org-tasks.tree` also shows a hidden widget; `org-tasks.select` opens nothing while the widget is hidden.
+
+The list opens with the cursor on the selected task and only that task's parents expanded. A reload keeps the cursor on its task. While the view has the keyboard, the cursor's row has an accent mark at its left, and these keys work; they are those of `ot tui`, apart from Move, Enter on a confirmation, and Esc. Tab is the app's own key and takes the keyboard from the list:
+
+| Key | Effect |
+|---|---|
+| `j`, `k`, down, up | Move the cursor |
+| Enter, Space | Expand or collapse |
+| `ctrl-d`, `ctrl-u` | Scroll the details |
+| `l`, `h`, right, left | Next or previous status |
+| `shift-right`, `shift-left` | Next or previous priority |
+| `s` | Select, or deselect the selected task |
+| `n`, `N` | New sibling, new child |
+| `r` | Retitle |
+| `m` | Move: go to another task, then `b` before it, `a` after it or `i` inside it |
+| `D` | Remove: the foot row says what goes with the task, and `D` or Enter confirms |
+| `A` | Archive |
+| `P`, `U` | Publish, unpublish |
+| `e`, `p` | Edit the task, or its plan; `p` creates a plan when the task has none |
+| `J` | Open the linked issues |
+| `b` | Show the board in the widget |
+| Esc | Cancel a prompt, a confirmation or a move, else close the popover or collapse the widget |
+
+- Keyboard :: the view has the keyboard after a command or a click opens it, and after a click in it. Closing or collapsing it gives the keyboard back to the terminal.
+- Changes :: they use the queue of the board, one `ot` at a time for each project. A row with an unfinished command is faint and takes no other command, except steps of status and priority. Two tasks with one id, or a task without an id, take no command, because `ot` cannot name them.
+- Editor :: `ot edit` runs in a detached `hc` terminal inside a dialog, with `hc run --on <machine>` for a project on another machine, and uses that machine's `$OT_EDITOR` or `$EDITOR`. The dialog closes when the editor ends, and the list reads again.
+- Links :: a web link opens in the browser, `task:` moves the cursor to that task, and `file:` opens in the editor.
+
+A move to another section stays in `ot move` and `ot tui`.
 
 ## Task board
 
 The board shows each top-level task of the project as a card, in one column for each status. The columns, cards, order, counts, progress and what can be archived come from `ot board --format json` ([contract](../skills/org-tasks/scripts/docs/contract.md)). It is the expanded view of the task widget, so it has the same project, pin, refresh, other machines and `ot` path. The Board button is a second copy of the mod, with the layout prop `part` set to `button`.
 
-- Expand and collapse :: Expand or Collapse in the widget's title row, the Board button, `org-tasks.board`, or the palette. The button is highlighted while the board shows. `org-tasks.board` also shows a hidden widget, through the button's copy, because the app sends no command to a hidden one; `org-tasks.select` and `org-tasks.pin` do nothing then. A pull of more than 48 px on the compact widget's top border expands it too. A hidden widget reads nothing and holds no folder watch; it reloads when it shows. Hiding it ends a drag, but not the changes that you made before.
+- Expand and collapse :: Expand, Board or Collapse in the widget's title row, the Board button, `org-tasks.board`, or the palette. The button is highlighted while the board shows. `org-tasks.board` also shows a hidden widget, through the button's copy, because the app sends no command to a hidden one; `org-tasks.select` and `org-tasks.pin` do nothing then. A pull of more than 48 px on the compact widget's top border expands it too. A hidden widget reads nothing and holds no folder watch; it reloads when it shows. Hiding it ends a drag, but not the changes that you made before.
 - Height :: drag the board's top border. The height is a share of the space that the panes and the board have together, half at first. The mod keeps one share for a portrait window and one for a landscape window, in the app's `shared.json` under `org-tasks.board-shares`, so it survives a collapse, a turn of the window and an app restart. A board that you dragged almost shut opens again at 15%.
 - Overflow :: each column scrolls. The board scrolls sideways when it is narrower than five columns of 160 px.
 - Move :: drag a card to another column. The board runs `ot status <id> <STATUS>`. A release outside a column, or on the card's own column, changes nothing. A card with an unfinished command cannot be dragged. The changes of one project run one after another, because two `ot` commands that change one file at the same time can lose a change; `ot` has no lock against other programs. The end of the app drops the changes that still wait.
@@ -78,6 +113,8 @@ Known limit: on Linux and Windows with client-drawn window buttons, the shipped 
 1. Once, run `npm ci --ignore-scripts` in the repository root. The build also needs Java for the first download of the Clojure libraries that [deps.edn](deps.edn) pins.
 2. After you change a source, run `bb scripts/herdr-app-build.bb` and commit `main.js` with the source. `bb scripts/herdr-app-build.bb check` fails when they differ, and `bb test` runs it.
 
+The mod shares [browser.cljc](../skills/org-tasks/scripts/src/org_tasks/browser.cljc) with `ot tui`: the visible rows, the cursor, the prompts, the pure actions and the key table of the task list. The build compiles it too, so a change of that file needs a new `main.js`, and `check` covers it. `ot` runs the same file in Babashka. One set of scenarios, [scenarios.json](../skills/org-tasks/scripts/test/fixtures/browser/scenarios.json), runs in both. In shared code a map or set is not callable; use `get` and `contains?`.
+
 | Namespace | Contents |
 |---|---|
 | `herdr.clj.core` | The generic part, for any mod: the `Mod` base class with its timers, commands and updates, the Replicant renderer, common effects and event data, the tab-row button |
@@ -85,6 +122,9 @@ Known limit: on Linux and Windows with client-drawn window buttons, the shipped 
 | `cormacc.org-tasks.actions` | Pure Nexus actions: state to more actions |
 | `cormacc.org-tasks.effects` | The calls to `ot`, the folder watch and the saved heights |
 | `cormacc.org-tasks.view` | Pure functions from the state to hiccup |
+| `cormacc.org-tasks.tree` | Pure actions of the task list, in addition to the shared ones |
+| `cormacc.org-tasks.tree-view` | The hiccup of the task list |
+| `org-tasks.browser`, in `skills/org-tasks` | What the task list has in common with `ot tui` |
 | `cormacc.org-tasks.model` | Pure rules that the others share |
 
 `herdr.clj.core` must not know a mod: put what only org-tasks needs in `cormacc.org-tasks`. A test fails when `herdr.clj.core` requires or names it. The docstring of `herdr.clj.core` describes how to define a mod.
@@ -95,12 +135,12 @@ In Squint a keyword is a string, so `[:tag "x"]` and `["tag" "x"]` are the same 
 
 ## Key bindings
 
-Activation links the platform's key table as `keys.json`. It binds `org-tasks.pin`, `org-tasks.select`, `layout.toggle:org-tasks` and `org-tasks.board`; `org-tasks.select` and `layout.toggle:org-tasks` match `prefix+t` and `prefix+ctrl+o` in the terminal Herdr plugin:
+Activation links the platform's key table as `keys.json`. It binds `org-tasks.pin`, `org-tasks.select`, `layout.toggle:org-tasks`, `org-tasks.board` and `org-tasks.tree`; `org-tasks.select` and `layout.toggle:org-tasks` match `prefix+t` and `prefix+ctrl+o` in the terminal Herdr plugin:
 
-| Platform | Key table | `org-tasks.select` | `org-tasks.pin` | `layout.toggle:org-tasks` | `org-tasks.board` |
-|---|---|---|---|---|---|
-| macOS | [keys.darwin.json](keys.darwin.json) | `cmd-shift-t` | `cmd-alt-t` | `cmd-shift-o` | `cmd-alt-k` |
-| Linux | [keys.linux.json](keys.linux.json) | `ctrl-alt-t` | `ctrl-alt-p` | `ctrl-alt-shift-t` | `ctrl-alt-shift-k` |
+| Platform | Key table | `org-tasks.select` | `org-tasks.pin` | `layout.toggle:org-tasks` | `org-tasks.board` | `org-tasks.tree` |
+|---|---|---|---|---|---|---|
+| macOS | [keys.darwin.json](keys.darwin.json) | `cmd-shift-t` | `cmd-alt-t` | `cmd-shift-o` | `cmd-alt-k` | `cmd-alt-l` |
+| Linux | [keys.linux.json](keys.linux.json) | `ctrl-alt-t` | `ctrl-alt-p` | `ctrl-alt-shift-t` | `ctrl-alt-shift-k` | `ctrl-alt-shift-l` |
 
 Linux does not use the `ctrl-shift-` forms of the macOS keys: the app's Linux defaults bind `ctrl-shift-t` to `tab.new` and `ctrl-shift-o` to `pane.split:right`. The `ctrl-alt-` chords leave `M-t` in readline and Emacs free, but `ctrl-alt-t` and `ctrl-alt-p` take `C-M-t` and `C-M-p` from terminal Emacs. The show and hide chords add `shift`, so they do not take `C-M-k` (`kill-sexp`). The link is out-of-store, so key changes made in the app appear here for review. The app writes a default `keys.json` whenever the file is missing, so activation replaces a plain file at that path with the link to the tracked file, without a backup; a foreign symlink still fails activation.
 
@@ -119,7 +159,7 @@ A key can name only an app command, and `mod.open` takes only a mod name, so eac
 
 ## Refresh and limits
 
-The widgets run no command under `herdr-app check`. While the window is hidden (`window().visible` is false), their timers skip their commands; when the window shows again, each widget runs one catch-up refresh. On Wayland, `visible` stays true unless the compositor reports the window as suspended. The palette lists `Org tasks: select a task`, `Org tasks: pin or follow the project`, `Org tasks: show or hide the widget`, `Org tasks: expand or collapse the board`, `Quota: show details` and `Quota: refresh`.
+The widgets run no command under `herdr-app check`. While the window is hidden (`window().visible` is false), their timers skip their commands; when the window shows again, each widget runs one catch-up refresh. On Wayland, `visible` stays true unless the compositor reports the window as suspended. The palette lists `Org tasks: show the task list in a dialog`, `Org tasks: pin or follow the project`, `Org tasks: show or hide the widget`, `Org tasks: show or hide the task list in the widget`, `Org tasks: expand or collapse the board`, `Quota: show details` and `Quota: refresh`.
 
 Quota refresh starts on display, repeats every 60 seconds, and shares an in-flight request with the Refresh action. A failed request marks the last successful snapshot stale immediately; the popup shows its age and a safe failure category. After five minutes without a successful request, it shows unavailable instead. The mod passes the app's 30-second command limit explicitly. If a request has not settled after 35 seconds, the next refresh abandons it and starts a new command, and a late result from the abandoned request is ignored. The collector reads accounts in sequence, so many slow account reads can reach this limit; the UI then reports a failed or timed-out request, not partial numeric evidence.
 

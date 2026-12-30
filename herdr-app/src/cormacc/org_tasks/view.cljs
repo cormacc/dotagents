@@ -4,16 +4,18 @@
   (:require [clojure.string :as str]
             [cormacc.org-tasks.actions :as actions]
             [cormacc.org-tasks.model :as m]
+            [cormacc.org-tasks.tree-view :as tree-view]
             [herdr.clj.core :as core]))
 
-(defn- mode-control [{:keys [theme]} {:keys [expanded]}]
-  [:div {:id "org-tasks-mode" :flex-none true :px 6 :rounded 5 :cursor-pointer true
-         :text-color (:muted theme) :hover {:bg (:hover theme) :text-color (:foreground theme)}
-         :tooltip (if expanded "Show the selected task only" "Show the kanban board")
+(defn- title-control [{:keys [theme]} id label tooltip actions & [active]]
+  [:div {:id id :flex-none true :px 6 :rounded 5 :cursor-pointer true
+         :bg (when active (:selected theme))
+         :text-color (if active (:foreground theme) (:muted theme))
+         :hover {:bg (:hover theme) :text-color (:foreground theme)}
+         :tooltip tooltip
          ;; The rows around it answer a click too.
-         :on {:mouse-down [[:event/stop]]
-              :click [[:host/run "org-tasks.board"]]}}
-   (if expanded "Collapse" "Expand")])
+         :on {:mouse-down [[:event/stop]] :click actions}}
+   label])
 
 ;; Compact rows
 
@@ -65,7 +67,7 @@
        [:h-flex {:id "org-tasks-title" :w-full true :gap 8 :text-size 11}
         [:div {:min-w 0 :flex-1 true :truncate true :text-color (:dim theme)} (or (:title model) "Tasks")]
         (when key-hint [:div {:id "org-tasks-hint" :flex-none true :text-color (:muted theme)} key-hint])
-        (mode-control env state)]
+        (title-control env "org-tasks-mode" "Expand" "Show the board or the list" [[:view/open]])]
        (compact-lines theme state)]]]))
 
 ;; Board
@@ -127,19 +129,26 @@
    [:v-flex {:id (str "cards-" status) :flex-1 true :min-h 0 :px 6 :pb 8 :gap 6 :scroll-y {:mode "hover"}}
     (map #(card-view theme project state %) cards)]])
 
-(defn- board-title [{:keys [theme] :as env} {:keys [model pin machine] :as state}]
-  [:h-flex {:flex-none true :h m/title-height :px 10 :gap 8 :items-center true :text-size 11.5
-            :text-color (:muted theme)}
+(defn- title-row
+  "The first row of the expanded widget and of the popover."
+  [{:keys [theme] :as env} {:keys [mode model pin machine popover] :as state}]
+  [:h-flex {:id "org-tasks-title-row" :flex-none true :h m/title-height :px 10 :gap 8
+            :items-center true :text-size 11.5 :text-color (:muted theme)}
    [:div {:min-w 0 :flex-1 true :truncate true}
-    (str (or (:title model) "Board") (when machine (str " on " machine)))]
-   [:div {:id "org-kanban-pin" :flex-none true :px 6 :rounded 5 :cursor-pointer true
-          :text-color (if pin (:foreground theme) (:muted theme)) :hover {:bg (:hover theme)}
-          :tooltip (if pin
-                     (str "Pinned to " (m/where state) ". Click to follow the focused terminal.")
-                     "Click to pin this project.")
-          :on {:click [[:project/toggle-pin]]}}
-    (if pin "Pinned" "Following")]
-   (mode-control env state)])
+    (str (or (:title model) "Tasks") (when machine (str " on " machine)))]
+   (if popover
+     (list (title-control env "org-tasks-dock" "Dock" "Show the list in the widget" [[:popover/dock "tree"]])
+           (title-control env "org-tasks-close" "Close" "Close the list" [[:popover/close]]))
+     (list (title-control env "org-tasks-tree" "List" "Show the task list" [[:view/open "tree"]] (= "tree" mode))
+           (title-control env "org-tasks-board" "Board" "Show the kanban board" [[:view/open "board"]] (= "board" mode))
+           (title-control env "org-kanban-pin" (if pin "Pinned" "Following")
+                          (if pin
+                            (str "Pinned to " (m/where state) ". Click to follow the focused terminal.")
+                            "Click to pin this project.")
+                          [[:project/toggle-pin]])
+           (when (= "tree" mode)
+             (title-control env "org-tasks-pop-out" "Pop out" "Show the list in a dialog" [[:popover/toggle]]))
+           (title-control env "org-tasks-mode" "Collapse" "Show the selected task only" [[:view/collapse]])))])
 
 (defn- ghost
   "The dragged title, beside the pointer on the side that has more room: the block
@@ -167,7 +176,7 @@
                     ;; Only a drag needs the pointer, which moves all the time.
                     drag (assoc :window-mouse-move [[:board/move [:board/pointer]]]
                                 :window-mouse-up [[:board/release [:board/pointer]]]))}
-     (board-title env state)
+     (title-row env state)
      (if message
        [:div {:px 10 :text-color (:muted theme)} message]
        [:div {:id "org-kanban-columns" :flex-1 true :min-h 0 :w-full true :scroll-x {:handle scroll}}
@@ -181,15 +190,16 @@
         "Archive"])
      (when (:at drag) (ghost theme state))]))
 
-(defn widget [env state scroll]
-  (if (:expanded state)
-    (board env state scroll)
+(defn widget [env {:keys [mode] :as state} {:keys [scroll] :as system}]
+  (case mode
+    "tree" (tree-view/tree env state system (title-row env state))
+    "board" (board env state scroll)
     (compact env state)))
 
 (defn button
   "The tab-row button that expands the widget to its board."
-  [{:keys [theme size shown]}]
+  [{:keys [theme size shown view]}]
   (core/tab-button theme {:id "org-kanban-button" :label "Board" :tooltip "Org tasks board"
                           :icon "mods/org-tasks/board.svg"
-                          :active (and shown (some? (:weight size)))
+                          :active (and shown (some? (:weight size)) (= "board" view))
                           :actions [[:host/run "org-tasks.board"]]}))

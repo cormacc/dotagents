@@ -150,6 +150,7 @@
 (def ^:private hinted-actions
   [["org-tasks.select" "select"]
    ["org-tasks.pin" "pin"]
+   ["org-tasks.tree" "list"]
    ["org-tasks.board" "board"]
    ["layout.toggle:org-tasks" "show/hide"]])
 
@@ -170,8 +171,8 @@
   (+ (js/Math.ceil (/ height (or zoom 1))) (* 2 pad)))
 
 (defn expanded?
-  "The widget's block has a weight while it shows the board, and the px of its rows
-  while it is compact. The layout keeps the mode, so a restart restores it."
+  "The widget's block has a weight while it shows the board or the list, and the px of
+  its rows while it is compact. The layout keeps the mode, so a restart restores it."
   [layout id]
   (some? (-> (core/find-node layout id) :size :weight)))
 
@@ -245,6 +246,67 @@
     (not (and (:memory model) (:columns model))) []
     (empty? writes) (:columns model)
     :else (arrange (:columns model) #(write-of state %))))
+
+;; List
+
+(defn rows
+  "The rows of an `ot tree` model as `org-tasks.browser` reads them. Two tasks can have
+  one id, so the key of a row is its `:id`; `ot` can find only a task whose id is its
+  key."
+  [model]
+  (mapv (fn [{:keys [id key parentKey] :as row}]
+          (assoc row :id key :parentId parentKey :addressable (= id key)))
+        (:rows model)))
+
+(defn row [{:keys [tasks]} id]
+  (first (filter #(= id (:id %)) tasks)))
+
+(defn command-args
+  "The arguments of the `ot` command CMD with OPTS, the options of its handler. A
+  title can start with a dash, so the words come after a `--`."
+  [cmd {:keys [id summary] :as opts}]
+  (-> (if (= "record-create" cmd) ["record" "create"] [cmd])
+      (into (mapcat (fn [[k v]] (if (true? v) [(str "--" k)] [(str "--" k) v])))
+            (dissoc opts :id :summary))
+      (conj "--")
+      (into (filter some? [id summary]))))
+
+(defn at-root
+  "ARGS of `ot` for exactly the project ROOT. Without `--root`, `ot` changes a parent
+  project when this one is gone."
+  [args root]
+  (let [[options words] (split-with #(not= "--" %) args)]
+    (vec (concat options ["--root" root "--format" "json"] words))))
+
+(defn command-text
+  "What a command does, for `Cannot ...`."
+  [cmd summary]
+  (str (case cmd
+         "status" "change the status of"
+         "priority" "change the priority of"
+         "record-create" "create a plan for"
+         cmd)
+       " \"" summary "\""))
+
+(defn link-url
+  "The address of a link in a body. `ot` encodes the characters that Markdown does not
+  take there, and only the browser decodes them."
+  [url]
+  (if (str/starts-with? url "http")
+    url
+    (.replace url (js/RegExp. "%(20|09|3C|3E)" "g") js/decodeURIComponent)))
+
+(defn- amount [n noun]
+  (str n " " noun (when (not= 1 n) "s")))
+
+(defn impact
+  "What an `ot remove --dry-run` result says that goes with the task."
+  [{:keys [subtree uncheckedCriteria inboundBlockers]}]
+  (->> [(amount (count subtree) "task")
+        (when (seq uncheckedCriteria) (amount (count uncheckedCriteria) "unchecked item"))
+        (when (seq inboundBlockers) (amount (count inboundBlockers) "blocker link"))]
+       (filter some?)
+       (str/join ", ")))
 
 (defn find-card
   "`{:status :card}` of the first card ID in COLUMNS, or nil."

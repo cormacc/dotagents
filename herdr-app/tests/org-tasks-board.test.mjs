@@ -19,7 +19,7 @@ const layoutWith = (hidden, size = { weight: 1 }) => ({ id: "root", children: [{
 const block = layout => layout.children[0].children[1];
 // Do what the app does with the mod's resize and show commands.
 const apply = (layout, runs) => {
-  for (const [name, { px, weight }] of runs.splice(0)) {
+  for (const [name, { px, weight } = {}] of runs.splice(0)) {
     if (name === "layout.resize") block(layout).size = weight === undefined ? { px } : { weight };
     if (name === "layout.show") block(layout).hidden = false;
   }
@@ -66,7 +66,7 @@ async function board(f, { machine = null, size = SIZE, dir = null, ...opts } = {
         return out;
       },
       highlighted: () => (a.render(), a.elements.filter(e => e.operations.some(o => o[0] === "bg" && o[1] === "#dddddd"))
-        .map(e => e.operations.find(o => o[0] === "id")?.[1])),
+        .map(e => e.operations.find(o => o[0] === "id")?.[1]).filter(id => id !== "org-tasks-board")),
       calls: () => a.execCalls.map(c => (c[0] === "sh" ? c[1].slice(3) : c[1]).join(" ").replace(` --root ${dir}`, "").replace(" --format json", "")),
       file: () => readFileSync(join(dir, "TASKS.org"), "utf8"),
     };
@@ -430,6 +430,10 @@ test("the button expands the widget and is highlighted while the board shows", a
   assert.deepEqual(a.runs.map(r => r[0]), ["org-tasks.board"]);
   block(layout).size = { weight: 1 };
   assert.equal(lit(), true);
+  a.sharedState["org-tasks.view"] = "tree";
+  assert.equal(lit(), false, "the widget shows the list");
+  a.sharedState["org-tasks.view"] = "board";
+  assert.equal(lit(), true);
   block(layout).hidden = true;
   assert.equal(lit(), false);
   assert.equal(a.timers.length + a.execCalls.length, 0);
@@ -447,13 +451,15 @@ test("org-tasks.board expands, collapses, and shows a hidden widget expanded", (
 }));
 
 test("the button copy opens a hidden widget, which gets no command, and else leaves the command to it", async () => {
-  for (const size of [{ px: 64 }, { weight: 1 }]) {
+  for (const size of [{ px: 64 }, { weight: 1 }]) for (const command of ["board", "tree"]) {
     const layout = layoutWith(true, size);
     const a = await app({ props: { part: "button" }, layout, focus: () => null, panes: () => [] });
-    await a.command("board");
+    await a.command(command);
+    assert.deepEqual(a.runs.map(r => r[0]).filter(n => n.startsWith("org")), command === "tree" ? ["org-tasks.focus"] : []);
     apply(layout, a.runs);
     assert.deepEqual([JSON.stringify(block(layout).size), block(layout).hidden], ['{"weight":1}', false]);
-    await a.command("board");
+    assert.equal(a.sharedState["org-tasks.view"], command);
+    await a.command(command);
     assert.deepEqual(a.runs, []);
   }
 });
@@ -495,7 +501,7 @@ test("a dragged height is kept for each window shape and through a collapse", ()
   b.setViewport({ width: 900, height: 1600 });
   // The old height can show for more than one draw after the turn.
   for (let i = 0; i < 2; i++) { b.render(); await b.flush(); }
-  assert.deepEqual(Object.values(b.sharedState).map(s => s.portrait), [undefined]);
+  assert.deepEqual([b.sharedState["org-tasks.board-shares"]].map(s => s.portrait), [undefined]);
   await step();
   assert.equal(share(), 50, "portrait has its own height");
   await drag(0.8);
@@ -504,7 +510,7 @@ test("a dragged height is kept for each window shape and through a collapse", ()
   assert.equal(share(), 70);
   for (let i = 0; i < 2; i++) { await b.command("board"); await step(); }
   assert.equal(share(), 70, "after a collapse");
-  assert.deepEqual(Object.values(b.sharedState).map(s => [Math.round(100 * s.portrait), Math.round(100 * s.landscape)]), [[40, 70]]);
+  assert.deepEqual([b.sharedState["org-tasks.board-shares"]].map(s => [Math.round(100 * s.portrait), Math.round(100 * s.landscape)]), [[40, 70]]);
 }));
 
 test("a drag of the compact border opens the board past a threshold and else springs back", async () => {

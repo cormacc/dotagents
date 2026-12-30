@@ -1,28 +1,50 @@
 (ns cormacc.org-tasks.effects
-  "What the org-tasks actions do to the app and to `ot`. In addition to the keys of
-  `herdr.clj.core`, the system has `:scroll` (the board's ScrollHandle) and `:watch`
-  (an atom with the pending folder watch)."
-  (:require ["herdr" :refer [exec home layout notify props readTextFile setShared shared watchFolder]]
+  "What the org-tasks actions do to the app and to `ot`, with the `system` below in
+  addition to the keys of `herdr.clj.core`."
+  (:require ["gpui-base" :refer [InputState ScrollHandle]]
+            ["herdr" :refer [closeOverlay exec focused home layout notify openOverlay props
+                             readTextFile setShared shared watchFolder]]
             [clojure.string :as str]
             [cormacc.org-tasks.model :as m]
             [herdr.clj.core :as core]))
 
-;; The board's share of the height for each window shape, kept across restarts.
+;; What is kept across restarts: the widget's share of the height for each window
+;; shape, and the view that it last had.
 (def ^:private shares-key "org-tasks.board-shares")
+(def ^:private view-key "org-tasks.view")
+
+;; The overlay ID of the open popover. All copies of the mod share this module, and
+;; an app restart starts it again, as it closes the popover.
+(def ^:private popover (atom nil))
+
+(defn system
+  "The board's ScrollHandle, the pending folder watch, and for the list its keyboard
+  focus, the prompt's text and the ScrollHandles of the rows and of the details."
+  [cx dispatch!]
+  (let [input (.new InputState {})]
+    (.on input "submit" (fn [_ cx] (dispatch! cx [[:prompt/submit [:prompt/text]]])))
+    {:scroll (.new ScrollHandle) :watch (atom nil)
+     :keyboard (.focus_handle cx) :input input
+     :rows-scroll (.new ScrollHandle) :details-scroll (.new ScrollHandle)}))
 
 (defn- block [] (or (:block (props)) "org-tasks"))
+(defn- last-view [] (if (= "tree" (shared view-key)) "tree" "board"))
 
 (defn host
   "What the actions need of the app, in addition to `herdr.clj.core/snapshot`."
   []
-  {:block (block) :shares (shared shares-key)})
+  {:block (block) :shares (shared shares-key) :view (last-view) :popover (some? @popover)
+   :ot (:ot (props))})
 
 (defn environment
   "What the view or `:layout/sync` depends on, in addition to `herdr.clj.core/environment`."
   []
   (let [layout (layout) block (block)
         size (fn [id] (:size (core/find-node layout id)))]
-    {:size (size block) :body (size "work-body") :shown (core/node-shown? layout block)}))
+    {:size (size block) :body (size "work-body") :shown (core/node-shown? layout block)
+     :view (last-view)
+     ;; It shows when an editor's dialog closes.
+     :terminal (:terminal (focused))}))
 
 ;; Layout props may name the local `ot` executable. The default is the
 ;; home-installed skill script by absolute path, like the quota mod's `oh`: a
@@ -66,12 +88,53 @@
                  (let [result (js-await (run-ot args dir machine))]
                    (dispatch! cx [[action (assoc request :result result)]]))))))
 
-(defn- open-tui [ctx _ args dir machine]
+(defn- edit [ctx {:keys [dispatch!]} args dir machine]
   (core/task! ctx
-    (^:async fn [_]
-      (let [argv (if machine (flatten (m/remote-ot args)) (into [(local-ot)] args))]
-        (when-some [error (js-await (core/open-terminal! argv dir machine))]
+    (^:async fn [cx]
+      (let [argv (if machine (flatten (m/remote-ot args)) (into [(local-ot)] args))
+            {:keys [terminal error]} (js-await (core/open-terminal! argv dir machine))]
+        (if terminal
+          (dispatch! cx [[:state/merge {:editor {:terminal terminal :seen false}}]])
           (notify {:title "Org tasks" :level "error" :body (str "Could not start ot: " error)}))))))
+
+(defn- open-popover
+  "`openOverlay` returns before the popover starts, so a second command cannot open
+  another. The popover is a layout, because the app takes Esc from a dialog of one mod,
+  and Esc must end a prompt first."
+  [_ _ data]
+  (reset! popover
+          (openOverlay {:kind "dialog" :width 0.8 :height 0.8
+                        :layout {:type "block"
+                                 :content {:mod "org-tasks" :props (assoc data :part "popover")}}})))
+
+(defn- close-popover [_ _]
+  (closeOverlay (or @popover (:overlay (props))))
+  (reset! popover nil))
+
+(defn popover-shown
+  "A new version of the mod's source starts this module again under an open popover."
+  []
+  (reset! popover (:overlay (props))))
+
+(defn popover-gone
+  "Esc and a click beside it can close the popover without an action."
+  []
+  (reset! popover nil))
+
+(defn- open-prompt [_ {:keys [input]} text]
+  (.set_value input text)
+  (.set_selected_range input {:start 0 :end (count text)})
+  (.focus input))
+
+(defn- scroll-details
+  "A ScrollHandle can only show a child, so the details have a marker as their first
+  child: put it where the view must reach, for `:details/show`."
+  [_ {:keys [state details-scroll]} delta]
+  (let [top (:y (.offset details-scroll))
+        height (:height (.viewport_size details-scroll))
+        end (:height (.content_size details-scroll))
+        at (if (neg? delta) (+ top delta) (min (+ top height delta) end))]
+    (swap! state merge {:details-scroll (max 0 (dec at)) :show-details true})))
 
 (defn- cancel-watch [_ {:keys [watch]}]
   (when-let [^js pending @watch]
@@ -102,13 +165,23 @@
 (def registry
   {:host/share (fn [_ _ shape share]
                  (setShared shares-key (assoc (or (shared shares-key) {}) shape share)))
+   :host/keep-view (fn [_ _ view] (setShared view-key view))
    :ot/load (run-ot-then :project/loaded)
-   :ot/check (run-ot-then :select/checked)
    :ot/write (run-ot-then :card/written)
-   :tui/open open-tui
+   :ot/preview (run-ot-then :remove/previewed)
+   :edit/open edit
+   :popover/open open-popover
+   :popover/close close-popover
+   :keyboard/take (fn [_ {:keys [keyboard]}] (.focus keyboard))
+   :prompt/open open-prompt
+   :rows/show (fn [_ {:keys [rows-scroll]} index] (.scroll_to_item rows-scroll index))
+   :details/scroll scroll-details
+   :details/show (fn [_ {:keys [details-scroll]}] (.scroll_to_item details-scroll 0))
    :watch/run run-watch
    :watch/cancel cancel-watch})
 
 (def placeholders
-  {:board/pointer (fn [{:keys [event scroll]}]
+  {:event/link (fn [{:keys [event]}] (m/link-url event))
+   :prompt/text (fn [{:keys [input]}] (.value input))
+   :board/pointer (fn [{:keys [event scroll]}]
                     (assoc (core/pointer event) :scrolled (:x (.offset ^js scroll))))})
