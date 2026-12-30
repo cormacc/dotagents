@@ -8,7 +8,8 @@ import {
   truncateHead,
 } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import type { SessionEvalOptions, SessionEvalResult } from "../nrepl-client";
+import { closeCutOff } from "../delimiters";
+import { type SessionEvalOptions, type SessionEvalResult, VALUE_QUOTA } from "../nrepl-client";
 
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
@@ -19,7 +20,7 @@ export function createEvalTool(runEval: SessionEval) {
     name: "clojure_eval",
     label: "Clojure Eval",
     description:
-      "Evaluate Clojure code via nREPL in a persistent session. Each host and port keeps one session for this pi session, so the current namespace, *1, *e, set! bindings, and a shadow-cljs CLJS REPL selection persist between calls. Requires an existing nREPL server (see clojure_find_nrepl_port to find one). Output is limited to pi's standard 2000 lines or 50KB.",
+      "Evaluate Clojure code via nREPL in a persistent session. Each host and port keeps one session for this pi session, so the current namespace, *1, *e, set! bindings, and a shadow-cljs CLJS REPL selection persist between calls. Requires an existing nREPL server (see clojure_find_nrepl_port to find one). Code that lacks only its last closing delimiters is completed; other unbalanced code is not evaluated. Each value is limited to 16,000 characters, and output to pi's standard 2000 lines or 50KB.",
     promptSnippet: "Evaluate Clojure code in a persistent nREPL session",
     parameters: Type.Object({
       code: Type.String({ description: "Clojure code to evaluate" }),
@@ -46,10 +47,12 @@ export function createEvalTool(runEval: SessionEval) {
 
     async execute(_toolCallId, params, signal, _onUpdate, _ctx) {
       try {
+        const closed = closeCutOff(params.code);
+        if ("refused" in closed) throw new Error(`nothing was evaluated, because ${closed.refused}`);
         const result = await runEval({
           host: params.host ?? "localhost",
           port: params.port,
-          code: params.code,
+          code: closed.code,
           ns: params.ns,
           reset: params.reset,
           timeout: params.timeout,
@@ -57,10 +60,12 @@ export function createEvalTool(runEval: SessionEval) {
         });
 
         const lines: string[] = [];
+        if (closed.added) lines.push(`[The code was cut off. Added \`${closed.added}\` at its end before evaluation.]`);
         if (result.sessionStatus === "replaced") {
           lines.push("[The previous nREPL session no longer exists, for example after a server restart. This evaluation used a new session, so earlier session state is lost.]");
         }
         if (result.vals.length > 0) lines.push(`=> ${result.vals.join("\n=> ")}`);
+        if (result.truncated) lines.push(`[A value was cut at ${VALUE_QUOTA} characters.]`);
         if (result.out) lines.push(`stdout: ${result.out}`);
         if (result.err) lines.push(`stderr: ${result.err}`);
         if (lines.length === 0) lines.push("No output (nil or empty)");

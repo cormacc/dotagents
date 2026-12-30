@@ -11,7 +11,8 @@ declare module "parinfer" {
   }
 
   interface ParinferResult {
-    text: string | undefined;
+    text: string;
+    success: boolean;
     cursorX?: number;
     cursorLine?: number;
     tabStops?: Array<{ x: number; lineNo: number }>;

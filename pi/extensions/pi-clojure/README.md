@@ -11,7 +11,7 @@ repository, not an npm package, is the maintained source.
 | --- | --- |
 | `clojure_find_nrepl_port` | Finds an nREPL port from project port files or common defaults. Each probe has a five-second budget. |
 | `clojure_eval` | Evaluates Clojure code in a persistent session on an existing nREPL server. |
-| `clojure_paren_repair` | Checks or repairs delimiters in a Clojure-family source string with parinfer. |
+| `clojure_paren_repair` | Checks or repairs delimiters in a Clojure-family source string from its indentation. |
 
 There are no slash commands or default keybindings.
 
@@ -46,6 +46,13 @@ the stored sessions on their servers.
   the interrupt, for at most 1 s, and fails after that. JVM nREPL 1.3.1 ignored
   an interrupt when the connection closed directly after it, and lost an eval
   that was queued behind the interrupted one; Babashka 1.13.226 did neither.
+- Code that lacks only its last closing delimiters is completed before
+  evaluation, and the result says what was added. Other code with unbalanced
+  delimiters is refused with the position of the fault, and nothing is evaluated.
+- Each value is cut at 16,000 characters, so an infinite sequence returns. The
+  limit is the nREPL print `quota` of the request. It does not change
+  `*print-length*`, because that would also cut what the evaluated code prints or
+  writes to a file. A server without support for the quota ignores it.
 - Other callers of `evalExpr` (`clojure_find_nrepl_port` and the `dataspex`
   extension) send one eval without a session. The server evaluates it in a
   throwaway session, so no session remains afterwards.
@@ -67,6 +74,15 @@ than the five-second validation budget.
 Accepts `code` and an optional `check` flag. It repairs strings only; it does
 not edit files. Repaired output uses the same
 2000-line/50KB bounds as evaluation output.
+
+Only the top-level forms that do not read are changed. A form extends from one
+line with an unindented opener to the next. The tool refuses a missing quote, and
+a repair that would both add and remove closers on different lines: parinfer
+derives every closer from the indentation, so it also moves correct ones in
+layouts that it reads differently. A repair can still be wrong when the
+indentation is wrong.
+
+`delimiters.ts` holds the delimiter scan and the repair for both tools.
 
 ## Development
 

@@ -7,6 +7,8 @@
 - The `ns` parameter applies to one evaluation only. Use `(in-ns 'my.ns)` to change the session's current namespace.
 - Pass `reset: true` to close the session and evaluate in a new one.
 - If the server lost the session, for example after a restart, the tool starts a new session and says so in the result. Earlier session state is then gone.
+- Each value is cut at 16,000 characters, and the result says so. To see more, select a part of the value or print it.
+- Code that lacks only its last closing delimiters is completed, and the result says what was added. Other unbalanced code is refused, and nothing is evaluated.
 - A timeout or cancellation interrupts the evaluation, and the session stays usable.
 - The session belongs to the agent, not to the user's editor REPL. Namespaces and vars are global to the server, so loading or redefining code still changes the user's runtime.
 

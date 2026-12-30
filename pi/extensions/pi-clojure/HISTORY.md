@@ -34,6 +34,10 @@ upstream-sync ledger. Original authorship and EPL-2.0 licensing remain in
   unbounded nREPL values are never retained in tool details.
 - Fixed quoted-form delimiter detection: Clojure's `'` reader macro is not a
   paired delimiter.
+- Repairs only the top-level forms that do not read, and refuses a repair that
+  moves closers. Parinfer over the whole text also changed correct forms.
+- Limits each `clojure_eval` value with the nREPL print quota, completes cut-off
+  code, and refuses other unbalanced code before evaluation.
 - Validates socket ports and timer values with bounded integer schemas.
 
 ### Current pi integration

@@ -48,7 +48,7 @@ Confirm the selected build and attached JS runtime before evaluating CLJS. Openi
 
 ## Delimiter repair
 
-Correct small delimiter errors directly. If an available repair tool helps, inspect its changes and rerun normal verification. Repair is not syntax validation; the native `clojure_paren_repair` check can miss mismatched delimiter types and misread character literals. It repairs strings only: apply the repair to the file with an edit.
+Correct small delimiter errors directly. If an available repair tool helps, inspect its changes and rerun normal verification. Repair is not syntax validation: the native `clojure_paren_repair` checks only delimiters and strings, and trusts the indentation. It repairs strings only: apply the repair to the file with an edit.
 
 ## Babashka distribution
 

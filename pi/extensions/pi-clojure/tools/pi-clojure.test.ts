@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES } from "@earendil-works/pi-coding-agent";
 import bencode from "bencode";
-import { createEvalExpr, createSessionClient } from "../nrepl-client.ts";
+import { createEvalExpr, createSessionClient, VALUE_QUOTA } from "../nrepl-client.ts";
 import { createEvalTool } from "./eval.ts";
 import { createFindNreplPortTool } from "./find-nrepl-port.ts";
 import { parenRepairTool } from "./paren-repair.ts";
@@ -109,6 +109,10 @@ async function withNreplServer(fn: (port: number, state: FakeServerState) => Pro
           return;
         case "eval": {
           if (fields.code === "(sleep)") return;
+          if (fields.code === "(range)" && fields["nrepl.middleware.print/quota"]) {
+            send({ value: "(0 1 2", status: ["nrepl.middleware.print/truncated"] }, { status: ["done"] });
+            return;
+          }
           const inNs = /^\(in-ns '(.+)\)$/.exec(fields.code);
           if (inNs && session) state.sessions.set(session, inNs[1]);
           const current = fields.ns || (session ? state.sessions.get(session)! : "user");
@@ -315,6 +319,40 @@ async function main() {
   const reused = await reusedTool.execute("test", { code: "1", port: 1 }, undefined, undefined, {} as never);
   assert.equal((reused.content[0] as { text: string }).text, "=> 1");
   console.log("ok - reports a replaced session only when session state was lost");
+
+  await withNreplServer(async (port, state) => {
+    const tool = createEvalTool((opts) => createSessionClient().eval(opts));
+    const run = async (code: string) => {
+      const result = await tool.execute("test", { code, port, host: "127.0.0.1", timeout: 1_000 }, undefined, undefined, {} as never);
+      return (result.content[0] as { text: string }).text;
+    };
+    assert.match(await run("(range)"), /^=> \(0 1 2\n\[A value was cut at 16000 characters/);
+    assert.equal(ops(state, "eval")[0]["nrepl.middleware.print/quota"], String(VALUE_QUOTA));
+
+    assert.match(await run("(let [x 1]\n  (+ x 1"), /^\[The code was cut off\. Added `\)\)`/);
+    assert.equal(ops(state, "eval")[1].code, "(let [x 1]\n  (+ x 1))");
+
+    await expectReject(run("(a)\n(foo]"), /nothing was evaluated, because `\]` at line 2, column 5/);
+    await expectReject(run("(defn a [] 1\n(a)"), /nothing was evaluated/);
+    await expectReject(run("(let [x 1\n  (+ x 1)"), /nothing was evaluated/);
+    assert.equal(ops(state, "eval").length, 2, "refused code must not reach the server");
+  });
+  console.log("ok - limits each value, completes cut-off code, and evaluates nothing of other unbalanced code");
+
+  const fix = async (code: string) => {
+    const result = await parenRepairTool.execute("test", { code }, undefined, undefined, {} as never);
+    return (result.content[0] as { text: string }).text;
+  };
+  // Parinfer alone moves the closers of `odd`, which reads.
+  const odd = "(defn odd []\n  (call \"a\" (fn [x]\n    (inc x))))\n";
+  assert.equal(
+    await fix(`${odd}\n(defn broken [x]\n  (inc x)\n\n${odd}`),
+    `Fixed delimiters:\n\`\`\`clojure\n${odd}\n(defn broken [x]\n  (inc x))\n\n${odd}\n\`\`\``,
+  );
+  assert.match(await fix(odd.replace("))))", ")))))")), /^Not repaired: `\)` at line 3, column 15 does not match/);
+  assert.match(await fix("(deftest t\n  (is a))\n  (is b))"), /\(deftest t\n  \(is a\)\n  \(is b\)\)/, "the early extra closer must go");
+  assert.equal(await fix("[\\( \"(\" #\"\\(\"] ; (\n"), "Code is already balanced");
+  console.log("ok - repairs only the form that does not read, and refuses to move correct closers");
 
   const repaired = await parenRepairTool.execute("test", { code: "'(foo bar" }, undefined, undefined, {} as never);
   assert.match((repaired.content[0] as { text: string }).text, /Fixed delimiters/);

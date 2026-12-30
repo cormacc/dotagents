@@ -22,6 +22,7 @@ interface NreplMessage {
   ns?: string;
   "new-session"?: string;
   "interrupt-id"?: string;
+  "nrepl.middleware.print/quota"?: number;
   status?: string[];
   value?: string;
   out?: string;
@@ -90,6 +91,8 @@ export interface EvalResult {
   vals: string[];
   out: string;
   err: string;
+  /** The server stopped printing a value at VALUE_QUOTA. */
+  truncated?: boolean;
 }
 
 /** The nREPL server does not know the session, for example after a server restart. */
@@ -292,6 +295,14 @@ export function createExchange(createSocket: () => NreplSocket = () => new net.S
   };
 }
 
+/**
+ * Characters that the server prints of each value, so that an infinite sequence
+ * returns. A quota limits only the returned value: binding `*print-length*` in the
+ * session would also cut what evaluated code prints, for example into a file. In
+ * UTF-8 the quota stays below pi's 50KB output limit, which drops a longer first line.
+ */
+export const VALUE_QUOTA = 16_000;
+
 function evalResult(responses: NreplMessage[]): EvalResult {
   const vals: string[] = [];
   let out = "";
@@ -301,7 +312,8 @@ function evalResult(responses: NreplMessage[]): EvalResult {
     if (msg.out) out += msg.out;
     if (msg.err) err += msg.err;
   }
-  return { vals, out, err };
+  const truncated = responses.some((msg) => msg.status?.includes("nrepl.middleware.print/truncated"));
+  return { vals, out, err, ...(truncated && { truncated }) };
 }
 
 function evalMessage(code: string, ns?: string, session?: string): NreplMessage {
@@ -404,7 +416,8 @@ export function createSessionClient(exchange: Exchange = createExchange()): Sess
   };
 
   const evalIn = async (opts: SessionEvalOptions, session: string): Promise<EvalResult> => {
-    const responses = await exchange(opts, evalMessage(opts.code, opts.ns, session), { interrupt: true });
+    const message = { ...evalMessage(opts.code, opts.ns, session), "nrepl.middleware.print/quota": VALUE_QUOTA };
+    const responses = await exchange(opts, message, { interrupt: true });
     if (responses.some((msg) => msg.status?.includes("unknown-session"))) throw new UnknownSessionError(session);
     return evalResult(responses);
   };

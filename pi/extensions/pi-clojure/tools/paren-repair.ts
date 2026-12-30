@@ -8,39 +8,7 @@ import {
   truncateHead,
 } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import parinfer from "parinfer";
-
-function detectImbalance(code: string): boolean {
-  let depth = 0;
-  let inString = false;
-
-  for (let i = 0; i < code.length; i++) {
-    const ch = code[i];
-    if (inString && ch === "\\" && i + 1 < code.length) {
-      i++;
-      continue;
-    }
-    if (ch === '"') {
-      inString = !inString;
-      continue;
-    }
-    if (inString) continue;
-    if (ch === ";") {
-      while (i < code.length && code[i] !== "\n") i++;
-      continue;
-    }
-    if (ch === "(" || ch === "[" || ch === "{") depth++;
-    if (ch === ")" || ch === "]" || ch === "}") depth--;
-    if (depth < 0) return true;
-  }
-
-  return depth !== 0;
-}
-
-function fixDelimiters(code: string): string {
-  const result = parinfer.indentMode(code, { forceBalance: true });
-  return result.text ?? code;
-}
+import { describeFault, findFault, repairDelimiters } from "../delimiters";
 
 function boundOutput(text: string) {
   return truncateHead(text, {
@@ -52,7 +20,7 @@ function boundOutput(text: string) {
 export const parenRepairTool = defineTool({
   name: "clojure_paren_repair",
   label: "Clojure Paren Repair",
-  description: "Fix unbalanced delimiters in Clojure, ClojureScript, and Babashka code using parinfer. Output is limited to pi's standard 2000 lines or 50KB.",
+  description: "Fix unbalanced delimiters in Clojure, ClojureScript, and Babashka code from its indentation. Changes only the top-level forms that do not read, and refuses an ambiguous repair. Output is limited to pi's standard 2000 lines or 50KB.",
   promptSnippet: "Fix unbalanced delimiters in Clojure code",
   parameters: Type.Object({
     code: Type.String({ description: "Clojure code with potentially unbalanced delimiters" }),
@@ -63,32 +31,36 @@ export const parenRepairTool = defineTool({
 
   async execute(_toolCallId, params, _signal, _onUpdate, _ctx) {
     const code = params.code;
-    const isImbalanced = detectImbalance(code);
+    const fault = findFault(code);
 
     if (params.check) {
       return {
-        content: [{ type: "text", text: isImbalanced ? "Code has unbalanced delimiters" : "Code has balanced delimiters" }],
-        details: { balanced: !isImbalanced },
+        content: [{ type: "text", text: fault ? `Code has unbalanced delimiters: ${describeFault(fault)}` : "Code has balanced delimiters" }],
+        details: { balanced: !fault },
       };
     }
 
-    if (!isImbalanced) {
+    if (!fault) {
       return {
         content: [{ type: "text", text: "Code is already balanced" }],
         details: { changed: false, balanced: true },
       };
     }
 
-    const repaired = fixDelimiters(code);
-    const changed = code !== repaired;
-    const output = changed
-      ? `Fixed delimiters:\n\`\`\`clojure\n${repaired}\n\`\`\``
-      : "Could not repair delimiters";
+    const repair = repairDelimiters(code);
+    if ("refused" in repair) {
+      return {
+        content: [{ type: "text", text: `Not repaired: ${repair.refused}. The indentation does not give one safe answer. Correct it by hand.` }],
+        details: { changed: false, balanced: false },
+      };
+    }
+
+    const output = `Fixed delimiters:\n\`\`\`clojure\n${repair.code}\n\`\`\``;
     const truncation = boundOutput(output);
 
     return {
       content: [{ type: "text", text: truncation.content }],
-      details: { changed, balanced: !detectImbalance(repaired), truncation },
+      details: { changed: true, balanced: true, truncation },
     };
   },
 });
