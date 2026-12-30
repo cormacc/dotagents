@@ -98,7 +98,7 @@ Deferred by the owner from the owned quota collector delivery. Support native Cl
 :END:
 Backlog. `ot` resolves one task root: the nearest ancestor that has a TASKS.org (`--root` overrides). Discover every task root around the starting folder instead: continue upwards past the first TASKS.org, and search downwards through child folders, including Git submodules (a submodule has its own TASKS.org, such as agents/ inside dotfiles). Show the roots as a tree in the TUI, and let the user switch the displayed root. The TUI shows one root at a time; a combined super-tree of all roots is a possible later option, not part of this task. Open questions: the depth and ignore rules for the downward search (for example .gitignore, node_modules, .tmp/), how the selected root is stored, and how the compact view, the Herdr plugin and the herdr-app widget pick a root.
 
-** STARTED Emacs diff review with FIX/DISCUSS annotations for pi :pi:emacs:
+** WAITING Emacs diff review with FIX/DISCUSS annotations for pi :pi:emacs:
 :PROPERTIES:
 :CUSTOM_ID: 66fea944-8ac8-422b-9417-d8ddbf99f3de
 :CREATED: [2026-11-27 Fri 09:20]
@@ -107,6 +107,7 @@ Backlog. `ot` resolves one task root: the nearest ancestor that has a TASKS.org 
 :LOGBOOK:
 - Created [2026-11-27 Fri 09:20]
 - State "STARTED" from "TODO" [2026-12-06 Sun 02:12]
+- State "WAITING" from "STARTED" [2026-12-30 Wed 13:39]
 :END:
 #+IMPORT: [[plan:2026-11-27-emacs-diff-review.org]]
 Port the pi-slopchop review workflow (https://github.com/robzolkos/pi-slopchop) to Emacs: annotate a diff in Emacs, stage the review prompt in pi's editor.
@@ -197,11 +198,13 @@ convert-documents-to-markdown (firecrawl/anydoc): the skill tells the agent to r
 :CUSTOM_ID: 9cdc958c-de2c-400a-9a07-5fde4ecf1468
 :CREATED: [2026-12-30 Wed 11:42]
 :STARTED: [2026-12-30 Wed 11:53]
-:HANDOFF: Merged to main at 6673016. Next: check the board in the real app on macOS and Linux (record section Validation lists what is unchecked), then close this task.
+:HANDOFF: Merged to main. The owner verified the ot tui board. Next: the owner checks the herdr-app board on xps15 (record section Validation lists what is unchecked), then close this task.
 :END:
 :LOGBOOK:
 - Created [2026-12-30 Wed 11:42]
 - State "STARTED" from "TODO" [2026-12-30 Wed 11:53]
+- State "WAITING" from "STARTED" [2026-12-30 Wed 13:39]
+- State "STARTED" from "WAITING" [2026-12-30 Wed 13:39]
 :END:
 #+IMPORT: [[plan:2026-12-30-org-tasks-kanban-board.org]]
 Show the task graph as a kanban board, in the terminal and in the Herdr app. The `ot` CLI owns the board logic; the herdr-app mod is a thin UI layer on it, as the `org-tasks` widget is on `ot compact --format json`.
