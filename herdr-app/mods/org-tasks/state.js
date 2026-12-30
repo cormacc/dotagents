@@ -83,7 +83,7 @@ export function touches(changed, files) {
   return changed.length === 0 || changed.some(p => watched.has(p));
 }
 
-// The model, or a reason, from an `ot compact --format json` run.
+// The model, or a reason, from an `ot ... --format json` run.
 export const INSTALL_URL = "https://github.com/cormacc/dotagents/blob/main/skills/herdr-orch/references/install-surfaces.md";
 export const notInstalled = path => `ot not installed at ${path}. See ${INSTALL_URL}`;
 

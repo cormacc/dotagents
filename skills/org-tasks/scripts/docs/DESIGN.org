@@ -62,6 +62,8 @@ flowchart TD
     TUI --> STYLE
     TUI --> COMPACT
     FAM --> COMPACT
+    TUI --> BOARD
+    TUID --> BOARD
     FAM --> BOARD
     BOARD --> COMPACT
     BOARD --> READY
@@ -77,7 +79,7 @@ Notable boundaries:
 - =styling.clj= (bling, one-shot CLI text) and the TUI (charm, interactive screen) are intentionally separate rendering stacks, but share one colour definition: =styling/palette-256= is canonical, bling keyword codes are pinned by test, and the TUI builds charm =ansi256= colours from the same map.
 - =tui/dispatch.clj= is charm-free by design: nexus actions over plain state maps, individually testable without a terminal.
 - =compact.clj= owns the compact selected-task view model: row choice, order, emphasis, progress and status counts. The TUI compact view and =ot compact= render from it, and native hosts consume its JSON, so no renderer re-derives that logic.
-- =board.clj= owns the board view model that =ot board= emits: columns, cards, order, progress and the blocked and archivable marks. It reuses =compact.clj='s project and progress helpers.
+- =board.clj= owns the board view model behind the terminal board and =ot board=, whose JSON feeds native hosts: columns, cards, order, progress and the blocked and archivable marks. It reuses =compact.clj='s project and progress helpers.
 - The TUI reuses command handlers in-process through =tui/tasks.clj='s data-level bridge (=output/emit-result= returns the envelope map; =*exit-fn*= carries errors), rather than shelling out or re-parsing printed JSON.
 
 * Graph load pipeline

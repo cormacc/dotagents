@@ -170,7 +170,7 @@
           "id" : "org-kanban",
           "min" : 240,
           "size" : {
-            "px" : 800
+            "weight" : 1
           },
           "type" : "block"
         }, {

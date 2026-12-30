@@ -84,7 +84,7 @@ test("platform pin chords dispatch the mod action without replacing select or ap
   assert.equal(darwin["cmd-alt-t"], "org-tasks.pin");
   assert.equal(linux["ctrl-alt-p"], "org-tasks.pin");
   assert.equal(darwin["cmd-alt-k"], "layout.toggle:org-kanban");
-  assert.equal(linux["ctrl-alt-k"], "layout.toggle:org-kanban");
+  assert.equal(linux["ctrl-alt-shift-k"], "layout.toggle:org-kanban");
   assert.equal(linux["alt-k"], "pane.go:up");
   assert.equal(darwin["cmd-shift-t"], "org-tasks.select");
   assert.equal(linux["ctrl-alt-t"], "org-tasks.select");

@@ -78,9 +78,9 @@ Activation links the platform's key table as `keys.json`. It binds `org-tasks.pi
 | Platform | Key table | `org-tasks.select` | `org-tasks.pin` | `layout.toggle:org-tasks` | `layout.toggle:org-kanban` |
 |---|---|---|---|---|---|
 | macOS | [keys.darwin.json](keys.darwin.json) | `cmd-shift-t` | `cmd-alt-t` | `cmd-shift-o` | `cmd-alt-k` |
-| Linux | [keys.linux.json](keys.linux.json) | `ctrl-alt-t` | `ctrl-alt-p` | `ctrl-alt-shift-t` | `ctrl-alt-k` |
+| Linux | [keys.linux.json](keys.linux.json) | `ctrl-alt-t` | `ctrl-alt-p` | `ctrl-alt-shift-t` | `ctrl-alt-shift-k` |
 
-Linux does not use the `ctrl-shift-` forms of the macOS keys: the app's Linux defaults bind `ctrl-shift-t` to `tab.new` and `ctrl-shift-o` to `pane.split:right`. The `ctrl-alt-` chords do not take keys from terminal programs, such as `M-t` in readline and Emacs. The link is out-of-store, so key changes made in the app appear here for review. The app writes a default `keys.json` whenever the file is missing, so activation replaces a plain file at that path with the link to the tracked file, without a backup; a foreign symlink still fails activation.
+Linux does not use the `ctrl-shift-` forms of the macOS keys: the app's Linux defaults bind `ctrl-shift-t` to `tab.new` and `ctrl-shift-o` to `pane.split:right`. The `ctrl-alt-` chords leave `M-t` in readline and Emacs free, but `ctrl-alt-t` and `ctrl-alt-p` take `C-M-t` and `C-M-p` from terminal Emacs. The show and hide chords add `shift`, so they do not take `C-M-k` (`kill-sexp`). The link is out-of-store, so key changes made in the app appear here for review. The app writes a default `keys.json` whenever the file is missing, so activation replaces a plain file at that path with the link to the tracked file, without a backup; a foreign symlink still fails activation.
 
 ## Emacs tabs
 
@@ -97,7 +97,7 @@ A key can name only an app command, and `mod.open` takes only a mod name, so eac
 
 ## Refresh and limits
 
-The three widgets run no command under `herdr-app check`. While the window is hidden (`window().visible` is false), their timers skip their commands; when the window shows again, each widget runs one catch-up refresh. On Wayland, `visible` stays true unless the compositor reports the window as suspended. The palette lists `Org tasks: select a task`, `Org tasks: pin or follow the project`, `Org tasks: show or hide the widget`, `Quota: show details` and `Quota: refresh`.
+The widgets and the board run no command under `herdr-app check`. While the window is hidden (`window().visible` is false), their timers skip their commands; when the window shows again, each widget runs one catch-up refresh. On Wayland, `visible` stays true unless the compositor reports the window as suspended. The palette lists `Org tasks: select a task`, `Org tasks: pin or follow the project`, `Org tasks: show or hide the widget`, `Org tasks: show or hide the board`, `Quota: show details` and `Quota: refresh`.
 
 Quota refresh starts on display, repeats every 60 seconds, and shares an in-flight request with the Refresh action. A failed request marks the last successful snapshot stale immediately; the popup shows its age and a safe failure category. After five minutes without a successful request, it shows unavailable instead. The mod passes the app's 30-second command limit explicitly. If a request has not settled after 35 seconds, the next refresh abandons it and starts a new command, and a late result from the abandoned request is ignored. The collector reads accounts in sequence, so many slow account reads can reach this limit; the UI then reports a failed or timed-out request, not partial numeric evidence.
 

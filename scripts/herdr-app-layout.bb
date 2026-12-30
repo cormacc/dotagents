@@ -27,8 +27,9 @@
 (def quota {"id" "herdr-orch" "type" "block" "size" {"px" 28} "content" {"mod" "herdr-orch"}})
 
 (def org-kanban
-  ;; Five columns at the mod's least column width; the block's border resizes it.
-  {"id" "org-kanban" "type" "block" "hidden" true "size" {"px" 800} "min" 240
+  ;; A weight shares what the fixed-width panel leaves, so that a small window
+  ;; keeps room for the terminals; the block's border resizes it.
+  {"id" "org-kanban" "type" "block" "hidden" true "size" {"weight" 1} "min" 240
    "background" "background"
    "content" {"mod" "org-tasks" "props" {"part" "board"}}})
 ;; It drags the window itself, like the tabs beside it: an app row that also did
