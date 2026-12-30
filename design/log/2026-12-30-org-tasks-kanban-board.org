@@ -15,13 +15,13 @@ Show the top-level tasks of a project as a kanban board, in the terminal and in 
 * Summary
 *Level:* production · *Tests:* thorough · *Docs:* README
 
-`ot board` emits one board model. `ot tui` renders it as a second view of the same task state, and the `org-tasks` mod draws it as a docked, drag-and-drop board that a button in the tab row opens.
+`ot board` emits one board model. `ot tui` renders it as a second view of the same task state, and the `org-tasks` mod draws it as a drag-and-drop board, the expanded view of the task widget.
 
 ** Scope
 *** In scope
 - `ot board`: the board model, as JSON and text.
 - A board view in `ot tui`; the list stays the default.
-- A board and a tab-row button in the `org-tasks` herdr-app mod, with mouse drag and drop.
+- A board view of the task widget, and a tab-row button, in the `org-tasks` herdr-app mod, with mouse drag and drop.
 - Change status and archive from both boards, and select a task from a card.
 - Update charm.clj and nexus. bling 0.10.0 is the latest release on Clojars at 2026-12-30.
 *** Out of scope
@@ -41,7 +41,9 @@ Show the top-level tasks of a project as a kanban board, in the terminal and in 
 - [X] One key switches `ot tui` between list and board, and keeps the current task.
 - [X] The terminal board moves a card to the adjacent column.
 - [X] The terminal board archives a card.
-- [X] A tab-row button to the right of Files and Changes shows and hides the herdr-app board.
+- [X] A tab-row button to the right of Files and Changes expands and collapses the herdr-app board.
+- [X] The task widget expands to the board and collapses to the selected task, by a control, a key and a pull of its border.
+- [X] The board's height is draggable and relative, and is kept for each of portrait and landscape through a collapse and an app restart.
 - [X] Dragging a card to another column with the mouse runs `ot status <id> <STATUS>`.
 - [X] An archivable card can be archived from the herdr-app board with the mouse.
 - [X] charm.clj and nexus are at the same version in `bb.edn`, `deps.edn` and `skills/org-tasks/scripts/ot`.
@@ -53,7 +55,7 @@ Show the top-level tasks of a project as a kanban board, in the terminal and in 
 - [X] A hidden herdr-app board runs no `ot` command.
 *** Anti-criteria
 - [X] Must not: hold a status list, card order, progress rule or archive rule in the mod.
-- [X] Must not: add a second selection dialog when the board and the task widget are both shown.
+- [X] Must not: open more than one selection dialog for one `org-tasks.select`.
 - [X] Must not: copy or patch a shipped Herdr app mod.
 
 ** Board model
@@ -74,13 +76,15 @@ Show the top-level tasks of a project as a kanban board, in the terminal and in 
 
 ** Decisions
 - Top-level tasks are the cards, DONE and CANCELLED are shown, archived tasks are not, and the terminal board is a mode of `ot tui` with the list as default. (settled: user-directed)
-- The herdr-app board is a docked block beside the panes, opened by its own button in the tab row :: The shipped `sheet-tabs` mod draws only the Files and Changes buttons, by name, and their panel opens 368 px wide, which is too narrow for five columns. A separate block needs no fork, resizes with the mouse and stays open beside a terminal. Mods support an in-app drag with `on_mouse_down`, `on_window_mouse_move` and `on_window_mouse_up` (app v0.1.21, `defaults/AGENTS.md`).
+- The herdr-app board is the expanded view of the task widget, and there is no second board :: It has the full width of the work area, so five columns fit a 1080 px portrait window, the terminals stay visible, and one widget has one project and one pin, as in `ot tui`. (settled: user-directed)
   Rejected:
-  - A clone of `sheet-tabs` with a third button: it stops receiving app updates.
-  - A tab or a dialog: a tab hides the terminals, and a dialog blocks them.
-- The board and its button are parts of the `org-tasks` mod, chosen by the layout prop `part`, as in the shipped `sheet-side` :: They share the project-following, pin, watch and remote code. `herdr-app check` refuses a module outside the mod's folder, so a second mod would need copies and another Home Manager link.
+  - A docked block beside the panes: the first form. It is too narrow in a portrait window.
+  - The board in place of the panes: it hides the terminals, and needs rules for when they return.
+  - A second, full-height level: the draggable border gives each height without hiding the terminals.
+- The Board button stays in the tab row, to the right of Files and Changes :: The shipped `sheet-tabs` mod draws only those two buttons, by name, and a clone of it stops receiving app updates.
+- The height is a share, not px, with one value for each window shape :: Half of a portrait window is more board than half of a landscape one, and one computer can use both.
+- The button is part `button` of the `org-tasks` mod :: `herdr-app check` refuses a module outside the mod's folder, and a second mod needs another Home Manager link.
 - Cards are ordered by priority, A first and unset last, then by file order. Closed columns show the most recently closed card first :: Open columns answer "what is next", closed columns answer "what just finished".
-- The herdr-app board has weight 1, so it shares the width with the terminals equally after the fixed-width panel :: A fixed 800 px leaves the terminals no room in a 1280 px window when Files or Changes is open.
 - Each column header shows its card count. A card shows its title first, then priority, tags, progress and a blocked mark. A move is possible without a mouse, in the terminal board :: These follow the Kanban Guide, Azure Boards and WCAG guidance on movable items.
 - Archiving needs no confirmation in either board :: The list view already archives on one key, and `ot unarchive` reverses it.
 - In the terminal board, `h`/`l` move between columns and `H`/`L` move the card :: The same split as JosephFerano/kanban-tui. Status does not wrap from CANCELLED to TODO, because a board has edges.
@@ -88,7 +92,7 @@ Show the top-level tasks of a project as a kanban board, in the terminal and in 
 ** Shipped
 - ADDED :: `ot board`, in `skills/org-tasks/scripts/docs/contract.md`.
 - MODIFIED :: `skills/org-tasks/references/ot-cli.md` -- the board view of `ot tui`, on key `b`.
-- MODIFIED :: `herdr-app/README.md` -- the task board, its button, and its keys (`cmd-alt-k` on macOS, `ctrl-alt-shift-k` on Linux).
+- MODIFIED :: `herdr-app/README.md` -- the task board, its height and button, and its keys (`cmd-alt-k` on macOS, `ctrl-alt-shift-k` on Linux).
 
 ** Gotchas
 - charm.clj 0.2.126 delivers one Ctrl+C twice, because JLine raises INT and also passes the byte. `org-tasks.tui` unsets VINTR in raw mode. The unit tests do not show this; use a real terminal.
@@ -185,11 +189,13 @@ Acceptance criteria:
 
 * Implementation
 - The terminal board has no cursor of its own: it uses the list cursor, kept on a top-level task, so every task key works unchanged.
-- `herdr-app/mods/org-tasks/project.js` holds the project-following, pin, watch and remote code for the widget and the board.
+- The app's layout holds the mode of the widget: its block has a weight while it is expanded, and px while it is compact.
+- The app gives a mod the new size of a dragged border at the release, not during the drag, so `main.js` treats a size that it did not set as a drag only after its own last size has landed.
 
 * Validation
 - The board ran in Herdr app 0.1.21 under Xvfb with real pointer events, on a scratch project and a separate herdr-core: drag, archive zone, hover controls, refusal, hide, scroll and zoom 1.3.
-- That run used a fixed board width of 800 px. The weight that replaced it is checked against the app source and the layout tests only.
+- The owner used the board and `ot tui` on xps15 with the first, docked form, and approved it in landscape.
+- The expanded widget ran the same way at 1080x1920 and 1920x1080: expand and collapse by control, button and command, border drag, pull to open, a turn of the window, a card drag, and restarts in both modes.
 - Not checked: macOS, a real remote machine, window drag from the tab row, and Linux client-drawn window buttons.
 
 * Open questions

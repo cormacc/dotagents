@@ -26,12 +26,6 @@
 (def system {"id" "system" "type" "block" "size" {"px" 28} "content" {"mod" "system"}})
 (def quota {"id" "herdr-orch" "type" "block" "size" {"px" 28} "content" {"mod" "herdr-orch"}})
 
-(def org-kanban
-  ;; A weight shares what the fixed-width panel leaves, so that a small window
-  ;; keeps room for the terminals; the block's border resizes it.
-  {"id" "org-kanban" "type" "block" "hidden" true "size" {"weight" 1} "min" 240
-   "background" "background"
-   "content" {"mod" "org-tasks" "props" {"part" "board"}}})
 ;; It drags the window itself, like the tabs beside it: an app row that also did
 ;; would answer one press twice.
 (def org-kanban-button
@@ -40,15 +34,19 @@
 
 ;; Container id -> [anchor id, nodes inserted before the anchor].
 (def insertions
-  {"work" ["work-bottom" [org-tasks]]
-   "sidebar" ["sidebar-footer" [system quota]]
-   "sheet" ["panel" [org-kanban]]})
+  {"work" ["work-bottom" []]
+   "sidebar" ["sidebar-footer" [system quota]]})
 
-;; Container id -> [child id, wrapper of that child].
+;; Container id -> child id -> wrapper of that child.
 (def wraps
-  {"work" ["tabs" (fn [tabs]
+  {"work" {"tabs" (fn [tabs]
                     {"id" "tab-row" "type" "row" "size" (get tabs "size") "resizable" false
-                     "children" [(dissoc tabs "size") org-kanban-button]})]})
+                     "children" [(dissoc tabs "size") org-kanban-button]})
+           ;; `work` is not resizable, so only the border between these two drags.
+           "work-body" (fn [body]
+                         {"id" "work-split" "type" "column"
+                          "divider" {"width" 1 "color" "#00000000" "hover" "accent"}
+                          "children" [body org-tasks]})}})
 
 (defn- edit-at
   "CHILDREN with the ANCHOR child replaced by the nodes that F gives for it."
@@ -59,10 +57,10 @@
     (vec (concat before (f node) after))))
 
 (defn- edit-children [children container]
-  (let [[anchor nodes] (insertions container)
-        [child wrap] (wraps container)]
-    (cond-> (edit-at children container anchor #(conj nodes %))
-      wrap (edit-at container child (comp vector wrap)))))
+  (let [[anchor nodes] (insertions container)]
+    (reduce-kv (fn [children child wrap] (edit-at children container child (comp vector wrap)))
+               (edit-at children container anchor #(conj nodes %))
+               (wraps container))))
 
 (defn build
   "The personal layout: MAIN (parsed shipped layout) with the local blocks."

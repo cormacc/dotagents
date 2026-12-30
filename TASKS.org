@@ -198,7 +198,7 @@ convert-documents-to-markdown (firecrawl/anydoc): the skill tells the agent to r
 :CUSTOM_ID: 9cdc958c-de2c-400a-9a07-5fde4ecf1468
 :CREATED: [2026-12-30 Wed 11:42]
 :STARTED: [2026-12-30 Wed 11:53]
-:HANDOFF: Merged to main. The owner verified the ot tui board. Next: the owner checks the herdr-app board on xps15 (record section Validation lists what is unchecked), then close this task.
+:HANDOFF: The herdr-app board is now the expanded view of the task widget. Next: the owner checks it on xps15 in portrait and landscape, then close this task.
 :END:
 :LOGBOOK:
 - Created [2026-12-30 Wed 11:42]

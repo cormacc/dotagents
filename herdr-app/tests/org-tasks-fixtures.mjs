@@ -43,9 +43,10 @@ const otArgs = (cwd, command, args) => otRun(cwd, command === "sh" ? args.slice(
 
 export async function app({ props = {}, layout = null, focus, panes, spaces = [{ id: "s1", machine: null }], bindings = [], zoom = 1, run: runOt = otArgs, readText = async () => "#!/usr/bin/env bash\n", checking = false }) {
   const elements = [], timers = [], overlays = [], notes = [], hcCalls = [], execCalls = [], runs = [], watched = [], watches = [], cancels = [];
-  let visible = true, scrolled = 0, listening = 0;
+  let visible = true, scrolled = 0, listening = 0, viewport = { width: 1600, height: 900 };
+  const sharedState = {};
   let receiveCommand;
-  const dispatch = c => receiveCommand(c);
+  const dispatch = c => receiveCommand?.(c);
   const flush = () => new Promise(r => setImmediate(r));
   const cx = { notify() {}, spawn: f => { f(cx); }, stop_propagation() {}, timer: { every: (ms, cb) => timers.push({ ms, cb }) } };
   function element() {
@@ -71,7 +72,8 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
       readTextFile: readText,
       hc: async args => { hcCalls.push(args); return { code: 0, stdout: JSON.stringify({ address: "t42" }), stderr: "" }; },
       home: () => "/home/fixture", focused: () => focus(), panes: () => panes(), spaces: () => spaces,
-      theme: () => t, keys: () => bindings, props: () => props, layout: () => layout, settings: () => ({ zoom }),
+      theme: () => t, keys: () => bindings, props: () => props, layout: () => layout,
+      shared: key => sharedState[key], setShared: (key, value) => { sharedState[key] = value; }, settings: () => ({ zoom }),
       run: (name, args) => { runs.push([name, args]); if (name.startsWith("org-tasks.")) dispatch(name.slice("org-tasks.".length)); },
       openOverlay: o => { overlays.push(o); return "o1"; }, notify: n => notes.push(n),
       nextCommand: () => ++listening && new Promise(r => { receiveCommand = r; }),
@@ -86,7 +88,7 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
       checking: () => checking, window: () => (checking ? null : { visible }),
     },
   };
-  const context = vm.createContext({ console, JSON, Promise, Set, String });
+  const context = vm.createContext({ console, JSON, Promise, Set, String, window: { viewport_size: () => viewport } });
   const cache = new Map();
   async function load(specifier, parent) {
     const key = exports[specifier] ? specifier : new URL(specifier, parent).href;
@@ -97,10 +99,12 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
         }, { context })
       : new vm.SourceTextModule(await readFile(fileURLToPath(key), "utf8"), { context, identifier: key });
     cache.set(key, mod);
-    await mod.link((name, referring) => load(name, referring.identifier));
     return mod;
   }
   const mod = await load(new URL("../mods/org-tasks/main.js", import.meta.url).href);
+  // Node links the whole graph from here; a link of each module on its own races
+  // over the modules that two others share.
+  await mod.link((name, referring) => load(name, referring.identifier));
   await mod.evaluate();
   const view = new mod.namespace.default();
   view.init({}, cx);
@@ -120,7 +124,8 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
   };
   const setVisible = v => { visible = v; };
   const setScrolled = x => { scrolled = x; };
-  return { setScrolled, listening: () => listening, view, render, settle, tick, poll, refresh, command, click, flush, cx, overlays, notes, hcCalls, execCalls, runs, watched, watches, cancels, timers, setVisible, elements };
+  const setViewport = v => { viewport = v; };
+  return { sharedState, setViewport, setScrolled, listening: () => listening, view, render, settle, tick, poll, refresh, command, click, flush, cx, overlays, notes, hcCalls, execCalls, runs, watched, watches, cancels, timers, setVisible, elements };
 }
 
 export const words = ops => ops.filter(o => o[0] === "child" && typeof o[1] === "string").map(o => o[1]);

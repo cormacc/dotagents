@@ -24,6 +24,34 @@ export function nodeShown(node, id) {
   return null;
 }
 
+// The layout node `id`, or null.
+export function findNode(node, id) {
+  if (!node || node.id === id) return node ?? null;
+  for (const child of node.children ?? []) {
+    const found = findNode(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+// The widget's block has a weight while it shows the board, and the px of its
+// rows while it is compact. The layout keeps the mode, so a restart restores it.
+export const expanded = (layout, id) => findNode(layout, id)?.size?.weight != null;
+
+const bodyWeight = layout => findNode(layout, "work-body")?.size?.weight ?? 1;
+
+// The part of the height that the expanded block `id` takes from the panes
+// above it, 0 to 1, and the weight that gives it `share`.
+export function heightShare(layout, id) {
+  const weight = findNode(layout, id).size.weight;
+  return weight / (weight + bodyWeight(layout));
+}
+export const shareWeight = (layout, share) => bodyWeight(layout) * share / (1 - share);
+
+// The saved share for a window shape. A board dragged almost shut opens usable.
+export const savedShare = (saved, shape) => Math.min(Math.max(saved?.[shape] ?? 0.5, 0.15), 0.95);
+export const sameShare = (a, b) => Math.abs(a - b) < 0.001;
+
 // Each column's width: an equal share of the board, down to COLUMN_MIN.
 export const columnWidth = (width, columns) => Math.max(width / columns, COLUMN_MIN);
 

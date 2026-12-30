@@ -2,10 +2,10 @@
 // `ot board --format json`. A drag or a card control sends one `ot` command.
 import { div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { layout, notify, props, settings } from "herdr";
+import { notify, settings } from "herdr";
 import { parse, statusColor } from "./state.js";
 import { runOt } from "./project.js";
-import { ARCHIVE, ARCHIVE_HEIGHT, DRAG_START, TITLE_HEIGHT, arrange, columnWidth, dropTarget, nodeShown } from "./board-state.js";
+import { ARCHIVE, ARCHIVE_HEIGHT, DRAG_START, TITLE_HEIGHT, arrange, columnWidth, dropTarget } from "./board-state.js";
 
 const TITLE_LINE = 17;
 const TITLE_LINES = 3;
@@ -30,15 +30,15 @@ export class Board {
     this.writes = new Map();
   }
 
-  source() {
-    return {
-      args: ["board", "--format", "json"],
-      live: () => nodeShown(layout(), props()?.block ?? "org-kanban") !== false,
-      moved: () => { this.drag = this.hovered = null; },
-      // A finished write reloads, which supersedes each earlier run, so this
-      // model has it.
-      loaded: () => { for (const [key, w] of this.writes) if (w.done) this.writes.delete(key); },
-    };
+  // The project or the view changed.
+  reset() {
+    this.drag = this.hovered = null;
+  }
+
+  // A run ended. A finished write reloads, which supersedes each earlier run, so
+  // this model has it.
+  loaded() {
+    for (const [key, w] of this.writes) if (w.done) this.writes.delete(key);
   }
 
   key(id) {
@@ -47,7 +47,7 @@ export class Board {
 
   columns() {
     const model = this.view.model;
-    return model?.memory ? arrange(model.columns, id => this.writes.get(this.key(id))) : [];
+    return model?.memory && model.columns ? arrange(model.columns, id => this.writes.get(this.key(id))) : [];
   }
 
   find(id) {
@@ -172,7 +172,8 @@ export class Board {
         .text_color(pin ? t.foreground : t.muted).hover(s => s.bg(t.hover))
         .tooltip(pin ? `Pinned to ${this.view.where()}. Click to follow the focused terminal.` : "Click to pin this project.")
         .on_click((_e, cx) => { this.view.togglePin(cx); cx.notify(); })
-        .child(pin ? "Pinned" : "Following"));
+        .child(pin ? "Pinned" : "Following"))
+      .child(this.view.modeControl(t));
   }
 
   // The dragged title, beside the pointer on the side that has more room: the
@@ -189,7 +190,7 @@ export class Board {
   render(t) {
     const message = this.view.message(), columns = this.columns(), drag = this.drag;
     const archive = Boolean(drag?.at && this.find(drag.id)?.card.archivable);
-    return v_flex().id("org-kanban").relative().size_full().overflow_hidden().bg(t.background).text_size(12.5)
+    return v_flex().id("org-kanban").relative().size_full().overflow_hidden().text_size(12.5)
       .on_size_change((size, cx) => { this.size = scaled(size); cx.notify(); })
       .on_window_mouse_move((e, cx) => this.move(e, cx))
       .on_window_mouse_up("left", (e, cx) => this.release(e, cx))

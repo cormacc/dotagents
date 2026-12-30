@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { app, colourOf, heading, ids, otRun, remoteSpaces, words } from "./org-tasks-fixtures.mjs";
-import { ARCHIVE, arrange, columnWidth, dropTarget, nodeShown } from "../mods/org-tasks/board-state.js";
+import { ARCHIVE, arrange, columnWidth, dropTarget, nodeShown, savedShare } from "../mods/org-tasks/board-state.js";
 
 const [ONE, TWO, WORK, CLOSED] = ids;
 const STATUSES = ["TODO", "STARTED", "WAITING", "DONE", "CANCELLED"];
@@ -15,7 +15,16 @@ const TASKS = "* Improvements\n" + heading(2, "TODO", "[#A] One", ONE).replace("
   + heading(2, "TODO", "Two", TWO).replace(":END:", `:BLOCKED-BY: task:${ONE}\n:END:`)
   + heading(2, "STARTED", "Work", WORK) + heading(2, "DONE", "Closed", CLOSED);
 
-const layoutWith = hidden => ({ id: "root", children: [{ id: "sheet", children: [{ id: "org-kanban", hidden }] }] });
+const layoutWith = (hidden, size = { weight: 1 }) => ({ id: "root", children: [{ id: "work-split", children: [
+  { id: "work-body" }, { id: "org-tasks", hidden, size }] }] });
+const block = layout => layout.children[0].children[1];
+// Do what the app does with the mod's resize and show commands.
+const apply = (layout, runs) => {
+  for (const [name, { px, weight }] of runs.splice(0)) {
+    if (name === "layout.resize") block(layout).size = weight === undefined ? { px } : { weight };
+    if (name === "layout.show") block(layout).hidden = false;
+  }
+};
 
 // Run `f` with a board on a scratch project, on `machine` or this computer.
 async function board(f, { machine = null, ...opts } = {}) {
@@ -24,7 +33,7 @@ async function board(f, { machine = null, ...opts } = {}) {
   writeFileSync(join(dir, "TASKS.local.org"), "#+SELECTED: \n");
   try {
     const layout = layoutWith(false);
-    const a = await app({ props: { part: "board" }, layout, spaces: remoteSpaces,
+    const a = await app({ layout, spaces: remoteSpaces,
                           focus: () => ({ space: machine ? `${machine}/s2` : "s1", pane: "p1", cwd: dir }),
                           panes: () => [{ pane: "p1", status: "idle", cwd: dir }], ...opts });
     const zoom = opts.zoom ?? 1;
@@ -212,11 +221,11 @@ test("the hover controls select and archive", () => board(async b => {
 
 test("a hidden board runs nothing, drops its watch, and refreshes when it shows", () => board(async b => {
   assert.deepEqual(b.watched, [b.dir]);
-  b.layout.children[0].hidden = true;
+  block(b.layout).hidden = true;
   b.tick(); b.refresh(); b.poll(); await b.settle();
   assert.deepEqual(b.calls(), ["board"]);
   assert.deepEqual(b.cancels, [b.dir]);
-  b.layout.children[0].hidden = false;
+  block(b.layout).hidden = false;
   b.render(); await b.settle();
   assert.deepEqual(b.calls(), ["board", "board"]);
   assert.deepEqual(b.watched, [b.dir, b.dir]);
@@ -224,38 +233,93 @@ test("a hidden board runs nothing, drops its watch, and refreshes when it shows"
 
 test("a board that starts hidden loads only when it shows", async () => {
   const layout = layoutWith(true);
-  const a = await app({ props: { part: "board" }, layout, focus: () => ({ space: "s1", pane: "p1", cwd: "/work" }),
+  const a = await app({ layout, focus: () => ({ space: "s1", pane: "p1", cwd: "/work" }),
                         panes: () => [{ pane: "p1", status: "idle", cwd: "/work" }], run: () => ({ code: 1, stdout: "", stderr: "x" }) });
   a.tick(); a.refresh(); await a.settle();
   assert.equal(a.execCalls.length, 0);
-  layout.children[0].children[0].hidden = false;
+  block(layout).hidden = false;
   a.render(); await a.settle();
   assert.equal(a.execCalls.length, 1);
 });
 
-test("only the widget answers the org-tasks commands; the board pins by click", async () => {
+test("the board and the rows share one pin, and the button copy takes no command", async () => {
   await board(async b => {
-    assert.equal(b.listening(), 0);
     await b.click("org-kanban-pin"); await b.settle();
     assert.ok(words(b.render()).includes("Pinned"));
-    assert.equal(b.view.pin.root, b.dir);
-    assert.deepEqual(b.runs, []);
+    block(b.layout).size = { px: 64 };
+    b.render(); await b.settle();
+    const w = words(b.render());
+    assert.ok(w.includes("Pinned") && w.includes(b.dir) && !w.includes("WAITING"), JSON.stringify(w));
+    assert.deepEqual(b.calls().filter((c, i, all) => c !== all[i - 1]), ["board", "compact"]);
   });
-  const none = { focus: () => null, panes: () => [], layout: layoutWith(true) };
+  const none = { focus: () => null, panes: () => [], layout: layoutWith(false) };
   assert.equal((await app({ ...none, props: { part: "button" } })).listening(), 0);
   assert.equal((await app(none)).listening(), 1, "control: the widget listens");
 });
 
-test("the button toggles the block and is highlighted while the board shows", async () => {
-  const layout = layoutWith(true);
+test("the button expands the widget and is highlighted while the board shows", async () => {
+  const layout = layoutWith(false, { px: 64 });
   const a = await app({ props: { part: "button" }, layout, focus: () => null, panes: () => [] });
   const lit = () => a.render().some(o => o[0] === "bg" && o[1] === "#dddddd");
   assert.equal(lit(), false);
   await a.click("org-kanban-button");
-  assert.equal(JSON.stringify(a.runs), JSON.stringify([["layout.toggle", { id: "org-kanban" }]]));
-  layout.children[0].children[0].hidden = false;
+  assert.deepEqual(a.runs.map(r => r[0]), ["org-tasks.board"]);
+  block(layout).size = { weight: 1 };
   assert.equal(lit(), true);
+  block(layout).hidden = true;
+  assert.equal(lit(), false);
   assert.equal(a.timers.length + a.execCalls.length, 0);
+});
+
+test("org-tasks.board expands, collapses, and shows a hidden widget expanded", () => board(async b => {
+  const size = () => JSON.stringify(block(b.layout).size);
+  const press = async () => { await b.command("board"); apply(b.layout, b.runs); b.render(); await b.settle(); b.render(); };
+  await press();
+  assert.equal(size(), '{"px":64}');
+  assert.ok(words(b.render()).includes("Expand"));
+  await press();
+  assert.equal(size(), '{"weight":1}');
+  assert.ok(words(b.render()).includes("Collapse") && b.ids().includes(`card-${ONE}`));
+  block(b.layout).hidden = true;
+  await press();
+  assert.deepEqual([size(), block(b.layout).hidden], ['{"weight":1}', false]);
+}));
+
+test("a dragged height is kept for each window shape and through a collapse", () => board(async b => {
+  const step = async () => { b.render(); await b.flush(); apply(b.layout, b.runs); b.render(); await b.flush(); };
+  // The app keeps the sum of the two weights during a drag.
+  const drag = async weight => { b.layout.children[0].children[0].size = { weight: 2 - weight }; block(b.layout).size = { weight }; await step(); };
+  const share = () => { const [a, c] = b.layout.children[0].children.map(n => n.size.weight); return Math.round(100 * c / (a + c)); };
+  await step();
+  await drag(1.4);
+  assert.equal(share(), 70);
+  b.setViewport({ width: 900, height: 1600 });
+  await step();
+  assert.equal(share(), 50, "portrait has its own height");
+  await drag(0.8);
+  b.setViewport({ width: 1600, height: 900 });
+  await step();
+  assert.equal(share(), 70);
+  for (let i = 0; i < 2; i++) { await b.command("board"); await step(); }
+  assert.equal(share(), 70, "after a collapse");
+  assert.deepEqual(Object.values(b.sharedState).map(s => [Math.round(100 * s.portrait), Math.round(100 * s.landscape)]), [[40, 70]]);
+}));
+
+test("a drag of the compact border opens the board past a threshold and else springs back", async () => {
+  const layout = layoutWith(false, { px: 64 });
+  const a = await app({ layout, focus: () => null, panes: () => [] });
+  const step = async () => { a.render(); await a.flush(); apply(layout, a.runs); a.render(); await a.flush(); };
+  const fit = height => { const ops = a.render(); ops.slice(ops.findIndex(o => o[1] === "org-tasks-rows")).find(o => o[0] === "on_size_change")[1]({ height }); };
+  fit(120);
+  a.render();
+  assert.deepEqual(a.runs.map(r => r[1].px), [132], "the old size before the fit lands is no drag");
+  await step();
+  block(layout).size = { px: 160 };
+  await step();
+  assert.equal(JSON.stringify(block(layout).size), '{"px":132}');
+  block(layout).size = { px: 300 };
+  await step();
+  assert.equal(JSON.stringify(block(layout).size), '{"weight":1}');
 });
 
 test("board geometry: least column width, the Archive zone, and nested hidden nodes", () => {
@@ -267,7 +331,8 @@ test("board geometry: least column width, the Archive zone, and nested hidden no
   assert.equal(at(170, 100, { scrolled: 400 }), "DONE");
   assert.equal(at(170, 590), "STARTED");
   assert.equal(at(170, 590, { archive: true }), ARCHIVE);
-  assert.equal(nodeShown(layoutWith(false), "org-kanban"), true);
+  assert.equal(nodeShown(layoutWith(false), "org-tasks"), true);
+  assert.deepEqual([undefined, { portrait: 0.7 }, { portrait: 0.01 }].map(s => savedShare(s, "portrait")), [0.5, 0.7, 0.15]);
   assert.equal(nodeShown({ id: "r", hidden: true, children: [{ id: "x" }] }, "x"), false);
   assert.equal(nodeShown(layoutWith(false), "gone"), null);
   const own = [{ status: "TODO", cards: [{ id: "a", status: "TODO" }] }, { status: "DONE", cards: [] }];

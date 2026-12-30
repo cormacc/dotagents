@@ -69,7 +69,7 @@ for (const [name, selected, content] of [["above the selected-task rows", PARENT
       const row = ops.findIndex(o => o[0] === "id" && o[1] === "org-tasks-title");
       assert.ok(row >= 0, "control: the title row exists");
       const end = ops.findIndex((o, i) => i > row && o[0] === "id");
-      assert.equal(ops.slice(row, end).filter(o => o[0] === "child" && typeof o[1] !== "string").length, 2, "title and hint share the row");
+      assert.equal(ops.slice(row, end).filter(o => o[0] === "child" && typeof o[1] !== "string").length, 3, "title, hint and mode control share the row");
       assert.equal(colourOf(ops, hint), "#777777");
       assert.ok(ownOps(ops, hint).includes("flex_none"), JSON.stringify(ownOps(ops, hint)));
       assert.ok(!ownOps(ops, hint).includes("text_center"), JSON.stringify(ownOps(ops, hint)));

@@ -7,8 +7,8 @@ import { resolve, join } from "node:path";
 const layout = JSON.parse(readFileSync("herdr-app/layouts/herdr-orch.json", "utf8"));
 const wiringPath = process.env.HERDR_APP_WIRING;
 const leaves = ["mods/herdr-orch", "mods/system", "mods/org-tasks", "mods/emacs-magit", "mods/emacs-plan", "layouts/herdr-orch.json", "AGENTS.local.md"];
-// Each local mod with its number of blocks: the task widget, its board and its button.
-const localMods = [["org-tasks", 3], ["herdr-orch", 1], ["system", 1]];
+// Each local mod with its number of blocks: the task widget and its button.
+const localMods = [["org-tasks", 2], ["herdr-orch", 1], ["system", 1]];
 
 // Every mod the layout names, including pane header mods inside a tab block.
 const mods = value => {
@@ -30,20 +30,20 @@ function validateLayout(value) {
   // The task widget sits at the foot of the work column; its id is the
   // `layout.toggle` target that the README's key binding names.
   const ids = work.children.map(x => x.id);
-  assert.deepEqual(ids.slice(ids.indexOf("work-body")), ["work-body", "org-tasks", "work-bottom"]);
+  assert.deepEqual(ids, ["tab-row", "work-split", "work-bottom"]);
+  // Only the border between the panes and the widget drags.
+  const split = work.children.find(x => x.id === "work-split");
+  assert.deepEqual(split.children.map(x => x.id), ["work-body", "org-tasks"]);
+  assert.deepEqual([work.resizable, split.resizable], [false, undefined]);
   const sidebar = value.children.find(x => x.id === "sidebar");
   const side = sidebar.children.map(x => x.id);
   assert.deepEqual(side.slice(side.indexOf("sidebar-lists")), ["sidebar-lists", "system", "herdr-orch", "sidebar-footer"]);
   const used = mods(value);
   for (const name of ["sheet-side", "sheet-tabs", "sheet-pane", "files", "changes"])
     assert.ok(used.includes(name), name);
-  // The tabs keep the row's free width and the window drag; the board is beside the panes.
+  // The tabs keep the row's free width and the window drag.
   const row = work.children.find(x => x.id === "tab-row");
   assert.deepEqual(row.children.map(x => [x.id, x.window_drag]), [["tabs", true], ["org-kanban-button", true]]);
-  const sheet = work.children.find(x => x.id === "work-body").children.find(x => x.id === "sheet");
-  const board = sheet.children.findIndex(x => x.id === "org-kanban");
-  assert.deepEqual([sheet.children[board - 1].id, sheet.children[board + 1].id], ["main", "panel"]);
-  assert.equal(sheet.children[board].hidden, true);
   // One block per local mod part: a docked copy would repeat one.
   for (const [name, count] of localMods)
     assert.equal(used.filter(m => m === name).length, count, name);
@@ -73,7 +73,7 @@ function validateWiring(value) {
 test("each platform has a key table that binds the org-tasks actions", () => {
   for (const platform of ["darwin", "linux"]) {
     const actions = Object.values(JSON.parse(readFileSync(`herdr-app/keys.${platform}.json`, "utf8")).global);
-    for (const action of ["org-tasks.select", "org-tasks.pin", "layout.toggle:org-tasks", "layout.toggle:org-kanban"])
+    for (const action of ["org-tasks.select", "org-tasks.pin", "layout.toggle:org-tasks", "org-tasks.board"])
       assert.ok(actions.includes(action), `${platform}: ${action}`);
   }
 });
@@ -83,8 +83,8 @@ test("platform pin chords dispatch the mod action without replacing select or ap
   const linux = JSON.parse(readFileSync("herdr-app/keys.linux.json", "utf8")).global;
   assert.equal(darwin["cmd-alt-t"], "org-tasks.pin");
   assert.equal(linux["ctrl-alt-p"], "org-tasks.pin");
-  assert.equal(darwin["cmd-alt-k"], "layout.toggle:org-kanban");
-  assert.equal(linux["ctrl-alt-shift-k"], "layout.toggle:org-kanban");
+  assert.equal(darwin["cmd-alt-k"], "org-tasks.board");
+  assert.equal(linux["ctrl-alt-shift-k"], "org-tasks.board");
   assert.equal(linux["alt-k"], "pane.go:up");
   assert.equal(darwin["cmd-shift-t"], "org-tasks.select");
   assert.equal(linux["ctrl-alt-t"], "org-tasks.select");
@@ -113,8 +113,8 @@ test("every local mod keeps place none, so the app docks no copy into the tracke
 
 test("layout validator rejects a missing task widget", () => {
   const bad = structuredClone(layout);
-  const work = bad.children.find(x => x.id === "work");
-  work.children = work.children.filter(x => x.id !== "org-tasks");
+  const split = bad.children.find(x => x.id === "work").children.find(x => x.id === "work-split");
+  split.children = split.children.filter(x => x.id !== "org-tasks");
   assert.throws(() => validateLayout(bad));
 });
 
@@ -177,7 +177,7 @@ test("collision guard rejects foreign files, directories and dangling links", { 
 test("the command palette lists the org-tasks and quota actions", () => {
   const palette = name => JSON.parse(readFileSync(`herdr-app/mods/${name}/mod.json`, "utf8")).palette ?? [];
   const entries = [...palette("org-tasks"), ...palette("herdr-orch")].map(e => [e.command, e.args?.id ?? null]);
-  for (const want of [["org-tasks.select", null], ["org-tasks.pin", null], ["layout.toggle", "org-tasks"], ["layout.toggle", "org-kanban"], ["herdr-orch.menu", null], ["herdr-orch.refresh", null]])
+  for (const want of [["org-tasks.select", null], ["org-tasks.pin", null], ["layout.toggle", "org-tasks"], ["org-tasks.board", null], ["herdr-orch.menu", null], ["herdr-orch.refresh", null]])
     assert.ok(entries.some(e => e[0] === want[0] && e[1] === want[1]), want.join(" "));
   for (const e of [...palette("org-tasks"), ...palette("herdr-orch")]) assert.ok(e.title, "each entry has a title");
 });

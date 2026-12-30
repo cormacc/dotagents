@@ -34,9 +34,10 @@
 
 (deftest inserts-local-blocks-before-anchors
   (let [out (layout/build main "9.9.9")]
-    (is (= ["tab-row" "work-body" "org-tasks" "work-bottom"] (ids out "work")))
+    (is (= ["tab-row" "work-split" "work-bottom"] (ids out "work")))
     (is (= ["tabs" "org-kanban-button"] (ids out "tab-row")))
-    (is (= ["main" "org-kanban" "panel"] (ids out "sheet")))
+    (is (= ["work-body" "org-tasks"] (ids out "work-split")))
+    (is (= ["main" "panel"] (ids out "sheet")))
     (testing "the row takes the tabs' height, and the tabs keep the window drag"
       (let [row (get-in out ["children" 1 "children" 0])]
         (is (= {"px" 46} (get row "size")))
@@ -48,7 +49,7 @@
   (testing "missing anchor"
     (doseq [[anchor path] {"work-bottom" ["children" 1 "children"]
                            "tabs" ["children" 1 "children"]
-                           "panel" ["children" 1 "children" 1 "children" 0 "children"]}]
+                           "work-body" ["children" 1 "children"]}]
       (let [bad (update-in main path #(vec (remove (fn [n] (= anchor (get n "id"))) %)))]
         (is (thrown-with-msg? clojure.lang.ExceptionInfo (re-pattern (str "no " anchor " in")) (layout/build bad "1"))))))
   (testing "missing container"

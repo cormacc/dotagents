@@ -120,126 +120,120 @@
       "type" : "row"
     }, {
       "children" : [ {
-        "children" : [ ],
-        "hidden" : true,
-        "id" : "sheet-left-margin",
-        "size" : {
-          "px" : 8
-        },
-        "type" : "row"
-      }, {
-        "background" : "background",
         "children" : [ {
-          "background" : "border",
-          "content" : {
-            "pane" : {
-              "background" : "background",
-              "border" : {
-                "color" : "background",
-                "width" : 1
-              },
-              "focus" : {
-                "color" : "accent",
-                "width" : 1
-              },
-              "focus_lone" : false,
-              "gap" : 1,
-              "header" : {
-                "content" : {
-                  "mod" : "sheet-pane"
-                },
-                "height" : 32,
-                "program_background" : true
-              },
-              "lone" : true,
-              "veil" : 0.15
-            },
-            "tab" : "active"
+          "children" : [ ],
+          "hidden" : true,
+          "id" : "sheet-left-margin",
+          "size" : {
+            "px" : 8
           },
-          "id" : "main",
-          "type" : "block"
+          "type" : "row"
         }, {
           "background" : "background",
-          "content" : {
-            "mod" : "org-tasks",
-            "props" : {
-              "part" : "board"
-            }
-          },
-          "hidden" : true,
-          "id" : "org-kanban",
-          "min" : 240,
-          "size" : {
-            "weight" : 1
-          },
-          "type" : "block"
-        }, {
           "children" : [ {
-            "active" : "files",
+            "background" : "border",
+            "content" : {
+              "pane" : {
+                "background" : "background",
+                "border" : {
+                  "color" : "background",
+                  "width" : 1
+                },
+                "focus" : {
+                  "color" : "accent",
+                  "width" : 1
+                },
+                "focus_lone" : false,
+                "gap" : 1,
+                "header" : {
+                  "content" : {
+                    "mod" : "sheet-pane"
+                  },
+                  "height" : 32,
+                  "program_background" : true
+                },
+                "lone" : true,
+                "veil" : 0.15
+              },
+              "tab" : "active"
+            },
+            "id" : "main",
+            "type" : "block"
+          }, {
             "children" : [ {
-              "content" : {
-                "mod" : "files",
-                "props" : {
-                  "bare" : true
-                }
-              },
-              "id" : "files",
-              "type" : "block"
-            }, {
-              "content" : {
-                "mod" : "changes",
-                "props" : {
-                  "bare" : true
-                }
-              },
-              "id" : "changes",
-              "type" : "block"
+              "active" : "files",
+              "children" : [ {
+                "content" : {
+                  "mod" : "files",
+                  "props" : {
+                    "bare" : true
+                  }
+                },
+                "id" : "files",
+                "type" : "block"
+              }, {
+                "content" : {
+                  "mod" : "changes",
+                  "props" : {
+                    "bare" : true
+                  }
+                },
+                "id" : "changes",
+                "type" : "block"
+              } ],
+              "id" : "panel-body",
+              "type" : "stack"
             } ],
-            "id" : "panel-body",
-            "type" : "stack"
+            "hidden" : true,
+            "id" : "panel",
+            "max" : 900,
+            "min" : 280,
+            "padding" : [ 1, 0 ],
+            "size" : {
+              "px" : 368
+            },
+            "type" : "column"
           } ],
-          "hidden" : true,
-          "id" : "panel",
-          "max" : 900,
-          "min" : 280,
-          "padding" : [ 1, 0 ],
-          "size" : {
-            "px" : 368
+          "corners" : {
+            "outside" : "chrome",
+            "radii" : [ 11, 11, 11, 11 ]
           },
-          "type" : "column"
+          "divider" : {
+            "color" : "border",
+            "width" : 1
+          },
+          "id" : "sheet",
+          "type" : "row"
+        }, {
+          "children" : [ ],
+          "id" : "sheet-right-margin",
+          "size" : {
+            "px" : 8
+          },
+          "type" : "row"
         } ],
-        "corners" : {
-          "outside" : "chrome",
-          "radii" : [ 11, 11, 11, 11 ]
-        },
-        "divider" : {
-          "color" : "border",
-          "width" : 1
-        },
-        "id" : "sheet",
+        "id" : "work-body",
+        "resizable" : false,
         "type" : "row"
       }, {
-        "children" : [ ],
-        "id" : "sheet-right-margin",
-        "size" : {
-          "px" : 8
+        "background" : "chrome",
+        "content" : {
+          "mod" : "org-tasks"
         },
-        "type" : "row"
+        "id" : "org-tasks",
+        "min" : 32,
+        "size" : {
+          "px" : 64
+        },
+        "type" : "block"
       } ],
-      "id" : "work-body",
-      "resizable" : false,
-      "type" : "row"
-    }, {
-      "background" : "chrome",
-      "content" : {
-        "mod" : "org-tasks"
+      "divider" : {
+        "color" : "#00000000",
+        "hover" : "accent",
+        "width" : 1
       },
-      "id" : "org-tasks",
-      "min" : 32,
-      "size" : {
-        "px" : 64
-      },
-      "type" : "block"
+      "id" : "work-split",
+      "type" : "column"
     }, {
       "children" : [ ],
       "id" : "work-bottom",

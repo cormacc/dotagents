@@ -61,7 +61,7 @@
     "ctrl-alt-t": "org-tasks.select",
     "ctrl-alt-p": "org-tasks.pin",
     "ctrl-alt-shift-t": "layout.toggle:org-tasks",
-    "ctrl-alt-shift-k": "layout.toggle:org-kanban",
+    "ctrl-alt-shift-k": "org-tasks.board",
     "ctrl-shift-m": "mod.open:emacs-magit",
     "ctrl-shift-i": "mod.open:emacs-plan"
   },

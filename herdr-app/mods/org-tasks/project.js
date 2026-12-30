@@ -1,5 +1,5 @@
 // The project that a copy of this mod shows: focus following, the pin, `ot` runs
-// here or on another machine, and reloads. The task widget and the board share it.
+// here or on another machine, and reloads.
 import { View } from "gpui-kit";
 import { exec, home, focused, panes, spaces, props, notify, readTextFile, watchFolder, checking, window } from "herdr";
 import { project, settle, touches, parse, remoteOt, missingRemote } from "./state.js";
@@ -45,7 +45,7 @@ async function runRemote(args, dir, machine) {
 export const runOt = (args, dir, machine) => machine ? runRemote(args, dir, machine) : runLocal(args, dir);
 
 export class ProjectView extends View {
-  // `args` is the `ot` command that gives the model. `live` is false while this
+  // `args` gives the `ot` command for the model. `live` is false while this
   // copy must run nothing although the window shows. `moved` runs when the
   // project changes, `loaded` when a run's result is installed.
   start(cx, { args, live = () => true, moved = () => {}, loaded = () => {} }) {
@@ -92,6 +92,15 @@ export class ProjectView extends View {
       this.follow(cx);
       if (this.dir && this.busy === null) this.load(cx);
     });
+  }
+
+  // The `ot` command changed: drop the model of the old one, and load.
+  restart(cx) {
+    ++this.request;
+    this.busy = null;
+    this.model = null;
+    this.missed = true;
+    this.catchUp(cx);
   }
 
   // The folder with its machine, or null without a project.
@@ -151,7 +160,7 @@ export class ProjectView extends View {
     this.busy = request;
     cx.spawn(async cx => {
       try {
-        const result = await runOt(this.args, dir, machine);
+        const result = await runOt(this.args(), dir, machine);
         // A later run, or a focus change, supersedes this result.
         if (request !== this.request || generation !== this.generation) return;
         const parsed = parse(result, pin);
