@@ -16,6 +16,7 @@
   translates charm messages into the action vectors dispatched here."
   (:require [babashka.process]
             [clojure.string :as str]
+            [org-tasks.board :as board]
             [org-tasks.commands.list-show :as list-show]
             [org-tasks.commands.registry :as registry]
             [org-tasks.editor :as editor]
@@ -62,6 +63,25 @@
   (when-let [id (tasks/cursor-id state)]
     (cmd-run cmd-key (assoc cmd-opts :id id) ok-message)))
 
+(defn- board-cards
+  "Placed board columns and the current card's `[column card]`, or nil."
+  [state]
+  (let [columns (tasks/place-cards state (:columns (board/model state)))]
+    [columns (tasks/card-position columns (:cursor state))]))
+
+(defn- cursor-to [row]
+  (when row
+    [[:state/assoc :cursor row :remove-confirmation nil]
+     [:tree/scroll-to-cursor]]))
+
+(defn- archive-neighbour
+  "Id of the next card in the current card's column, else the previous one."
+  [state]
+  (let [[columns [c i]] (board-cards state)]
+    (when c
+      (let [cards (:cards (nth columns c))]
+        (some :id (concat (drop (inc i) cards) (reverse (take i cards))))))))
+
 (defn- prompt-create-opts [state]
   (let [{:keys [kind input]} (:new-task state)
         summary (str/trim input)]
@@ -77,7 +97,7 @@
     :tui/quit        (fn [_ {:keys [!store]}] (swap! !store assoc quit-marker true))
 
     :command/run
-    (fn [{:keys [dispatch] {:keys [opts]} :dispatch-data} {:keys [!store]} cmd-key cmd-opts ok-message]
+    (fn [{:keys [dispatch] {:keys [opts]} :dispatch-data} {:keys [!store]} cmd-key cmd-opts ok-message & [then]]
       (if-not (embedding/command-allowed? opts @!store)
         (swap! !store assoc :message "Task mutations disabled: context unavailable")
         (let [{:keys [exit envelope]}
@@ -88,6 +108,7 @@
              (cond-> [[:state/assoc :message ok-message]
                       [:tree/reload]]
                (= cmd-key :move) (conj [:tree/reveal-task (:id cmd-opts)])
+               then (into then)
                ;; A picker host (such as a Herdr popup) closes with the process.
                (and (= cmd-key :select) (:exit-on-select opts)) (conj [:tui/quit]))
              [[:state/assoc :message (tasks/error-message envelope)]])))))
@@ -192,6 +213,41 @@
             (>= cursor (+ scroll body-h)) (max 0 (- cursor body-h -1))
             :else scroll)]]))
 
+    :board/toggle
+    (fn [{:keys [board?]}]
+      [[:state/assoc :board? (not board?) :details-scroll 0 :remove-confirmation nil]
+       [:board/snap]
+       [:tree/scroll-to-cursor]])
+
+    :board/snap
+    (fn [state]
+      (when (:board? state)
+        [[:state/assoc :cursor (tasks/top-level-cursor state)]]))
+
+    :board/card
+    (fn [state delta]
+      (let [[columns [c i]] (board-cards state)]
+        (if c
+          (cursor-to (:row (get (:cards (nth columns c)) (+ i delta))))
+          (cursor-to (:row (first (mapcat :cards columns)))))))
+
+    :board/column
+    (fn [state delta]
+      (let [[columns [c i]] (board-cards state)]
+        (if c
+          (when-let [cards (->> (iterate #(+ % delta) (+ c delta))
+                                (take-while #(< -1 % (count columns)))
+                                (keep #(seq (:cards (nth columns %))))
+                                first)]
+            (cursor-to (:row (nth cards (min i (dec (count cards)))))))
+          (cursor-to (:row (first (mapcat :cards columns)))))))
+
+    :board/move-card
+    (fn [state delta]
+      (let [[columns [c]] (board-cards state)]
+        (when-let [status (and c (:status (get columns (+ c delta))))]
+          (cmd-run-for-cursor state :status {:new-status status} "Status updated."))))
+
     :task-details/scroll
     (fn [{:keys [details-scroll]} delta]
       [[:state/assoc :details-scroll (max 0 (+ (or details-scroll 0) delta))]])
@@ -226,6 +282,7 @@
             visible (tasks/visible-tasks (assoc state :expanded expanded))]
         [[:state/assoc :expanded expanded :visible-tasks visible
           :cursor (or (tasks/task-index-by-id visible id) (:cursor state))]
+         [:board/snap]
          [:tree/scroll-to-cursor]]))
 
     :move-task/start
@@ -273,7 +330,10 @@
 
     :task/archive
     (fn [state]
-      (cmd-run-for-cursor state :archive {:yes true} "Archived."))
+      (when-let [id (tasks/cursor-id state)]
+        (let [neighbour (when (:board? state) (archive-neighbour state))]
+          (cond-> (vec (cmd-run :archive {:id id :yes true} "Archived."))
+            neighbour (update 1 conj [[:tree/reveal-task neighbour]])))))
 
     :task/publish
     (fn [state]

@@ -15,6 +15,7 @@
             [charm.style.core :as style]
             [charm.terminal :as term]
             [clojure.string :as str]
+            [org-tasks.board :as board]
             [org-tasks.compact :as compact]
             [org-tasks.styling :as styling]
             [org-tasks.task :as task]
@@ -404,24 +405,100 @@
       (update state :details-scroll #(max 0 (min % most))))
     state))
 
-(defn- expanded-view [state]
+(defn- title-lines
+  "`text` wrapped at a space onto at most two lines of `width` columns."
+  [width text]
+  (let [[head tail] (split-at-width width text)]
+    (if (str/blank? tail)
+      [head]
+      (let [space (str/last-index-of head " ")
+            cut (if (or (str/starts-with? tail " ") (nil? space)) (count head) space)]
+        [(str/trimr (subs text 0 cut)) (crop width (str/triml (subs text cut)))]))))
+
+(defn- card-lines
+  [state {:keys [summary priority tags progressText blocked selected]} current? width]
+  (let [text-w (max 1 (- width 3))
+        title-style (cond
+                      current? [:fg accent-color :bold true]
+                      selected [:bold true])
+        paint #(if title-style (apply styled state % title-style) %)
+        mark (str (if current? ">" " ") (if selected "★" " ") " ")
+        details (str/join " " (remove nil? [(when priority (str "[#" priority "]"))
+                                            (when (seq tags) (str ":" (str/join ":" tags) ":"))
+                                            progressText
+                                            (when blocked "blocked")]))
+        [title & more] (title-lines text-w (str summary))]
+    (concat [(paint (str mark title))]
+            (map #(paint (str "   " %)) more)
+            (when (seq details)
+              [(str "   " (styled state (crop text-w details) :fg dim-color))]))))
+
+(defn- column-lines
+  "Card area of a board column: `height` lines, scrolled to keep the card at
+  index `current` visible."
+  [state cards current width height]
+  (let [blocks (map-indexed #(concat (card-lines state %2 (= %1 current) (dec width)) [""])
+                            cards)
+        start (reduce + (map count (take (or current 0) blocks)))
+        end (+ start (if current (dec (count (nth blocks current))) 0))]
+    ;; The last block's separator is not content.
+    (scrolled-body state width height (butlast (apply concat blocks))
+                   (min start (max 0 (- end height))))))
+
+(defn- heading [state {:keys [status count]} current?]
+  (str (styled state status :fg (status-colors status) :bold true :underline current?)
+       " (" count ")"))
+
+(defn- board-lines [state]
+  (let [{:keys [pane-h]} (view-dimensions state)
+        columns (tasks/place-cards state (:columns (board/model state)))
+        [current-column current-card] (tasks/card-position columns (tasks/top-level-cursor state))
+        total (count columns)
+        [from n width] (tasks/board-window state total (or current-column 0))
+        shown (subvec columns from (+ from n))
+        gap (apply str (repeat tasks/board-gap " "))
+        row (fn [cells] (str/join gap (map #(pad-right width %) cells)))
+        headings (map-indexed
+                  (fn [i column]
+                    (let [text (str (when (and (zero? i) (pos? from)) "‹ ")
+                                    (heading state column (= (+ from i) current-column)))]
+                      (if (and (= i (dec n)) (< (+ from n) total))
+                        (str (pad-right (- width 2) text) " ›")
+                        text)))
+                  shown)
+        bodies (map-indexed
+                (fn [i {:keys [cards]}]
+                  (column-lines state cards (when (= (+ from i) current-column) current-card)
+                                width (max 0 (- pane-h 2))))
+                shown)]
+    (fit-lines (concat [(str (styled state "org-tasks" :fg accent-color :bold true) " "
+                             (styled state (str "board, " (reduce + (map :count columns)) " tasks")
+                                     :fg dim-color))
+                        (row headings)]
+                       (apply map (fn [& cells] (row cells)) bodies))
+               pane-h)))
+
+(defn- list-lines [state]
   (let [{:keys [visible-tasks]} state
-        {:keys [content-w pane-h tree-h stacked? tree-w detail-w]} (view-dimensions state)
+        {:keys [pane-h tree-h stacked? tree-w detail-w]} (view-dimensions state)
         tree-lines (tree-pane-lines state visible-tasks tree-w tree-h)
         ;; Stacked: a blank separator row sits between the tree and details.
         [_ detail-body-h] (details-geometry state)
-        detail-pane (detail-pane-lines state detail-w (+ 2 detail-body-h))
-        lines (if stacked?
-                (render-stacked tree-w detail-w pane-h tree-lines detail-pane)
-                (render-wide tree-w detail-w tree-lines detail-pane))]
+        detail-pane (detail-pane-lines state detail-w (+ 2 detail-body-h))]
+    (if stacked?
+      (render-stacked tree-w detail-w pane-h tree-lines detail-pane)
+      (render-wide tree-w detail-w tree-lines detail-pane))))
+
+(defn- expanded-view [state]
+  (let [{:keys [content-w]} (view-dimensions state)]
     (if (:move-task state)
       (move-picker-view state)
-      (str (str/join "\n" lines)
+      (str (str/join "\n" (if (:board? state) (board-lines state) (list-lines state)))
            "\n"
            (status-line state content-w)
            "\n"
            (str/join "\n" (map #(styled state (crop content-w %) :fg dim-color)
-                                 (tasks/footer-lines content-w)))))))
+                                 (tasks/view-footer-lines state)))))))
 
 (defn- small-view [state]
   (let [cursor (tasks/cursor-task state)
@@ -484,7 +561,7 @@
       (or (msg/key-match? m :up) (msg/key-match? m "k")) [[:move-task/cursor -1]]
       :else [])))
 
-(defn- key-msg->actions [m]
+(defn- list-key->actions [m]
   (cond
     (or (msg/key-match? m :escape) (msg/key-match? m "alt+t") (msg/key-match? m "ctrl+c")) [[:tui/quit]]
     (or (msg/key-match? m "j") (msg/key-match? m :down)) [[:tree/move-cursor 1]]
@@ -508,7 +585,23 @@
     (msg/key-match? m "e") [[:task/edit]]
     (msg/key-match? m "p") [[:task/plan]]
     (msg/key-match? m "J") [[:task/open-issues]]
+    (msg/key-match? m "b") [[:board/toggle]]
     :else []))
+
+(defn- board-key->actions
+  "Keys that differ on the board; the rest keep their list meaning."
+  [m]
+  (cond
+    (or (msg/key-match? m "j") (msg/key-match? m :down)) [[:board/card 1]]
+    (or (msg/key-match? m "k") (msg/key-match? m :up)) [[:board/card -1]]
+    (or (msg/key-match? m "l") (msg/key-match? m :right)) [[:board/column 1]]
+    (or (msg/key-match? m "h") (msg/key-match? m :left)) [[:board/column -1]]
+    (msg/key-match? m "L") [[:board/move-card 1]]
+    (msg/key-match? m "H") [[:board/move-card -1]]
+    (msg/key-match? m :enter) [[:board/toggle]]
+    ;; Collapse and details scroll have no pane to act on.
+    (some #(msg/key-match? m %) [:tab " " "ctrl+d" "ctrl+u"]) []
+    :else (list-key->actions m)))
 
 (defn msg->actions
   "Translate a charm message into a (possibly empty) vector of nexus actions."
@@ -522,7 +615,7 @@
       [[:tui/quit]] [])
     (and (:move-task state) (msg/key-press? m)) (move-msg->actions state m)
     (:new-task state)    (prompt-msg->actions m)
-    (msg/key-press? m)   (key-msg->actions m)
+    (msg/key-press? m)   (if (:board? state) (board-key->actions m) (list-key->actions m))
     :else                []))
 
 (defn- poll-cmd []

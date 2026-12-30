@@ -173,6 +173,7 @@ Key map:
 | `←→` / `h l` | cycle status back/forward |
 | `⇧←` `⇧→` | cycle priority (unset→A forward, unset→D back) |
 | `Enter` / `Space` / `Tab` | collapse/expand subtree |
+| `b` | switch between list and board |
 | `s` | select / deselect task |
 | `m` | move: choose parent, existing section, before or after |
 | `D` | preview removal; press `D` again on the same task to remove and prune reported inbound blockers |
@@ -184,6 +185,19 @@ Key map:
 | `J` | open linked-issue URLs |
 | `Ctrl-d` / `Ctrl-u` | scroll details pane |
 | `Esc` / `Alt-t` | quit |
+
+`b` switches to the board view of expanded mode (standalone TUI only; the list is the default). It shows the top-level tasks as cards in the status columns of `ot board`. The current card is the current task; from a subtask, the board goes to its top-level task. The footer shows the keys of the current view. These keys differ from the list:
+
+| Keys | Board action |
+|------|--------------|
+| `←→` / `h l` | go to the next column that has a card |
+| `↑↓` / `j k` | move within the column |
+| `H` / `L` | move the card one column left or right (`ot status <id> <STATUS>`); no wrap |
+| `A` | archive the card, then go to a neighbour in the column |
+| `Enter` | show the card in the list |
+| `b` | back to the list |
+
+`Space`, `Tab`, `Ctrl-d` and `Ctrl-u` do nothing on the board. The other keys act on the current card as in the list; `D` shows the `ot remove` refusal for a protocol top-level task. Columns that do not fit scroll sideways, and `‹` or `›` shows that more exist on that side. A long column scrolls to keep the current card visible. A terminal that is too small for the list view shows the same small view for both.
 
 `r` opens a one-line prompt (standalone TUI) or Pi's editor (pi overlay), prefilled with the cursor task's title. A blank or unchanged title, or `Esc`, cancels without a write; otherwise both browsers send the trimmed title to `ot retitle` and show its validation error if it refuses.
 

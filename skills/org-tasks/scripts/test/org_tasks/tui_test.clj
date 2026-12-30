@@ -800,3 +800,179 @@
     (is (every? #(not= -1 (.indexOf ^String % " │ ")) pane-lines))
     (is (some #(str/includes? % "│ Acceptance:") pane-lines))
     (is (some #(str/includes? % "│ - final line stays right") pane-lines))))
+
+;; ── Board view ─────────────────────────────────────────────────────
+
+(defn- board-task [level status summary n & [props]]
+  (str (apply str (repeat level "*")) " " status " " summary "\n"
+       ":PROPERTIES:\n:CUSTOM_ID: " (format "%08d-0000-4000-8000-000000000000" n) "\n"
+       props ":END:\n"))
+
+(defn- with-board
+  "Call `f` with opts and the loaded state of a project with two TODO cards
+  (the first with a subtask), no STARTED card, one WAITING and two DONE."
+  [f]
+  (test-util/with-temp-dir
+    (fn [root]
+      (spit (str root "/TASKS.setup.org") test-util/setup-org-preamble)
+      (spit (str root "/TASKS.org")
+            (str test-util/tasks-org-preamble
+                 "* Improvements\n"
+                 (board-task 2 "TODO" "Alpha" 1)
+                 (board-task 3 "TODO" "Alpha child" 2)
+                 (board-task 2 "TODO" "Beta" 3)
+                 (board-task 2 "WAITING" "Gamma" 4)
+                 (board-task 2 "DONE" "Delta" 5)
+                 (board-task 2 "DONE" "Epsilon" 6)))
+      (spit (str root "/TASKS.local.org") "#+SELECTED:\n")
+      (let [opts {:root root}]
+        (f opts (assoc (tasks/initial-state (tasks/load-tasks opts))
+                       :width 120 :height 30 :color? false))))))
+
+(defn- press [opts state & keys]
+  (feed-keys opts state (map msg/key-press keys)))
+
+(defn- on [state]
+  (:summary (tasks/cursor-task state)))
+
+(deftest board-toggle-keeps-the-task-and-goes-to-its-top-level-ancestor
+  (with-board
+    (fn [opts state]
+      (is (not (:board? state)) "the list is the default")
+      (is (not (str/includes? (tui/view state) "TODO (2)")))
+      (let [child (press opts state :enter :down)
+            board (press opts child "b")]
+        (is (= "Alpha child" (on child)) "precondition")
+        (is (:board? board))
+        (is (= "Alpha" (on (tasks/reload-state opts (assoc child :board? true))))
+            "a reload never leaves the board cursor on a subtask")
+        (is (= "Alpha" (on board)))
+        (is (= "Alpha" (on (press opts board "b"))))
+        (is (not (:board? (press opts board :enter))))
+        (is (= "Gamma" (on (press opts board :right :enter))) "Enter shows the card in the list")))))
+
+(deftest board-navigation-crosses-empty-columns-and-stops-at-edges
+  (with-board
+    (fn [opts state]
+      (let [board (press opts state "b")]
+        (doseq [k ["j" :down]]
+          (is (= "Beta" (on (press opts board k))))
+          (is (= "Beta" (on (press opts board k k))) "bottom edge"))
+        (doseq [k ["k" :up]]
+          (is (= "Alpha" (on (press opts board k))) "top edge"))
+        (doseq [[right left] [["l" "h"] [:right :left]]]
+          (is (= "Gamma" (on (press opts board right))) "crosses the empty STARTED column")
+          (is (= "Alpha" (on (press opts board right left))))
+          (is (= "Alpha" (on (press opts board left))) "left edge")
+          (is (contains? #{"Delta" "Epsilon"} (on (press opts board right right))))
+          (is (= (on (press opts board right right)) (on (press opts board right right right)))
+              "right edge: CANCELLED is empty"))
+        (is (= "Gamma" (on (press opts (press opts board "j") "l"))) "skips to the nearest row")))))
+
+(deftest board-moves-a-card-one-column-without-wrapping
+  (with-board
+    (fn [{:keys [root] :as opts} state]
+      (let [board (press opts state "b")
+            text #(slurp (str root "/TASKS.org"))
+            before (text)]
+        (is (= before (do (press opts board "H") (text))) "no wrap from the first column")
+        (let [moved (press opts board "L")]
+          (is (str/includes? (text) "** STARTED Alpha"))
+          (is (= "Alpha" (on moved)) "the cursor stays on the card")
+          (let [waiting (press opts moved "L")]
+            (is (str/includes? (text) "** WAITING Alpha"))
+            (is (= "Alpha" (on waiting)))
+            (let [cancelled (press opts waiting "L" "L")
+                  at-edge (text)]
+              (is (str/includes? at-edge "** CANCELLED Alpha"))
+              (press opts cancelled "L")
+              (is (= at-edge (text)) "no wrap from the last column")
+              (press opts cancelled "H")
+              (is (str/includes? (text) "** DONE Alpha")))))))))
+
+(deftest board-archive-goes-to-a-neighbour-in-the-same-column
+  (with-board
+    (fn [opts state]
+      (let [done (press opts state "b" "l" "l")
+            first-done (on done)
+            after (press opts done "A")]
+        (is (= "Archived." (:message after)))
+        (is (= (if (= "Delta" first-done) "Epsilon" "Delta") (on after)))
+        (let [alone (press opts after "A")]
+          (is (= "Archived." (:message alone)))
+          (is (tasks/cursor-task alone) "an emptied column leaves a valid cursor")
+          (is (= (:cursor alone) (tasks/top-level-cursor alone))))
+        (let [refused (press opts (press opts state "b") "A")]
+          (is (not= "Archived." (:message refused)))
+          (is (= "Alpha" (on refused))))))))
+
+(deftest board-keys-map-to-view-actions
+  (let [board (assoc (tasks/initial-state sample-result) :board? true)
+        actions #(tui/msg->actions board %)]
+    (doseq [k [:tab " "]]
+      (is (= [] (actions (msg/key-press k))) (str k)))
+    (doseq [k ["d" "u"]]
+      (is (= [] (actions {:type :key-press :key k :ctrl true}))))
+    (is (= [[:task/cycle-priority 1]] (actions (msg/key-press :right :shift true))))
+    (is (= [[:task/cycle-priority -1]] (actions (msg/key-press :left :shift true))))
+    (doseq [[k action] {"s" :task/select "m" :move-task/start "D" :task/remove "A" :task/archive
+                        "P" :task/publish "U" :task/unpublish "n" :new-task/start
+                        "N" :new-task/start "r" :retitle-task/start "e" :task/edit
+                        "p" :task/plan "J" :task/open-issues "b" :board/toggle
+                        :escape :tui/quit}]
+      (is (= action (ffirst (actions (msg/key-press k)))) (str k)))
+    (is (= [] (tui/msg->actions (assoc board :mode "compact") (msg/key-press "b"))))))
+
+(deftest board-cards-mark-selection-and-show-details
+  (with-board
+    (fn [{:keys [root] :as opts} state]
+      (spit (str root "/TASKS.org")
+            (str/replace (slurp (str root "/TASKS.org")) "** TODO Beta\n"
+                         "** TODO [#A] Beta has a title long here :ui:\n"))
+      (let [board (press opts (assoc state :board? true) "s")
+            view (tui/view (tasks/reload-state opts board))]
+        (is (str/includes? view "org-tasks board, 5 tasks"))
+        (is (every? #(str/includes? view %) ["TODO (2)" "STARTED (0)" "WAITING (1)" "DONE (2)" "CANCELLED (0)"]))
+        (is (str/includes? view ">★ Alpha") "current and selected")
+        (is (str/includes? view "0/1") "progress")
+        (is (str/includes? view "[#A] :ui:"))
+        (is (str/includes? view "   long here") "title wraps at a space")
+        (is (not (str/includes? view "Alpha child")) "subtasks are not cards")
+        (is (str/includes? view "H/L move card"))
+        (is (not (str/includes? view "Details")))))))
+
+(deftest board-scrolls-sideways-and-down-to-the-current-card
+  (with-board
+    (fn [opts state]
+      (let [board (press opts (assoc state :width 50 :height 24) "b")
+            headings #(second (str/split-lines (tui/view %)))]
+        (is (str/starts-with? (headings board) "TODO (2)"))
+        (is (str/ends-with? (str/trimr (headings board)) "›") "more to the right")
+        (is (not (str/includes? (headings board) "‹")))
+        (let [done (press opts board "l" "l")]
+          (is (str/includes? (headings done) "DONE (2)"))
+          (is (str/starts-with? (headings done) "‹ ") "more to the left")
+          (is (str/ends-with? (str/trimr (headings done)) "›")))
+        (let [wide (headings (assoc board :width 120))]
+          (is (not (re-find #"[‹›]" wide)) "control: all five fit")
+          (is (str/includes? wide "CANCELLED (0)")))
+        (is (every? #(<= (count %) 46) (str/split-lines (tui/view board)))))))
+  (let [tree (vec (for [i (range 30)] {:id (str i) :summary (str "Card " i) :status "TODO"}))
+        state (assoc (tasks/initial-state {:rows tree :tree tree})
+                     :board? true :color? false :width 80 :height 20)
+        view (tui/view (assoc state :cursor 29))]
+    (is (str/includes? view ">  Card 29"))
+    (is (not (str/includes? view "Card 0 ")))
+    (is (re-find #"[┃│]" view) "a long column has a scrollbar")
+    (is (str/includes? (tui/view state) ">  Card 0"))))
+
+(deftest board-addresses-tasks-without-ids
+  (let [tree [{:summary "One" :status "TODO" :line 1
+               :children [{:summary "Sub" :status "TODO" :line 2}]}
+              {:summary "Two" :status "TODO" :line 3}]
+        rows [(dissoc (first tree) :children) {:summary "Sub" :status "TODO" :line 2}
+              (second tree)]
+        state (assoc (tasks/initial-state {:rows rows :tree tree}) :board? true :color? false)
+        down (first (tui/update-fn {} state (msg/key-press "j")))]
+    (is (= "Two" (on down)))
+    (is (str/includes? (tui/view down) ">  Two"))))

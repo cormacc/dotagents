@@ -6,7 +6,7 @@ The shared compact/expanded terminal renderer also supports embedding. Host adap
 
 Native hosts draw the compact view from `ot compact --format json` ([contract.md#`ot compact [--width <n>]`](contract.md#ot-compact---width-n)). `ot` owns row choice, order, emphasis, progress and counts; the host owns project choice, refresh triggers and presentation. The herdr-app widget is such a host.
 
-Board renderers likewise read `ot board --format json` ([contract.md#`ot board`](contract.md#ot-board)). `ot` owns the columns, cards, order, progress and the blocked and archivable marks, and every board change is an `ot` command. The Pi overlay has no board: the board adds no mutation.
+Board renderers likewise read `ot board --format json` ([contract.md#`ot board`](contract.md#ot-board)). `ot` owns the columns, cards, order, progress and the blocked and archivable marks, and every board change is an `ot` command. The board view of `ot tui` renders the same model in process. The Pi overlay has no board: the board adds no mutation.
 
 ## Ownership table
 
@@ -37,7 +37,7 @@ Board renderers likewise read `ot board --format json` ([contract.md#`ot board`]
 | `:LINKED_ISSUES:` get/set/list/remove           | ✅   |              | Tracker-agnostic. Resolves URLs via `#+LINK:` for `urls`.                                                      |
 | `:BLOCKED-BY:` / `:BLOCKED-BY+:` get/set/list   | ✅   |              | Plus ready-task computation against the loaded graph.                                                          |
 | `:HANDOFF:` get/set/clear                        | ✅   |              |                                                                                                                |
-| Standalone and embedded terminal task browser (`ot`, `ot tui`) | ✅ | | Shared compact/expanded rendering, input, confirmations, external graph refresh and context safety. Standalone stdout emits final selected-task JSON; embedded stdout is empty. |
+| Standalone and embedded terminal task browser (`ot`, `ot tui`) | ✅ | | Shared compact/expanded rendering, list and board views of expanded mode, input, confirmations, external graph refresh and context safety. Standalone stdout emits final selected-task JSON; embedded stdout is empty. |
 | Overlay rendering (split pane, highlighting)    |      | ✅           | Pi-owned expanded overlay; behaviour mirrors the standalone TUI where practical.                               |
 | Compact selected-task widget (Pi legacy UI)      |      | ✅           | Layout, truncation rules, side-bar markers.                                                                    |
 | Compact selected-task view model (`ot compact`)  | ✅   |              | Rows, order, emphasis, progress, status counts and watched files for native hosts and the TUI compact view.   |

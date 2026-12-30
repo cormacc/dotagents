@@ -180,6 +180,7 @@
                  :width 100
                  :height 30
                  :tree-scroll 0
+                 :board? false
                  :color? true
                  :new-task nil
                  :move-task nil
@@ -192,8 +193,14 @@
 (def footer-hints
   "Key hints for the expanded view's footer, most used first."
   ["↑↓/jk cursor" "←→/hl status" "⇧←→ priority" "Enter/Space/Tab collapse"
-   "Ctrl-d/u details" "s select" "m move" "D remove" "e edit" "p plan"
+   "b board" "Ctrl-d/u details" "s select" "m move" "D remove" "e edit" "p plan"
    "n/N new" "r retitle" "A archive" "P publish" "U unpublish" "J issues" "Esc/Alt-t quit"])
+
+(def board-footer-hints
+  "Key hints for the board's footer, most used first."
+  ["↑↓/jk card" "←→/hl column" "H/L move card" "⇧←→ priority" "Enter show in list"
+   "b list" "s select" "m move" "D remove" "e edit" "p plan" "n/N new" "r retitle"
+   "A archive" "P publish" "U unpublish" "J issues" "Esc/Alt-t quit"])
 
 (defn content-width
   "Columns the expanded view writes to. Spare columns keep long lines off the
@@ -202,16 +209,22 @@
   (max 1 (- (max 1 (:width state 100)) 4)))
 
 (defn footer-lines
-  "`footer-hints` packed into lines of at most `width` columns, two spaces
-  apart. The hints use single-column characters, so length is width."
-  [width]
-  (reduce (fn [lines hint]
-            (let [line (peek lines)]
-              (if (and line (<= (+ (count line) 2 (count hint)) width))
-                (conj (pop lines) (str line "  " hint))
-                (conj lines hint))))
-          []
-          footer-hints))
+  "`hints` packed into lines of at most `width` columns, two spaces apart.
+  The hints use single-column characters, so length is width."
+  ([width] (footer-lines width footer-hints))
+  ([width hints]
+   (reduce (fn [lines hint]
+             (let [line (peek lines)]
+               (if (and line (<= (+ (count line) 2 (count hint)) width))
+                 (conj (pop lines) (str line "  " hint))
+                 (conj lines hint))))
+           []
+           hints)))
+
+(defn view-footer-lines
+  "Footer of the current view, list or board."
+  [state]
+  (footer-lines (content-width state) (if (:board? state) board-footer-hints footer-hints)))
 
 (defn viewport-height
   "Rows available to the tree/detail panes for the state's `:height`.
@@ -220,7 +233,7 @@
   [state]
   ;; Reserve the footer, one status/prompt line and one spare row; keep
   ;; enough room for headers.
-  (let [footer-n (count (footer-lines (content-width state)))]
+  (let [footer-n (count (view-footer-lines state))]
     (max 3 (- (max 5 (:height state 30)) 2 footer-n))))
 
 (defn stacked-layout?
@@ -254,6 +267,55 @@
 (defn cursor-id [state]
   (:id (cursor-task state)))
 
+;; ── Board geometry ─────────────────────────────────────────────────
+
+;; The board has no cursor of its own: its current card is the cursor task,
+;; kept on a top-level task.
+
+(defn- subtree-size [node]
+  (count (tree-seq (constantly true) #(concat (:children %) (:importChildren %)) node)))
+
+(defn- root-cursors
+  "Cursor value of each `:task-tree` root, in tree order. Positions, not ids,
+  because a task can have no id; `:tasks` is the depth-first walk of the tree."
+  [{:keys [tasks task-tree visible-tasks]}]
+  (map #(.indexOf visible-tasks (nth tasks %))
+       (butlast (reductions + 0 (map subtree-size task-tree)))))
+
+(defn top-level-cursor
+  "Cursor value of the cursor task's top-level ancestor."
+  [{:keys [cursor] :as state}]
+  (or (last (take-while #(<= % cursor) (root-cursors state))) cursor))
+
+(defn place-cards
+  "`org-tasks.board/model` columns with each card's cursor value as `:row`."
+  [state columns]
+  (let [rows (zipmap (:task-tree state) (root-cursors state))]
+    (mapv (fn [column]
+            (update column :cards
+                    (fn [cards] (mapv #(assoc % :row (rows (:node (meta %)))) cards))))
+          columns)))
+
+(defn card-position
+  "`[column card]` indices of the placed card at cursor value `row`, or nil."
+  [columns row]
+  (first (for [[c {:keys [cards]}] (map-indexed vector columns)
+               [i card] (map-indexed vector cards)
+               :when (= row (:row card))]
+           [c i])))
+
+(def board-gap 2)
+
+(def ^:private board-min-column 20)
+
+(defn board-window
+  "`[first-column column-count column-width]` of the columns that fit among
+  `total`, scrolled so that column `current` is one of them."
+  [state total current]
+  (let [width (content-width state)
+        n (max 1 (min total (quot (+ width board-gap) (+ board-min-column board-gap))))]
+    [(max 0 (- current (dec n))) n (quot (- width (* board-gap (dec n))) n)]))
+
 (defn reload-state
   "Reload tasks from disk, preserving the operator's view.
   Collapse state, details scroll, message, and dimensions carry over;
@@ -278,6 +340,9 @@
         idx (task-index-by-id (:visible-tasks state) prev-id)
         cursor (max 0 (min (dec (count (:visible-tasks state)))
                            (or idx (:cursor state 0))))
+        cursor (if (:board? state)
+                 (top-level-cursor (assoc state :cursor cursor))
+                 cursor)
         body-h (max 1 (- (tree-pane-height state) 2))
         scroll (min cursor (:tree-scroll state 0))]
     (assoc state :cursor cursor :tree-scroll

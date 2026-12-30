@@ -53,7 +53,8 @@
 
 (defn model
   "Board view model. `:total` counts the cards. `:files` lists the task files
-  the board reads, for change watching."
+  the board reads, for change watching. Each card's metadata holds its tree
+  `:node`, so that a renderer can address a task that has no id."
   [state]
   (let [{:keys [folder root memory]} (compact/project-info state)
         roots (:task-tree state)
@@ -69,7 +70,7 @@
                          :let [nodes (ordered status (get by-status status))]]
                      {:status status
                       :count (count nodes)
-                      :cards (mapv #(card state by-id %) nodes)}))
+                      :cards (mapv #(with-meta (card state by-id %) {:node %}) nodes)}))
      :files (vec (:watch-files state))}))
 
 (defn- card-line [{:keys [summary idPrefix priority tags progressText blocked]}]

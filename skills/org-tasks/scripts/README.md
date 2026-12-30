@@ -6,6 +6,8 @@ This README covers install, testing, and the documentation map. It deliberately 
 
 ## Install
 
+The terminal UI needs babashka 1.13.225 or later: charm.clj reifies JLine's `Terminal$SignalHandler`.
+
 ### Third parties (recommended)
 
 ```sh
