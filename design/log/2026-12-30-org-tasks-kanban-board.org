@@ -88,6 +88,8 @@ Show the top-level tasks of a project as a kanban board, in the terminal and in 
 - Each column header shows its card count. A card shows its title first, then priority, tags, progress and a blocked mark. A move is possible without a mouse, in the terminal board :: These follow the Kanban Guide, Azure Boards and WCAG guidance on movable items.
 - Archiving needs no confirmation in either board :: The list view already archives on one key, and `ot unarchive` reverses it.
 - In the terminal board, `h`/`l` move between columns and `H`/`L` move the card :: The same split as JosephFerano/kanban-tui. Status does not wrap from CANCELLED to TODO, because a board has edges.
+- The widget runs the writes of one project one after another, each with `--root`, and those of different projects side by side :: Two `ot` commands that change one file at the same time can lose a change, and `ot` has no lock. Without `--root`, `ot` changes a parent project when this one is gone. One queue for all projects let a machine that does not answer hold back local writes for up to a minute.
+- A card event names the project that drew the card :: A reload can find another project with the same task ids before the next draw, and the click then acted on the wrong one.
 
 ** Shipped
 - ADDED :: `ot board`, in `skills/org-tasks/scripts/docs/contract.md`.
@@ -97,6 +99,9 @@ Show the top-level tasks of a project as a kanban board, in the terminal and in 
 ** Gotchas
 - charm.clj 0.2.126 delivers one Ctrl+C twice, because JLine raises INT and also passes the byte. `org-tasks.tui` unsets VINTR in raw mode. The unit tests do not show this; use a real terminal.
 - The terminal UI needs babashka 1.13.225 or later. `ot board` and `ot compact` with JSON output do not load charm.clj.
+- The app sends a mod command only to copies whose block shows, so the button's copy opens a hidden widget.
+- The app starts a spawned task at once, also in a `render`, where it refuses `cx.notify`. Use `cx.timer.after(0, ...)`.
+- The app gives a hidden widget no pointer event, so the widget ends a drag when it hides.
 
 ** Risks
 - On Linux and Windows with client-drawn window buttons, `sheet-tabs` draws them at its own right edge, so the board button is to the right of Close. Accepted: the alternative is a fork of `sheet-tabs`.
@@ -196,6 +201,7 @@ Acceptance criteria:
 - The board ran in Herdr app 0.1.21 under Xvfb with real pointer events, on a scratch project and a separate herdr-core: drag, archive zone, hover controls, refusal, hide, scroll and zoom 1.3.
 - The owner used the board and `ot tui` on xps15 with the first, docked form, and approved it in landscape.
 - The expanded widget ran the same way at 1080x1920 and 1920x1080: expand and collapse by control, button and command, border drag, pull to open, a turn of the window, a card drag, and restarts in both modes.
+- After two rounds of independent review, the hide, reopen, pin, drag and external-edit cases ran again in the app under Xvfb at 1080x1920.
 - Not checked: macOS, a real remote machine, window drag from the tab row, and Linux client-drawn window buttons.
 
 * Open questions
