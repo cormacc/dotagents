@@ -76,10 +76,10 @@ Known limit: on Linux and Windows with client-drawn window buttons, the shipped 
 
 The list shows every task of the project as a tree, and beside or under it the details of the task at the cursor. The rows, their order and marks, the facts and the Markdown of the body come from `ot tree --format json` ([contract](../skills/org-tasks/scripts/docs/contract.md#ot-tree)), and each change is one `ot` command. The mod keeps only what is collapsed, the cursor and the prompts.
 
-- Popover :: `org-tasks.select` opens it in a dialog, which is another copy of the mod with the layout prop `part` set to `popover`. It stays on the project that the widget showed. The same command, `Esc`, Close or a click beside it closes it. It also opens while the widget is hidden. Dock closes it and shows the list in the widget.
+- Popover :: `org-tasks.select` opens it in a dialog, which is another copy of the mod with the layout prop `part` set to `popover`. It stays on the project that the widget showed. The same command, `Esc`, Close or a click beside it closes it. While the widget is hidden, it opens on the project of the focused terminal, and the widget stays hidden. Dock closes it and shows the list in the widget.
 - In the widget :: `org-tasks.tree` shows the list in place of the board, with the same height, and collapses the widget when it shows the list. It also shows a hidden widget. Pop out opens the popover.
 - Keyboard :: the list takes the keyboard when it opens and on a click in it, and has a coloured mark at the cursor's row while it has it. When it closes, the terminal has the keyboard again.
-- Changes :: they wait in one queue with those of the board, one `ot` at a time for each project. A row with an unfinished command is faint, and takes only more status and priority steps. The widget runs what a closed popover left in the queue.
+- Changes :: they wait in one queue with those of the board, one `ot` at a time for each project. A row with an unfinished command is faint, in the widget and in the popover, and takes only more status and priority steps. The changes of a closed popover still run, also while the widget is hidden. A task without an id, or with the id of another task, takes no command, and a notification says so.
 - Links :: a web address opens in the browser, `task:` moves the cursor to that task, and `file:` opens the file in the editor. The app opens only `http` and `https` addresses.
 - Editor :: `ot edit` in a terminal in a dialog, on the project's machine. The list has the keyboard again when the editor ends.
 
@@ -94,7 +94,7 @@ The list shows every task of the project as a tree, and beside or under it the d
 | `n`, `N` | New sibling, new child. |
 | `r` | Change the title. |
 | `m` | Move: choose a place with `j` and `k`, then `b` (before), `a` (after) or `i` (inside). |
-| `D` | Remove a subtask. The foot row says what goes; `D` or `Enter` confirms. |
+| `D` | Remove a subtask. The foot row says what goes; `D` or `Enter` confirms. A move of the cursor, a collapse, or a change of the subtask or of what is under it cancels this. |
 | `A` | Archive a closed top-level task. |
 | `P`, `U` | Publish, unpublish. |
 | `e`, `p` | Edit the task; edit its plan, or create one. |

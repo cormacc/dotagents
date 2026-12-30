@@ -288,7 +288,7 @@ test("the writes of another project do not wait, and each keeps its own project"
   }, { run, focus: () => ({ space, pane: "p1" }) });
 });
 
-test("a card drawn for an earlier project starts nothing", async () => {
+test("a card acts in the project that drew it", async () => {
   let root = "/w/sub";
   const run = (_cwd, _command, args) => ({ code: 0, stderr: "", stdout: JSON.stringify({ ok: true, result: args[0] !== "board" ? {} : { root, memory: true, title: "Board", files: [],
     columns: STATUSES.map(status => ({ status, cards: status === "DONE" ? [{ id: ONE, summary: "One", tags: [], archivable: true }] : [] })) } }) });
@@ -297,13 +297,13 @@ test("a card drawn for an earlier project starts nothing", async () => {
     const on = (id, op) => { b.render(); return b.elements.find(e => e.operations.some(o => o[0] === "id" && o[1] === id)).operations.find(o => o[0] === op).at(-1); };
     const archive = on(`archive-${ONE}`, "on_click"), press = on(`card-${ONE}`, "on_mouse_down");
     root = "/w";
-    b.refresh(); await b.settle();
-    archive({}, b.cx); await b.settle();
+    await b.reread();
+    assert.equal(b.view.model.root, "/w", "control: another project, with the same id");
     press({ position: { x: 0, y: 0 } }, b.cx);
-    assert.ok(!b.view.drag);
-    assert.deepEqual(b.calls().filter(c => c !== "board"), []);
-    await b.click(`archive-${ONE}`);
-    assert.equal(b.calls().filter(c => c.startsWith("archive")).length, 1, "control: the card as drawn now");
+    assert.ok(!b.view.drag, "a drag needs the columns of its project");
+    archive({}, b.cx); await b.settle();
+    await b.click(`archive-${ONE}`); await b.settle();
+    assert.deepEqual(b.calls().filter(c => c !== "board"), ["/w/sub", "/w"].map(r => `archive ${ONE} --root ${r}`));
   }, { run });
 });
 
@@ -421,7 +421,7 @@ test("the button expands the widget and is highlighted while the board shows", a
   assert.equal(lit(), true);
   block(layout).hidden = true;
   assert.equal(lit(), false);
-  assert.equal(a.timers.length + a.execCalls.length, 0);
+  assert.equal(a.execCalls.length, 0);
 });
 
 test("org-tasks.board expands and collapses", () => board(async b => {

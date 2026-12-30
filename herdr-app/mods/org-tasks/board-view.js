@@ -1,8 +1,9 @@
 // Draws the kanban board of a project's top-level tasks from the widget's state.
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { ARCHIVE, ARCHIVE_HEIGHT, boardColumns, cardKey, columnWidth, findCard, projectId } from "./board-state.js";
+import { ARCHIVE, ARCHIVE_HEIGHT, boardColumns, columnWidth, findCard, projectId } from "./board-state.js";
 import { control } from "./button.js";
+import { recordSize } from "./host.js";
 import { message, statusColor } from "./state.js";
 import { titleView } from "./title-view.js";
 
@@ -11,9 +12,12 @@ const TITLE_LINES = 3;
 // Every card has this row, so that the hover controls in it never move a card.
 const FACTS_HEIGHT = 20;
 
+// A press on a control starts no drag of its card.
+const stay = (_e, cx) => cx.stop_propagation();
+
 function cardView(t, state, board, project, card) {
   const { id, summary } = card, drawn = { id, summary, project };
-  const busy = Boolean(state.writes[cardKey(project, id)]), dragging = Boolean(state.drag?.at);
+  const busy = !board.writes.free(drawn), dragging = Boolean(state.drag?.at);
   const controls = id && !busy && !dragging && state.hovered === id;
   const fact = text => div().flex_none().child(text);
   return v_flex().id(`card-${id}`).flex_none().w_full().px(9).py(7).gap(4).rounded(7)
@@ -29,8 +33,8 @@ function cardView(t, state, board, project, card) {
       .when(Boolean(card.progressText), el => el.child(fact(card.progressText)))
       .when(card.blocked, el => el.child(fact("blocked").text_color(t.blocked)))
       .when(controls, el => el.child(div().flex_1())
-        .when(!card.selected, el => el.child(control(t, `select-${id}`, "Select", cx => board.select(cx, drawn))))
-        .when(card.archivable, el => el.child(control(t, `archive-${id}`, "Archive", cx => board.archive(cx, drawn))))));
+        .when(!card.selected, el => el.child(control(t, `select-${id}`, "Select", cx => board.select(cx, drawn)).on_mouse_down("left", stay)))
+        .when(card.archivable, el => el.child(control(t, `archive-${id}`, "Archive", cx => board.archive(cx, drawn)).on_mouse_down("left", stay)))));
 }
 
 function columnView(t, state, board, project, { status, cards }, width) {
@@ -63,7 +67,7 @@ export function boardView(t, state, board, project) {
   const { drag, size } = state, text = message(state), columns = boardColumns(state), id = projectId(state);
   const width = columnWidth(size.width, columns.length);
   return v_flex().id("org-kanban").relative().size_full().overflow_hidden().text_size(12.5)
-    .on_size_change((size, cx) => board.resize(cx, size))
+    .on_size_change((size, cx) => recordSize(state, cx, size))
     .on_window_mouse_move((e, cx) => board.move(cx, e))
     .on_window_mouse_up("left", (e, cx) => board.release(cx, e))
     .child(titleView(t, state, project))

@@ -1,6 +1,7 @@
 // Runs of `ot`, here or on another machine.
 import { exec, home, props, readTextFile } from "herdr";
-import { missingRemote, remoteOt } from "./state.js";
+import { projectPlace } from "./board-state.js";
+import { missingRemote, parse, remoteOt } from "./state.js";
 
 // Layout props may name the local `ot` executable. The default is the
 // home-installed skill script by absolute path, like the quota mod's `oh`: a
@@ -32,3 +33,11 @@ async function runRemote(args, dir, machine) {
 
 // The result of `ot` with `args` in a project's folder; it never rejects.
 export const runOt = (args, dir, machine) => machine ? runRemote(args, dir, machine) : runLocal(args, dir);
+
+// The model or the reason of `ot` with `args`, and `words` that can look like options,
+// in `project` (a `projectId`). Without `--root`, `ot` uses a parent project when this
+// one is gone.
+export async function runIn(project, args, words = []) {
+  const { machine, root } = projectPlace(project);
+  return parse(await runOt([...args, "--root", root, "--format", "json", ...(words.length ? ["--", ...words] : [])], root, machine));
+}

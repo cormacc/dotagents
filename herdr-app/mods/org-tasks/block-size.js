@@ -22,12 +22,17 @@ function applyShare() {
   return share;
 }
 
+// The button copy opened the list, and the widget has not taken the keyboard yet.
+let opened = false;
+
 // Show a hidden widget with the view `name`. The button copy does this for the widget,
-// which gets no command while it is hidden; a shown one gets the same command.
+// which gets no command while it is hidden, and does not exist before it first shows.
 export function openHidden(name) {
   if (live()) return;
+  setView(name);
+  opened = name === "tree";
   run("layout.show", { id: block() });
-  run(`org-tasks.open-${name}`);
+  if (!isExpanded()) applyShare();
 }
 
 export class BlockSize {
@@ -64,6 +69,10 @@ export class BlockSize {
   // a turn of the window or a restart sets.
   sync(cx) {
     this.adoptMode(cx);
+    if (opened && this.state.mode === "tree") {
+      opened = false;
+      this.state.update(cx, { wantsKeys: true });
+    }
     if (this.state.mode !== "compact") this.keepShare(cx);
     else this.keepFit(cx);
   }

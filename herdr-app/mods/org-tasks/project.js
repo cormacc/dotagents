@@ -6,6 +6,8 @@ import { READS, runOt } from "./ot.js";
 import { focusSource, parse, project, settle, touches } from "./state.js";
 import { projectId } from "./board-state.js";
 import { ASKED, RELEASED, STALE } from "./store.js";
+import { adoptRows } from "./tree-state.js";
+import { running } from "./writes.js";
 
 export class Project {
   constructor(state) {
@@ -89,13 +91,14 @@ export class Project {
   }
 
   install(cx, { model = null, reason = null }) {
-    const { machine, pin, drag, writes, missed } = this.state;
+    const { machine, pin, drag, writes, missed, mode } = this.state, project = projectId({ machine, model });
     this.state.update(cx, {
       busy: null, model, reason, missed: missed || !live(),
       // A finished write reloads, which supersedes each earlier run, so this model has it.
-      writes: Object.fromEntries(Object.entries(writes).filter(([, w]) => w.left > 0)),
+      writes: writes.filter(running),
       // The same pane folder can resolve to another root, whose cards can have the same ids.
-      drag: drag?.project === projectId({ machine, model }) ? drag : null,
+      drag: drag?.project === project ? drag : null,
+      ...(mode === "tree" ? adoptRows(this.state, project, model?.rows) : {}),
     });
     // ot resolves the project root upwards from the pane's folder, so watch that
     // root. A watch sees only this computer: a remote root is polled instead.

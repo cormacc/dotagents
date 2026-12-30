@@ -1,7 +1,7 @@
 // What a user does on the kanban board: drags, card controls and the changes that
 // follow, each one `ot` command. `board-view.js` draws it.
 import { ScrollHandle } from "gpui-base";
-import { ARCHIVE, DRAG_START, boardColumns, dropTarget, findCard } from "./board-state.js";
+import { ARCHIVE, DRAG_START, boardColumns, dropTarget, findCard, projectId } from "./board-state.js";
 import { scaled, zoom } from "./host.js";
 
 // `card` is `{ id, summary, project }`, with the project that drew it.
@@ -12,17 +12,14 @@ export class Board {
     this.scroll = ScrollHandle.new();
   }
 
-  resize(cx, size) {
-    this.state.update(cx, { size: scaled(size) });
-  }
-
   hover(cx, id, over) {
     if (over) this.state.update(cx, { hovered: id });
     else if (this.state.hovered === id) this.state.update(cx, { hovered: null });
   }
 
   press(cx, card, e) {
-    if (this.writes.free(card)) this.state.update(cx, { drag: { ...card, from: e.position, at: null, over: null } });
+    // A reload can find another project, with the same ids, before the next draw.
+    if (card.id && card.project === projectId(this.state) && this.writes.free(card)) this.state.update(cx, { drag: { ...card, from: e.position, at: null, over: null } });
   }
 
   // The dragged card as the board draws it, `{ status, card }`, with what is under

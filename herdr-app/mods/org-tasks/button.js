@@ -25,16 +25,13 @@ export function boardButton(t) {
 export function titleControl(t, id, label, tooltip, action, on = false) {
   return div().id(id).flex_none().px(6).rounded(5).cursor_pointer()
     .text_color(on ? t.foreground : t.muted).when(on, el => el.bg(t.selected)).hover(s => s.bg(t.hover).text_color(t.foreground))
-    // The rows around it answer a click too.
-    .tooltip(tooltip).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-    .on_click((_e, cx) => action(cx)).child(label);
+    .tooltip(tooltip).on_click((_e, cx) => action(cx)).child(label);
 }
 
 // A control on a card or in the details of a task.
 export function control(t, id, label, action) {
   return div().id(id).flex_none().px(6).py(1).rounded(5).text_size(11).bg(t.popover).border(1).border_color(t.border)
     .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
-    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_click((_e, cx) => action(cx)).child(label);
 }
 

@@ -1,11 +1,13 @@
 // `ot edit` in a terminal inside a dialog.
 import { hc, notify, openOverlay } from "herdr";
+import { projectPlace } from "./board-state.js";
 import { ot } from "./ot.js";
 import { remoteOt } from "./state.js";
 
 // The address of the terminal, or null when it did not start. It ends with the
 // editor, and the dialog closes when it ends.
-export async function openEditor(args, root, machine) {
+export async function openEditor(args, project) {
+  const { machine, root } = projectPlace(project);
   const all = ["edit", ...args, "--root", root];
   const argv = machine ? remoteOt(all).flat() : [ot(), ...all];
   const on = machine ? ["--on", machine] : [];

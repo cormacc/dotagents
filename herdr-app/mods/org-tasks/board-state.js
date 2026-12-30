@@ -72,14 +72,15 @@ export function arrange(columns, change) {
   });
 }
 
-// The project of the widget's state, and a card in it.
+// The project of the widget's state, what it says, and a card in it.
 export const projectId = ({ machine, model }) => JSON.stringify([machine, model?.root]);
+export const projectPlace = project => { const [machine, root] = JSON.parse(project); return { machine, root }; };
 export const cardKey = (project, id) => `${project} ${id}`;
 
 // The columns that the board draws from the widget's state.
 export function boardColumns(state) {
   const { model, writes } = state, project = projectId(state);
-  return model?.memory && model.columns ? arrange(model.columns, id => writes[cardKey(project, id)]) : [];
+  return model?.memory && model.columns ? arrange(model.columns, id => writes.filter(r => r.key === cardKey(project, id)).at(-1)?.change) : [];
 }
 
 // The card `id` as the board draws it, `{ status, card }`, or null.

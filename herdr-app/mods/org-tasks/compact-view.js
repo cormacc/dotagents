@@ -40,7 +40,8 @@ export function compactView(t, state, size) {
   const header = h_flex().id("org-tasks-title").w_full().gap(8).text_size(11)
     .child(div().min_w(0).flex_1().truncate().text_color(t.dim).child(model?.title ?? "Tasks"))
     .when(keyHint !== null, el => el.child(div().id("org-tasks-hint").flex_none().text_color(t.muted).child(keyHint)))
-    .child(modeControl(t, state));
+    // The rows around it answer a click too.
+    .child(modeControl(t, state).on_mouse_down("left", (_e, cx) => cx.stop_propagation()));
   // The rows column keeps its natural height, so its size is what the block needs.
   const rows = v_flex().id("org-tasks-rows").flex_none().w_full().gap(2)
     .on_size_change(({ height }, cx) => size.fit(cx, height))

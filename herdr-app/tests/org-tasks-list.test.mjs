@@ -3,7 +3,7 @@
 // the ot/mod contract.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { app, colourOf, heading, ids, otRun, remoteSpaces, words } from "./org-tasks-fixtures.mjs";
 
@@ -35,6 +35,8 @@ async function start(f, { selected = "", machine = null, hidden = false, tasks =
           a.render();
         }
       },
+      flushQueue: async () => { for (let i = 0; i < 9; i++) await a.flush(); },
+      edit: async text => { writeFileSync(join(dir, "TASKS.org"), text); a.refresh(); await b.settle(); },
       press: async (name, copy = a) => { await copy.key(name); await b.settle(); },
       // Show the popover and return its copy.
       popped: async () => { await a.command("select"); await b.settle(); assert.ok(a.popover(), "the popover is open"); return a.popover(); },
@@ -91,12 +93,18 @@ test("two quick presses while the tasks are read open one popover", () => start(
   assert.ok(b.popover());
 }, { hidden: true }));
 
-test("a hidden widget: select opens the popover, and its write still runs", () => start(async b => {
+test("a widget that never showed: select opens the popover, and its write outlives it", () => start(async b => {
   const p = await b.popped();
-  await b.press("j", p); await b.press("l", p);
-  assert.deepEqual(b.calls(), [], "control: the hidden widget gets no command");
-  b.tick(); await b.settle();
+  await p.key("j"); await p.key("l"); await p.key("escape"); await b.settle();
+  assert.ok(!b.popover());
+  assert.equal(b.instance, null, "control: the widget does not exist");
   assert.deepEqual(b.calls(), [`status ${OTHER} --cycle forward`]);
+  assert.match(b.file(), /STARTED Other/);
+}, { hidden: true }));
+
+test("tree shows a widget that never showed, with the keyboard", () => start(async b => {
+  await b.inline();
+  assert.deepEqual([b.block.hidden, b.view.mode, Boolean(b.typing())], [false, "tree", true]);
 }, { hidden: true }));
 
 test("select without task memory gives the reason", () => start(async b => {
@@ -152,6 +160,8 @@ test("the list starts at the selected task, with only its parents expanded", () 
   await b.click(`task-${CLOSED}`);
   assert.deepEqual(rows(b).at(-1), "[Closed]");
   assert.equal(b.instance.list.scroll.revealed, `task-${CLOSED}`);
+  await b.click(`toggle-${PARENT}`);
+  assert.deepEqual(rows(b), ["Parent", "Other", "[Closed]"], "a click on a triangle moves no cursor");
 }, { selected: DEEP }));
 
 test("each key of a change runs its ot command", () => start(async b => {
@@ -176,14 +186,13 @@ test("status steps queue, and another change of that task waits for none", async
   const waiting = [];
   await start(async b => {
     await b.inline();
-    const flush = async () => { for (let i = 0; i < 9; i++) await b.flush(); };
     await b.key("l"); await b.key("l"); await b.key("shift-p");
     const faded = () => b.element(`task-${PARENT}`).operations.some(o => o[0] === "opacity");
     assert.ok(faded());
-    waiting.shift()(); await flush();
+    waiting.shift()(); await b.flushQueue();
     assert.ok(faded(), "one step is left");
     assert.equal(waiting.length, 1);
-    waiting.shift()(); await flush();
+    waiting.shift()(); await b.flushQueue();
     assert.ok(!faded());
     assert.deepEqual(b.calls(), Array(2).fill(`status ${PARENT} --cycle forward`));
   }, { run: (cwd, _c, args) => args[0] === "status" ? new Promise(r => waiting.push(() => r(otRun(cwd, args)))) : otRun(cwd, args) });
@@ -193,7 +202,7 @@ test("the new-task prompt takes any text, and the cursor goes to the new task", 
   await b.inline(); await b.press("j");
   await b.press("n");
   b.typing().type("--as j"); await b.press("k");
-  assert.equal(b.view.prompt.label, 'New task after "Other"');
+  assert.equal(b.view.asking.label, 'New task after "Other"');
   assert.equal(b.view.cursor, OTHER, "the text field has the keys");
   await b.press("enter");
   const { cursor, model } = b.view, made = model.rows.find(r => r.key === cursor);
@@ -209,6 +218,7 @@ test("the new-task prompt takes any text, and the cursor goes to the new task", 
   assert.equal(b.calls().length, calls, "a cancelled, an empty and an unchanged text run nothing");
   await b.press("r"); b.typing().type(" 2"); await b.press("enter");
   assert.match(b.file(), /TODO Under 2/);
+  assert.equal(b.inputs.length, 1, "the app keeps each text field, so there is one");
 }));
 
 test("n makes the first task of an empty project", () => start(async b => {
@@ -234,6 +244,43 @@ test("remove shows what goes, and needs a confirmation", () => start(async b => 
   assert.equal(b.calls().length, calls, "ot does not remove a task without a parent");
 }, { selected: CHILD }));
 
+test("a confirmation is for one task and its present subtree", async () => {
+  const waiting = [];
+  let wait = false, slow = false, broken = false;
+  await start(async b => {
+    const asks = () => foot(b).startsWith("Remove"), ask = async () => { await b.click(`task-${CHILD}`); await b.press("shift-d"); assert.ok(asks(), foot(b)); };
+    await b.inline(); await ask();
+    b.refresh(); await b.settle();
+    assert.ok(asks(), "a reload without a change keeps it");
+    const cancels = async (what, f) => {
+      await ask(); await f(); await b.settle();
+      assert.ok(!asks(), what);
+      await b.press("enter");
+      assert.ok(b.calls().every(c => c.includes("--dry-run")), what);
+      broken = false; await b.edit(TASKS);
+    };
+    await cancels("a collapse", () => b.click(`toggle-${PARENT}`));
+    await cancels("a new subtask", () => b.edit(TASKS.replace("**** TODO Deep", heading(4, "TODO", "New", "88888888-8888-4888-8888-888888888888") + "**** TODO Deep")));
+    await cancels("a failed reload", () => { broken = true; b.refresh(); });
+    // The preview comes after the user went on.
+    wait = true;
+    for (const key of ["j", "shift-d"]) {
+      await b.click(`task-${CHILD}`); await b.key("shift-d"); await b.key(key); await b.click(`task-${CHILD}`);
+      assert.ok(waiting.length); for (const f of waiting.splice(0)) f();
+      await b.flushQueue();
+      assert.ok(!asks(), `a late preview after ${key}`);
+    }
+    // A new task takes the cursor.
+    wait = false; slow = true;
+    await b.click(`task-${OTHER}`); await b.key("n"); b.typing().type("New"); await b.key("enter");
+    await b.click(`task-${CHILD}`); await b.key("shift-d"); await b.flushQueue();
+    assert.ok(asks(), "control");
+    slow = false; waiting.pop()(); await b.settle();
+    assert.ok(rows(b).includes("[New]") && !asks());
+  }, { selected: CHILD, run: (cwd, _c, args) => broken ? { code: 1, stdout: "", stderr: "no" }
+    : (wait && args.includes("--dry-run")) || (slow && args[0] === "create") ? new Promise(r => waiting.push(() => r(otRun(cwd, args)))) : otRun(cwd, args) });
+});
+
 test("a move chooses a place, and the cursor follows the task", () => start(async b => {
   await b.inline(); await b.press("j"); await b.press("m");
   assert.match(foot(b), /^Move "Other"/);
@@ -245,6 +292,46 @@ test("a move chooses a place, and the cursor follows the task", () => start(asyn
   await b.press("m"); await b.press("escape");
   assert.equal(b.view.mode, "tree", "Esc ends the move only");
   assert.ok(!foot(b).startsWith("Move"));
+}));
+
+// The result of `ot` as another project gives it, such as a clone with the same ids.
+const elsewhere = (r, cwd, root) => ({ ...r, stdout: r.stdout.replaceAll(JSON.stringify(cwd), JSON.stringify(root)) });
+
+test("a key and a click act on the task and the project drawn", async () => {
+  let root = null;
+  await start(async b => {
+    await b.inline(); await b.press("j");
+    const press = b.handler("org-tasks-list", "on_key_down"), key = name => press({ key: name, modifiers: {} }, b.cx);
+    writeFileSync(join(b.dir, "TASKS.org"), TASKS.replace(/\*\* TODO Other[^]*(?=\*\* DONE)/, ""));
+    await b.reread();
+    assert.equal(b.view.cursor, CLOSED, "control: the reload moved the cursor");
+    key("s"); await b.settle();
+    assert.deepEqual(b.calls(), [`select ${OTHER}`]);
+    await b.edit(TASKS);
+    const click = b.handler("org-tasks-select", "on_click"), stale = b.handler("org-tasks-list", "on_key_down");
+    root = "/elsewhere"; await b.reread();
+    assert.equal(b.view.model.root, root, "control: the same ids in another project");
+    stale({ key: "r", modifiers: {} }, b.cx);
+    assert.equal(b.view.asking, null, "a question about another project does not open");
+    click({}, b.cx); await b.settle();
+    assert.deepEqual(b.calls().slice(1), [`select ${CLOSED}`], "with the root of the drawing");
+  }, { run: (cwd, _c, args) => root && args[0] === "tree" ? elsewhere(otRun(cwd, args), cwd, root) : otRun(cwd, args) });
+});
+
+test("a command on a task that ot cannot address says so", () => start(async b => {
+  await b.inline();
+  for (const key of ["l", "n", "shift-d", "e"]) await b.press(key);
+  await b.press("j"); await b.press("s");
+  assert.deepEqual(b.notes.map(n => n.body), [...Array(4).fill('Another task has the id of "Parent"'), '"Other" has no id']);
+  assert.deepEqual([b.calls().length, b.hcCalls.length, b.view.asking], [0, 0, null]);
+}, { tasks: "* Improvements\n" + heading(2, "TODO", "Parent", PARENT) + "** TODO Other\n" + heading(2, "TODO", "Closed", PARENT) }));
+
+test("a click on a control gives the list the keyboard", () => start(async b => {
+  await b.inline();
+  for (const id of ["org-tasks-select", "org-kanban-pin", `toggle-${PARENT}`]) {
+    b.release(); await b.click(id); await b.settle();
+    assert.ok(b.typing(), id);
+  }
 }));
 
 test("an external edit keeps the cursor on its task, and a gone task keeps the place", () => start(async b => {
@@ -277,12 +364,11 @@ test("the queue of a closed popover ends in the widget, one ot at a time", async
   const waiting = [];
   await start(async b => {
     const p = await b.popped();
-    const flush = async () => { for (let i = 0; i < 9; i++) await b.flush(); };
     await p.key("l"); await p.key("j"); await p.key("l"); await p.key("shift-p");
-    await p.key("escape"); await flush();
+    await p.key("escape"); await b.flushQueue();
     assert.ok(!b.popover());
     assert.equal(waiting.length, 1);
-    waiting.shift()(); await flush();
+    waiting.shift()(); await b.flushQueue();
     assert.equal(waiting.length, 1, "the next one runs without the popover");
     waiting.shift()(); await b.settle();
     assert.match(b.file(), /WAITING Parent[^]*STARTED Other/);
@@ -293,11 +379,10 @@ test("the queue of a closed popover ends in the widget, one ot at a time", async
 test("a new copy of the widget continues the queue of a closed one", async () => {
   const waiting = [];
   await start(async b => {
-    const flush = async () => { for (let i = 0; i < 9; i++) await b.flush(); };
-    await b.inline(); await b.key("l"); await b.key("l");
+    await b.inline(); await b.key("l"); await b.key("h");
     assert.equal(waiting.length, 1, "control: one step waits");
-    b.replace(); b.tick(); await flush();
-    assert.equal(waiting.length, 2);
+    b.replace(); b.tick(); await b.flushQueue();
+    assert.deepEqual(b.calls(), ["forward", "back"].map(way => `status ${PARENT} --cycle ${way}`), "the step that ran does not run again");
   }, { run: (cwd, _c, args) => args[0] === "status" ? new Promise(r => waiting.push(r)) : otRun(cwd, args) });
 });
 
@@ -317,6 +402,39 @@ test("p edits a new plan from the popover, and the list gets the keyboard back",
     assert.ok(b.typing());
     assert.equal(p.instance.state.editor, null);
   }, { focus: () => focus });
+});
+
+test("the editor of a new plan stays on the project of the plan", async () => {
+  let finish;
+  await start(async b => {
+    await b.inline(); await b.key("p");
+    const other = join(b.dir, "other");
+    mkdirSync(other); writeFileSync(join(other, "TASKS.org"), TASKS);
+    b.view.switchTo({ dir: other }); await b.flushQueue();
+    assert.equal(b.view.model.root, other, "control: another project shows");
+    finish(); await b.flushQueue();
+    assert.equal(b.hcCalls[0].slice(-5).join(" "), `edit ${PARENT} --plan --root ${b.dir}`);
+  }, { run: (cwd, _c, args) => args[0] === "record" ? new Promise(r => { finish = () => r(otRun(cwd, args)); }) : otRun(cwd, args) });
+});
+
+test("the copies share the unfinished commands", async () => {
+  let finish;
+  await start(async b => {
+    const faded = copy => copy.element(`task-${PARENT}`).operations.some(o => o[0] === "opacity");
+    await b.inline(); await b.key("l");
+    await b.command("select"); await b.flushQueue();
+    const p = b.popover();
+    assert.ok(faded(p));
+    await p.key("s"); await p.key("r"); await p.key("l");
+    assert.equal(p.instance.state.asking, null);
+    finish(); await b.flushQueue(); finish(); await b.flushQueue();
+    assert.deepEqual([faded(p), faded(b)], [false, false]);
+    assert.deepEqual(b.calls(), Array(2).fill(`status ${PARENT} --cycle forward`));
+    // A command of the popover shows in the widget too.
+    await p.key("l");
+    assert.ok(faded(b));
+    finish(); await b.flushQueue();
+  }, { run: (cwd, _c, args) => args[0] === "status" ? new Promise(r => { finish = () => r(otRun(cwd, args)); }) : otRun(cwd, args) });
 });
 
 test("an editor that does not start says so", () => start(async b => {
@@ -354,10 +472,34 @@ test("the controls of the details show only where they apply", () => start(async
   assert.ok(!b.file().includes("Closed"));
 }));
 
-test("a project change ends what the list asks", () => start(async b => {
-  await b.inline(); await b.press("r");
-  assert.ok(b.view.prompt, "control");
-  b.view.switchTo({ dir: b.dir }); await b.settle();
-  assert.equal(b.view.prompt, null);
-  assert.deepEqual(rows(b), ["[Parent]", "Other", "Closed"]);
+test("a move that ends after a project change does not take the cursor", async () => {
+  let finish;
+  await start(async b => {
+    await b.inline(); await b.press("j"); await b.key("m"); await b.key("k"); await b.key("i");
+    const other = join(b.dir, "other");
+    mkdirSync(other); writeFileSync(join(other, "TASKS.org"), TASKS);
+    b.view.switchTo({ dir: other }); await b.flushQueue();
+    finish(); await b.settle();
+    assert.match(b.file(), /\*\*\* TODO Other/, "control: it moved");
+    assert.deepEqual(rows(b), ["[Parent]", "Other", "Closed"]);
+  }, { run: (cwd, _c, args) => args[0] === "move" ? new Promise(r => { finish = () => r(otRun(cwd, args)); }) : otRun(cwd, args) });
+});
+
+test("Expand on the compact rows opens no popover", () => start(async b => {
+  await b.click("org-tasks-mode"); await b.settle();
+  assert.deepEqual([b.view.mode, b.overlays.length], ["board", 0]);
 }));
+
+test("a project change ends what the list asks", async () => {
+  let root = null;
+  await start(async b => {
+    await b.inline(); await b.press("r");
+    root = "/elsewhere"; b.refresh(); await b.settle();
+    assert.equal(b.view.asking, null, "the same folder finds another project");
+    root = null; b.refresh(); await b.settle(); await b.click(`task-${PARENT}`); await b.press("r");
+    assert.ok(b.view.asking, "control");
+    b.view.switchTo({ dir: b.dir }); await b.settle();
+    assert.equal(b.view.asking, null);
+    assert.deepEqual(rows(b), ["[Parent]", "Other", "Closed"]);
+  }, { run: (cwd, _c, args) => root && args[0] === "tree" ? elsewhere(otRun(cwd, args), cwd, root) : otRun(cwd, args) });
+});

@@ -53,12 +53,12 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
   let visible = true, scrolled = 0, viewport = { width: 1600, height: 900 }, held = false, pendingExec = [];
   // The focus handle or text field that has the keyboard, or null for a terminal.
   let keyboard = null;
-  const sharedState = {}, copies = [];
+  const sharedState = {}, copies = [], inputs = [];
   // The copy whose code runs, also after an await.
   const scope = new AsyncLocalStorage(), current = () => scope.getStore() ?? copies[0];
   // Hidden by the layout: such a copy gets no draw and no command.
   const hidden = node => node?.id === "org-tasks" ? Boolean(node.hidden) : (node?.children ?? []).some(hidden);
-  const shows = copy => !copy.closed && (Boolean(copy.props.part) || !hidden(layout));
+  const shows = copy => Boolean(copy.instance) && !copy.closed && (Boolean(copy.props.part) || !hidden(layout));
   const dispatch = name => { for (const c of copies.filter(shows)) (c.receive ?? (n => c.inbox.push(n)))(name); };
   // The app drops what a closed copy waits for.
   const bound = promise => {
@@ -86,7 +86,8 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
   const InputState = { new: ({ value = "" } = {}) => {
     notRendering("InputState.new");
     const submits = [], input = focusable({ value: () => value, type: text => { value += text; }, submit: (...args) => submits.forEach(f => f(...args)),
-                                            on: (event, f) => { assert.equal(event, "submit"); submits.push(f); } });
+                                            on: (event, f) => { assert.equal(event, "submit"); submits.push(f); }, set_value: text => { value = text; } });
+    inputs.push(input);
     return input;
   } };
   // `scroll_to_item` waits for the next draw, which must have that child.
@@ -109,7 +110,8 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
       shared: key => sharedState[key], setShared: (key, value) => { sharedState[key] = value; }, settings: () => ({ zoom }),
       run: (name, args) => {
         runs.push([name, args]);
-        if (name === "layout.show") find(layout, args.id).hidden = false;
+        // The block shows, and its copy starts, after what the caller does now.
+        if (name === "layout.show") { find(layout, args.id).hidden = false; setImmediate(() => copies.forEach(c => c.instance || c.begin())); }
         if (name.startsWith("org-tasks.")) dispatch(name.slice("org-tasks.".length));
       },
       openOverlay: o => {
@@ -159,22 +161,24 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
   // As in the app: all copies share the modules, a spawned task starts at once, a
   // render refuses `notify`, and a draw follows a change.
   function open(copyProps) {
-    const copy = { props: copyProps, elements: [], timers: [], inbox: [], receive: null, afterRender: [], dirty: true, closed: false, rendering: false };
+    const copy = { props: copyProps, elements: [], timers: [], inbox: [], receive: null, afterRender: [], dirty: true, closed: false, rendering: false, instance: null };
     const enter = f => scope.run(copy, f);
     const cx = copy.cx = {
       notify() { notRendering("notify"); assert.ok(!copy.closed, "notify of a closed copy"); copy.dirty = true; later(); },
-      spawn: f => { enter(() => f(cx)); }, stop_propagation() {},
+      spawn: f => { enter(() => f(cx)); }, stop_propagation: () => { copy.stopped = true; },
       focus_handle: () => { notRendering("focus_handle"); return focusable(); },
       open_url: url => { if (!/^https?:/.test(url)) throw Error("only web addresses"); opened.push(url); },
       timer: { every: (ms, cb) => copy.timers.push({ ms, cb }),
                after: (_ms, cb) => { if (copy.rendering) copy.afterRender.push(cb); else setImmediate(() => copy.closed || enter(() => cb(cx))); } } };
     copy.sync = () => { for (const cb of copy.afterRender.splice(0)) enter(() => cb(cx)); };
     copy.render = () => {
+      if (!copy.instance) copy.begin();
+      if (!copy.instance) return [];
       let draws = 0;
       do {
         assert.ok(++draws < 10, "the draws end");
         copy.dirty = copy.readsFocus = false; copy.elements.length = 0; copy.rendering = true;
-        try { enter(() => copy.instance.render(cx)); } finally { copy.rendering = false; }
+        try { copy.root = enter(() => copy.instance.render(cx)); } finally { copy.rendering = false; }
         scrollAreas(copy);
         if (!held) copy.sync();
       } while (copy.dirty);
@@ -192,7 +196,33 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
       assert.ok(handler, `${id} has ${op}`);
       return (...args) => enter(() => handler(...args));
     };
-    copy.click = async id => { copy.handler(id, "on_click")({}, cx); await flush(); };
+    // Send a pointer event to the element `id`, then to those around it until one stops it.
+    const point = (id, op) => {
+      const path = pathTo(copy.element(id)), idOf = el => el.operations.find(o => o[0] === "id")?.[1];
+      copy.stopped = false;
+      // Only what got the press gets the click.
+      if (op === "on_mouse_down") copy.pressed = new Set();
+      for (const el of path.reverse().filter(el => op !== "on_click" || copy.pressed.has(idOf(el)))) {
+        if (op === "on_mouse_down" && !copy.stopped) copy.pressed.add(idOf(el));
+        for (const [, ...args] of el.operations.filter(o => o[0] === op && (op === "on_click" || o[1] === "left")))
+          if (!copy.stopped) enter(() => args.at(-1)({ position: { x: 0, y: 0 } }, cx));
+      }
+    };
+    // The elements from the root to `target`.
+    const pathTo = target => {
+      const inner = el => el.operations.flatMap(o => o[0] === "child" ? [o[1]] : o[0] === "children" ? o[1] : []).filter(c => c?.operations);
+      const seek = el => {
+        if (el.operations === target.operations) return [el];
+        for (const c of inner(el)) { const path = seek(c); if (path) return [el, ...path]; }
+        return null;
+      };
+      return seek(copy.root);
+    };
+    // As in the app, each event goes to what the draw after the last one shows.
+    copy.click = async id => {
+      copy.handler(id, "on_click");
+      for (const op of ["on_mouse_down", "on_mouse_up", "on_click"]) { point(id, op); await flush(); }
+    };
     // A press of `name`, such as "shift-d", which must reach this copy.
     copy.key = async (name, is_held = false) => {
       copy.render();
@@ -209,9 +239,14 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
     // The app draws again only for what the last render read.
     copy.refocus = () => { if (copy.readsFocus) { copy.dirty = true; later(); } };
     copies.push(copy);
-    copy.instance = new mod.namespace.default();
-    enter(() => copy.instance.init({}, cx));
-    if (!checking) later();
+    // A copy starts when its block first shows.
+    copy.begin = () => {
+      if (!copy.props.part && hidden(layout)) return;
+      copy.instance = new mod.namespace.default();
+      enter(() => copy.instance.init({}, cx));
+      if (!checking) later();
+    };
+    copy.begin();
     return copy;
   }
 
@@ -246,20 +281,23 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
 
   const main = open(props), tabRow = button ? open({ part: "button" }) : null;
   const flush = async () => { for (let i = 0; i < 4; i++) await new Promise(r => setImmediate(r)); };
-  const { instance, cx } = main;
+  const { cx } = main;
   // The tests read the state by name, and drive the rest through the app.
   const view = new Proxy({}, { get: (_, name) => ({
     select: async () => { dispatch("select"); for (let i = 0; i < 5; i++) await flush(); },
-    switchTo: p => instance.project.switchTo(cx, p),
-    load: () => instance.project.load(cx),
-  })[name] ?? instance.state[name] ?? null });
+    switchTo: p => main.instance.project.switchTo(cx, p),
+    load: () => main.instance.project.load(cx),
+  })[name] ?? main.instance?.state[name] ?? null });
   const settle = async () => { await Promise.all(pendingExec); pendingExec = []; await flush(); };
   // Keep what a render asks for until the returned function runs, as when the app is busy.
   const hold = () => { held = true; return () => { held = false; main.sync(); }; };
   const every = ms => () => { for (const c of copies.filter(c => !c.closed)) for (const x of c.timers) if (x.ms === ms) scope.run(c, () => x.cb(c.cx)); };
-  return { sharedState, view, settle, hold, flush, cx, overlays, closedOverlays, notes, opened, hcCalls, execCalls, runs, watched, watches, cancels,
-           render: main.render, click: main.click, key: main.key, handler: main.handler, element: main.element, elements: main.elements, timers: main.timers, instance, button: tabRow,
-           tick: every(1000), poll: every(5000), refresh: every(30000), command: async c => { dispatch(c); await flush(); },
+  const refresh = every(30000);
+  // Read again, but do not draw the result.
+  const reread = async () => { refresh(); for (let i = 0; i < 20; i++) await null; };
+  return { sharedState, inputs, reread, view, settle, hold, flush, cx, overlays, closedOverlays, notes, opened, hcCalls, execCalls, runs, watched, watches, cancels,
+           render: main.render, click: main.click, key: main.key, handler: main.handler, element: main.element, elements: main.elements, timers: main.timers, get instance() { return main.instance; }, button: tabRow,
+           tick: every(1000), poll: every(5000), refresh, command: async c => { dispatch(c); await flush(); },
            popover: () => copies.find(c => !c.closed && c.props.part === "popover") ?? null, close, typing: () => keyboard, release: () => { keyboard = null; }, refocus: () => copies.forEach(c => c.closed || c.refocus()),
            // What a switch of the layout does with the widget.
            replace: () => { end(main); return open(props); },

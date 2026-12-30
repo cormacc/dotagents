@@ -14,6 +14,9 @@ export const popover = () => props()?.part === "popover";
 // Event positions and sizes are window px; this gives them as px at zoom 1.
 export const scaled = box => Object.fromEntries(["x", "y", "width", "height"].filter(k => k in box).map(k => [k, box[k] / zoom()]));
 
+// Keep the size of the board or the list.
+export const recordSize = (state, cx, size) => state.update(cx, { size: scaled(size) });
+
 // Which view the expanded widget shows, "board" or "tree", kept across restarts.
 const VIEW = "org-tasks.view";
 export const view = () => shared(VIEW) === "tree" ? "tree" : "board";

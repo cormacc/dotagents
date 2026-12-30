@@ -34,8 +34,7 @@ export class State {
   // { project, id, summary, from, at, over }: `at` is null until the press is a drag.
   drag = null;
 
-  // The model and the project that the list's rows are from.
-  adopted = null;
+  // The project whose rows the cursor is in.
   listed = null;
   // The keys of the expanded rows, the cursor's row and its place in the visible rows.
   expanded = {};
@@ -47,19 +46,17 @@ export class State {
   seen = { cursor: null, place: -1 };
   // The part of the details that a scroll shows.
   anchor = { y: 0, height: 1 };
-  // What the foot row asks: { label }, or { id, summary, project } of the task to
-  // remove (with `text`) or to move.
-  prompt = null;
-  confirm = null;
-  moving = null;
+  // What the foot row asks about `task`, a row with its `project`: { task, kind } with
+  // the kind "text" (also `label` and `then`), "remove" (also `subtree`, and `text` when
+  // the preview has it) or "place".
+  asking = null;
   // The terminal of `ot edit`, and whether it has had the keyboard.
   editor = null;
   // The list takes the keyboard when it shows.
   wantsKeys = false;
 
-  // By `cardKey`, the changes that no reload has confirmed yet, with the number of
-  // commands `left`.
-  writes = {};
+  // The commands of all copies that this copy's model does not have yet, in order.
+  writes = [];
   // What runs after a command of this copy.
   landed = [];
 
@@ -75,6 +72,6 @@ export class State {
 // What the pointer does on the board ends when the board changes under it.
 export const RELEASED = { drag: null, hovered: null };
 // So does what the list asks when its project changes.
-export const ASKED = { prompt: null, confirm: null, moving: null };
+export const ASKED = { asking: null };
 // The tasks must be read again. No run in flight can install.
 export const STALE = { missed: true, busy: null };

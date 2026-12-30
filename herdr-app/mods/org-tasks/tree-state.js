@@ -12,22 +12,34 @@ export function visibleRows(rows, expanded) {
   });
 }
 
-// The parents of the row `key`, nearest first.
-export function parents(rows, key) {
-  const above = new Map(rows.map(r => [r.key, r.parentKey])), found = [];
-  for (let k = above.get(key); k != null; k = above.get(k)) found.push(k);
-  return found;
-}
-
 // Put the cursor on the row `key` and expand its parents.
 export function reveal(rows, expanded, key) {
-  const all = { ...expanded, ...Object.fromEntries(parents(rows, key).map(k => [k, true])) };
+  const all = { ...expanded }, above = new Map(rows.map(r => [r.key, r.parentKey]));
+  for (let k = above.get(key); k != null; k = above.get(k)) all[k] = true;
   return { cursor: key, expanded: all, place: visibleRows(rows, all).findIndex(r => r.key === key) };
 }
 
-// The list's state for the rows of a reload. The cursor stays on its task, or goes
-// to the task `sought`. When its task is gone, it keeps its place in the list.
-export function adoptRows({ listed, cursor, place, expanded, sought }, project, rows) {
+// The task `key` and all that is under it, as a text to compare with another reload.
+export function subtree(rows, key) {
+  const under = new Set([key]);
+  for (const r of rows) if (under.has(r.parentKey)) under.add(r.key);
+  return JSON.stringify(rows.filter(r => under.has(r.key)));
+}
+
+// The list's state for the rows of a reload, or for `null` after a failed one. What the
+// foot row asks ends with its project, and a confirmation also with a change of what it
+// removes or of the cursor.
+export function adoptRows(state, project, rows) {
+  const { listed, asking } = state, removes = asking?.kind === "remove";
+  if (!rows) return { asking: removes ? null : asking };
+  const next = placeCursor(state, project, rows);
+  const same = !removes || subtree(rows, next.cursor) === asking.subtree;
+  return { ...next, asking: listed === project && same ? asking : null };
+}
+
+// The cursor stays on its task, or goes to the task `sought`. When its task is gone, it
+// keeps its place in the list.
+function placeCursor({ listed, cursor, place, expanded, sought }, project, rows) {
   const same = listed === project, base = same ? expanded : {};
   const row = same ? rows.find(r => r.id && r.id === sought) ?? rows.find(r => r.key === cursor)
     : rows.find(r => r.selected) ?? rows[0];

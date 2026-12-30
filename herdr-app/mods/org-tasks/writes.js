@@ -1,25 +1,31 @@
 // The queue of the `ot` commands that change tasks. All copies of the mod share it,
 // because two commands that change one file together can lose a change.
 import { notify, run } from "herdr";
-import { cardKey, projectId } from "./board-state.js";
+import { cardKey } from "./board-state.js";
 import { popover } from "./host.js";
-import { runOt } from "./ot.js";
-import { parse } from "./state.js";
+import { runIn } from "./ot.js";
 import { STALE } from "./store.js";
 
-// The commands that no copy has started, the copy that runs each project's
-// commands, and the copies to tell about a result.
-const waiting = [];
+// The commands that have not ended, the copy that runs each project's commands with
+// the one it runs, and the copies that draw or run them.
+let unfinished = [];
 const runners = new Map();
 const copies = new Set();
 
-async function drain(project) {
-  let next;
-  while ((next = waiting.findIndex(w => w.project === project)) >= 0) {
-    const [request] = waiting.splice(next, 1);
-    const result = parse(await runOt(request.args, request.root, request.machine));
+export const running = request => unfinished.includes(request);
+
+function end(request, result) {
+  unfinished = unfinished.filter(r => r !== request);
+  for (const copy of [...copies]) copy.land(request, result);
+}
+
+async function drain(project, copy) {
+  let request;
+  while ((request = unfinished.find(r => r.project === project))) {
+    runners.set(project, { copy, request });
+    const result = await runIn(project, request.args, request.words);
     if (result.reason) notify({ title: "Org tasks", body: `Cannot ${request.what}: ${result.reason}`, level: "error" });
-    for (const copy of [...copies]) copy.land(request, result);
+    end(request, result);
   }
   runners.delete(project);
 }
@@ -29,61 +35,58 @@ export class Writes {
     this.state = state;
   }
 
-  // `cx` belongs to this copy, so a result can redraw it from another copy's run.
+  // `cx` belongs to this copy, so another copy can redraw it.
   start(cx) {
     this.cx = cx;
     copies.add(this);
+    this.state.update(cx, { writes: unfinished });
   }
 
-  // The app ends the tasks of a closed copy, but not an `ot` that runs already.
+  // The app ends the tasks of a closed copy, but not an `ot` that runs already, whose
+  // result nobody gets.
   // known-limit: the next command of the project does not wait for that `ot`; revisit
   // if a layout switch during a write loses a change.
   close() {
     copies.delete(this);
-    for (const [project, copy] of runners) if (copy === this) runners.delete(project);
+    for (const [project, { copy, request }] of [...runners]) {
+      if (copy !== this) continue;
+      runners.delete(project);
+      if (request) end(request, {});
+    }
   }
 
   // One `ot` at a time for each project. Hiding the widget does not stop what the
   // user asked for.
   run(cx) {
-    for (const project of new Set(waiting.map(w => w.project))) {
+    for (const { project } of unfinished) {
       if (runners.has(project)) continue;
-      runners.set(project, this);
-      cx.spawn(() => drain(project));
+      runners.set(project, { copy: this });
+      cx.spawn(() => drain(project, this));
     }
   }
 
-  // May an event of `card` (`{ id, summary, project }`) still act? A reload can find
-  // another project, with the same ids, before the next draw.
-  known({ id, project }) {
-    return Boolean(id) && project === projectId(this.state);
+  free({ project, id }) {
+    return !this.state.writes.some(r => r.key === cardKey(project, id));
   }
 
-  free(card) {
-    return this.known(card) && !this.state.writes[cardKey(card.project, card.id)];
-  }
-
-  // Queue `ot` with `args`, and `words` that can look like options. The board draws
-  // `change` until a reload confirms it. A `step` can wait behind another command of
-  // its card. `then` gets the result in this copy, before the reload.
-  add(cx, card, what, args, { words = [], change = {}, step = false, then = null } = {}) {
-    if (!(step ? this.known(card) : this.free(card))) return;
-    const { machine, model: { root }, writes } = this.state, key = cardKey(card.project, card.id);
-    this.state.update(cx, { writes: { ...writes, [key]: { ...change, left: (writes[key]?.left ?? 0) + 1 } } });
-    waiting.push({ key, what, then, by: this, project: card.project, root, machine,
-                   // Without `--root`, `ot` changes a parent project when this one is gone.
-                   args: [...args, "--root", root, "--format", "json", ...(words.length ? ["--", ...words] : [])] });
+  // Queue `ot` with `args`, and `words` that can look like options, in the project of
+  // `card` (`{ id, project }`), which can differ from the project that shows by now.
+  // The board draws `change` until a reload confirms it. A `step` can wait behind
+  // another command of its card. `then` gets the result in this copy, before the reload.
+  add(cx, card, what, args, { words = [], change = null, step = false, then = null } = {}) {
+    if (!step && !this.free(card)) return;
+    const request = { key: cardKey(card.project, card.id), project: card.project, what, args, words, change, then, by: this };
+    unfinished = [...unfinished, request];
+    for (const copy of copies) copy.state.update(copy.cx, { writes: [...copy.state.writes, request] });
     // A popover can close at any time, which ends its tasks, so another copy runs it.
     if (popover()) run("org-tasks.write");
     else this.run(cx);
   }
 
-  land({ key, by, then }, { model, reason }) {
-    const { writes, landed } = this.state, own = by === this, { [key]: write, ...others } = writes;
-    const left = own ? { ...(reason ? {} : write), left: write.left - 1 } : null;
+  land(request, { model }) {
+    const { landed } = this.state, { then } = request;
     this.state.update(this.cx, { ...STALE,
-      writes: !own ? writes : reason && !left.left ? others : { ...others, [key]: left },
-      landed: own && then && !reason ? [...landed, cx => then(cx, model)] : landed });
+      landed: request.by === this && then && model ? [...landed, cx => then(cx, model)] : landed });
   }
 
   // Run what waited for a result.

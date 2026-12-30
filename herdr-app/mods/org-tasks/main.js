@@ -31,11 +31,11 @@ const REMOTE_MS = 5000;
 export default class OrgTasks extends View {
   init(_props, cx) {
     this.button = props()?.part === "button";
+    this.state = new State();
+    this.writes = new Writes(this.state);
     if (!this.button) {
-      this.state = new State();
       this.project = new Project(this.state);
       this.size = new BlockSize(this.state);
-      this.writes = new Writes(this.state);
       this.board = new Board(this.state, this.writes);
       this.list = new List(this.state, this.writes, cx);
     }
@@ -48,14 +48,21 @@ export default class OrgTasks extends View {
       this.project.pinTo(cx, { root: props().root, machine: props().machine ?? null });
     }
     if (!this.button) this.start(cx);
+    // The popover hands its changes over with a command, but a copy that runs them can
+    // close, and a hidden one misses the command.
+    if (!popover()) {
+      commands.write = cx => this.writes.run(cx);
+      cx.timer.every(FOCUS_MS, commands.write);
+    }
     cx.spawn(async cx => {
-      this.writes?.start(cx);
+      this.writes.start(cx);
       for (;;) commands[await nextCommand()]?.(cx);
     });
   }
 
   // The commands without a key are for the other copies and the controls. A hidden
-  // widget gets none, so the button stands in for it.
+  // widget gets none, and before it first shows it does not exist, so the button stands
+  // in for it.
   buttonCommands() {
     return {
       select: cx => live() || cx.spawn(() => togglePopover(focusedProject())),
@@ -86,21 +93,18 @@ export default class OrgTasks extends View {
       collapse: () => size.collapse(),
       "open-board": cx => size.open(cx, "board"),
       "open-tree": cx => size.open(cx, "tree"),
-      write: cx => this.writes.run(cx),
     };
   }
 
   // The app calls this when the copy goes, whatever closed it.
   close() {
     if (popover()) closed();
-    this.writes?.close();
+    this.writes.close();
   }
 
   start(cx) {
     const { project, state } = this;
     this.sync(cx);
-    // The popover hands its changes over with a command, which a hidden widget misses.
-    if (!popover()) cx.timer.every(FOCUS_MS, cx => this.writes.run(cx));
     cx.timer.every(FOCUS_MS, cx => project.awake(cx) && project.follow(cx));
     cx.timer.every(REFRESH_MS, cx => project.awake(cx) && !state.machine && project.load(cx));
     cx.timer.every(REMOTE_MS, cx => project.awake(cx) && state.machine && project.loadIdle(cx));
