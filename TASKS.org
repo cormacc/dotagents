@@ -363,3 +363,21 @@ With `--format json`, a write failure such as an unwritable folder prints a stac
 Decide first whether to keep the table of contents. On 2026-12-29 it listed 5 of the 25 open top-level tasks, so removal from TASKS.org can be better than support in `ot`.
 
 `ot archive <id>` moves the subtree to TASKS.archive.org but leaves its link in the `* Table of Contents  :TOC_2_gh:noexport:` heading of TASKS.org. The link then points at a heading that no longer exists, and someone must remove it by hand. Evidence: fd92d8d removed two such entries by hand; on 2026-12-06 archiving 3091d510 left its TOC link at TASKS.org:22, removed by hand in 7ec2a79. Expected: ot archive removes the archived task (and its descendants) from a TOC_* heading in the source file, and ot unarchive adds it back or leaves regeneration to toc-org. Decide whether ot should regenerate the whole TOC or only remove matching links; check how ot create and ot move treat the TOC for consistency.
+
+* Bugs
+
+** TODO Find why ot sometimes starts without its libraries :org_tasks:
+:PROPERTIES:
+:CUSTOM_ID: 3fb99c9d-9b88-4cbe-8cf7-df7f6f0f23ce
+:CREATED: [2026-12-30 Wed 18:22]
+:END:
+:LOGBOOK:
+- Created [2026-12-30 Wed 18:22]
+:END:
+In `bb scripts/test-herdr-app.bb`, the first `ot` run of a test file fails about once in 10 to 40 suite runs. Babashka then exits 1 with `Could not locate bling/core.bb, bling/core.clj or bling/core.cljc on classpath`, from `skills/org-tasks/scripts/src/org_tasks/styling.clj`. The test files start their first `ot` at almost the same time.
+
+- 240 starts of `ot board`, six at a time from a shell, did not fail, so the cause is not known. The class path cache `.cpcache` was not rewritten that day.
+- An earlier review saw the same test fail once in about 36 runs, before the ClojureScript rewrite of the mod.
+- The failure can also reach the widget, the TUI or an agent that starts `ot` at the same moment. The widget then shows the error until its next refresh.
+
+Outcome: the cause is known, and parallel starts of `ot` do not fail.

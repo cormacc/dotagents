@@ -1,8 +1,9 @@
-(ns org-tasks.actions
+(ns cormacc.org-tasks.actions
   "Pure Nexus actions: each takes the state and returns more actions. Under
-  `:host` the state has what the app says at the moment of the dispatch
-  (`org-tasks.effects/snapshot`). `org-tasks.effects` performs the rest."
-  (:require [org-tasks.model :as m]))
+  `:host` the state has what the app says at the moment of the dispatch.
+  `cormacc.org-tasks.effects` and `herdr.clj.core` perform the rest."
+  (:require [cormacc.org-tasks.model :as m]
+            [herdr.clj.core :as core]))
 
 (def compact-args ["compact" "--format" "json"])
 (def board-args ["board" "--format" "json"])
@@ -20,7 +21,7 @@
   "False while the widget's block is hidden, although the window shows. The app sends
   no command to a hidden copy, so it runs nothing."
   [{:keys [host]}]
-  (not (false? (m/node-shown? (:layout host) (:block host)))))
+  (not (false? (core/node-shown? (:layout host) (:block host)))))
 
 (defn- shown? [state]
   (and (live? state) (-> state :host :visible)))
@@ -201,7 +202,7 @@
   [{:keys [expanded px settled host] :as state}]
   (let [{:keys [layout block]} host
         now (m/expanded? layout block)
-        layout-px (-> (m/find-node layout block) :size :px)]
+        layout-px (-> (core/find-node layout block) :size :px)]
     (cond
       (not= now expanded)
       [[:state/merge {:expanded now :settled false :drag nil :hovered nil}]

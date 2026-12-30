@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { app, colourOf, model, heading, ids, otRun, remoteSpaces, words } from "./org-tasks-fixtures.mjs";
+import { app, colourOf, core, model, heading, ids, otRun, remoteSpaces, words } from "./org-tasks-fixtures.mjs";
 
 const [ONE, TWO, WORK, CLOSED] = ids;
 const STATUSES = ["TODO", "STARTED", "WAITING", "DONE", "CANCELLED"];
@@ -334,7 +334,7 @@ test("a view that fails says so, and the next good state draws again", async () 
   assert.ok(words(a.render()).includes("One"), "control");
   tags = 5;
   a.refresh(); await a.settle();
-  assert.ok(words(a.render()).some(w => w.startsWith("The tasks view failed")), JSON.stringify(words(a.render())));
+  assert.ok(words(a.render()).some(w => w.startsWith("The org-tasks view failed")), JSON.stringify(words(a.render())));
   tags = ["ok"];
   a.refresh(); await a.settle();
   assert.ok(words(a.render()).includes("One"));
@@ -377,7 +377,8 @@ test("a drag of the compact border opens the board past a threshold and else spr
   assert.equal(JSON.stringify(block(layout).size), '{"weight":1}');
 });
 
-const { archive: ARCHIVE, arrange, column_width: columnWidth, drop_target: dropTarget, node_shown_QMARK_: nodeShown, saved_share: savedShare } = model;
+const { archive: ARCHIVE, arrange, column_width: columnWidth, drop_target: dropTarget, saved_share: savedShare } = model;
+const { node_shown_QMARK_: nodeShown } = core;
 
 test("board geometry: least column width, the Archive zone, and nested hidden nodes", () => {
   assert.equal(columnWidth(1000, 5), 200);

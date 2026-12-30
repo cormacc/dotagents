@@ -1781,6 +1781,22 @@ function not_empty(x) {
     return x;
   } else return null;
 }
+function tree_seq(isBranch, children, root2) {
+  const walk2 = function* (node2) {
+    yield node2;
+    if (truth_(isBranch(node2))) {
+      for (const c of iterable(children(node2))) {
+        yield* walk2(c);
+      }
+    }
+  };
+  return lazy(function* () {
+    yield* walk2(root2);
+  });
+}
+function flatten(x) {
+  return filter(complement(sequential_QMARK_), rest(tree_seq(sequential_QMARK_, seq, x)));
+}
 function transient$(x) {
   if (x != null && x[IEditableCollection__as_transient] !== void 0) return x[IEditableCollection__as_transient](x);
   return copy(x);
@@ -1895,14 +1911,43 @@ function pr_str(...xs) {
   return xs.map((v, _) => toEDN(v)).join(" ");
 }
 
-// out/org_tasks/main.mjs
+// out/cormacc/org_tasks.mjs
 import { ScrollHandle } from "gpui-base";
-import { View as View2, div as div2 } from "gpui-kit";
-import { checking, nextCommand, props as props2 } from "herdr";
+import { props as props2 } from "herdr";
 
-// out/gpui/replicant.mjs
-import { h_flex, v_flex } from "gpui-base";
-import { View, div, svg } from "gpui-kit";
+// out/cormacc/org_tasks/model.mjs
+var model_exports = {};
+__export(model_exports, {
+  archive: () => archive,
+  archive_height: () => archive_height,
+  arrange: () => arrange,
+  column_min: () => column_min,
+  column_width: () => column_width,
+  columns: () => columns,
+  drag_start: () => drag_start,
+  drop_target: () => drop_target,
+  expanded_QMARK_: () => expanded_QMARK_,
+  find_card: () => find_card,
+  fit_height: () => fit_height,
+  focus_source: () => focus_source,
+  height_share: () => height_share,
+  hint: () => hint,
+  message: () => message,
+  missing_remote: () => missing_remote,
+  parse: () => parse,
+  project: () => project,
+  remote_ot: () => remote_ot,
+  same_share_QMARK_: () => same_share_QMARK_,
+  saved_share: () => saved_share,
+  settle: () => settle,
+  share_weight: () => share_weight,
+  status_colour: () => status_colour,
+  title_height: () => title_height,
+  touches_QMARK_: () => touches_QMARK_,
+  where: () => where,
+  write_key: () => write_key,
+  write_of: () => write_of
+});
 
 // node_modules/squint-cljs/src/squint/string.js
 function join(sep, coll) {
@@ -1991,6 +2036,26 @@ function replace(s, match, replacement) {
   throw `Invalid match arg: ${match}`;
 }
 
+// out/herdr/clj/core.mjs
+var core_exports2 = {};
+__export(core_exports2, {
+  Mod: () => Mod,
+  NodeView: () => NodeView,
+  environment: () => environment,
+  find_node: () => find_node,
+  memo: () => memo,
+  node_shown_QMARK_: () => node_shown_QMARK_,
+  open_terminal_BANG_: () => open_terminal_BANG_,
+  pointer: () => pointer,
+  snapshot: () => snapshot,
+  tab_button: () => tab_button,
+  task_BANG_: () => task_BANG_
+});
+import { h_flex, v_flex } from "gpui-base";
+import { View, div, svg } from "gpui-kit";
+import { checking, focused, hc, keys as key_bindings, layout, nextCommand, notify, openOverlay, panes, run, settings, spaces, theme } from "herdr";
+import * as app from "herdr";
+
 // node_modules/squint-cljs/src/squint/walk.js
 var walk = function(inner, outer, form) {
   if (truth_(list_QMARK_(form))) {
@@ -2027,6 +2092,293 @@ var walk = function(inner, outer, form) {
     }
   }
   ;
+};
+
+// out/nexus/core.mjs
+var conjv = fnil(conj, []);
+var action_QMARK_ = function(data) {
+  if (vector_QMARK_(data)) {
+    return keyword_QMARK_(first(data));
+  } else {
+    return false;
+  }
+  ;
+};
+var actions_QMARK_ = function(data) {
+  if (sequential_QMARK_(data)) {
+    return every_QMARK_(action_QMARK_, data);
+  } else {
+    return false;
+  }
+  ;
+};
+var log_error = function(nexus, ctx, error2) {
+  const temp__23171__auto___1 = get(nexus, "nexus/on-error");
+  if (truth_(temp__23171__auto___1)) {
+    const on_error_2 = temp__23171__auto___1;
+    try {
+      on_error_2(dissoc(ctx, "stack", "queue"), error2);
+    } catch (__3) {
+    }
+  }
+  ;
+  return error2;
+};
+var try_f = /* @__PURE__ */ (() => {
+  const impl119_1 = (function(ctx, f, p__120) {
+    const vec___2_5 = p__120;
+    const data_6 = nth(vec___2_5, 0, null);
+    try {
+      const G__121_7 = ctx;
+      if (ifn_QMARK_(f)) {
+        return f(G__121_7);
+      } else {
+        return G__121_7;
+      }
+      ;
+    } catch (e_8) {
+      return update(ctx, "errors", conjv, log_error(get(ctx, "nexus"), ctx, assoc(data_6, "err", e_8, "trace", get(ctx, "trace"))));
+    }
+    ;
+  });
+  const f115 = (function(arg116, arg117, ...rest118) {
+    const self__23081__auto___9 = this;
+    return impl119_1.call(self__23081__auto___9, arg116, arg117, rest118.length === 0 ? null : rest118);
+  });
+  f115["squint$lang$variadic"] = impl119_1;
+  return f115;
+})();
+var run_interceptors = function(ctx, interceptors, p__122) {
+  const vec___1_4 = p__122;
+  const before_5 = nth(vec___1_4, 0, null);
+  const after_6 = nth(vec___1_4, 1, null);
+  const k_7 = nth(vec___1_4, 2, null);
+  const invoke_8 = (function(f, state, phase, interceptor) {
+    return try_f(state, f, into((() => {
+      const G__123_9 = { "phase": phase };
+      if (truth_(k_7)) {
+        return { ...G__123_9, [k_7]: get(ctx, k_7) };
+      } else {
+        return G__123_9;
+      }
+      ;
+    })(), select_keys(interceptor, ["id"])));
+  });
+  let state_10 = assoc(ctx, "queue", interceptors, "stack", list());
+  while (true) {
+    if (truth_(get(state_10, "queue"))) {
+      const interceptor_11 = first(get(state_10, "queue"));
+      const state_12 = update(update(state_10, "queue", next), "stack", conj, interceptor_11);
+      let G__13 = invoke_8(get(interceptor_11, before_5), state_12, (() => {
+        const or_14_15 = get(interceptor_11, "phase");
+        if (truth_(or_14_15)) {
+          return or_14_15;
+        } else {
+          return before_5;
+        }
+        ;
+      })(), interceptor_11);
+      state_10 = G__13;
+      continue;
+    } else {
+      if (truth_(get(state_10, "stack"))) {
+        const interceptor_16 = first(get(state_10, "stack"));
+        const state_17 = update(state_10, "stack", next);
+        let G__18 = invoke_8(get(interceptor_16, after_6), state_17, after_6, interceptor_16);
+        state_10 = G__18;
+        continue;
+      } else {
+        return state_10;
+      }
+    }
+    ;
+    ;
+    break;
+  }
+  ;
+};
+var interpolate_walk = function(placeholders3, interpolations, dispatch_data, x) {
+  if (truth_(get(meta(x), "nexus/skip-interpolation"))) {
+    return x;
+  } else {
+    const x_SINGLEQUOTE__1 = coll_QMARK_(x) ? walk((function(_PERCENT_1) {
+      return interpolate_walk(placeholders3, interpolations, dispatch_data, _PERCENT_1);
+    }), identity, x) : x;
+    const temp__23135__auto___2 = vector_QMARK_(x_SINGLEQUOTE__1) ? get(placeholders3, first(x_SINGLEQUOTE__1)) : null;
+    if (truth_(temp__23135__auto___2)) {
+      const f_3 = temp__23135__auto___2;
+      const resolution_4 = apply(f_3, dispatch_data, next(x_SINGLEQUOTE__1));
+      swap_BANG_(interpolations, conj, { "placeholder": x_SINGLEQUOTE__1, "resolution": resolution_4 });
+      return resolution_4;
+    } else {
+      return x_SINGLEQUOTE__1;
+    }
+    ;
+  }
+  ;
+};
+var interpolate_1 = function(p__124, dispatch_data, action) {
+  const map___1_3 = p__124;
+  const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
+  const placeholders_5 = get(map___1_4, "nexus/placeholders");
+  const interpolations_6 = atom([]);
+  const interpolated_7 = interpolate_walk(placeholders_5, interpolations_6, dispatch_data, action);
+  const G__125_8 = interpolated_7;
+  if (!_EQ_(interpolated_7, action)) {
+    return with_meta(G__125_8, { "nexus/action": action, "nexus/interpolations": deref(interpolations_6) });
+  } else {
+    return G__125_8;
+  }
+  ;
+};
+var get_state = function(nexus, ctx) {
+  const or_3_4 = (() => {
+    const temp__23171__auto___1 = get(nexus, "nexus/system+dispatch-data->state");
+    if (truth_(temp__23171__auto___1)) {
+      const f_2 = temp__23171__auto___1;
+      return f_2(get(ctx, "system"), get(ctx, "dispatch-data"));
+    }
+    ;
+  })();
+  if (truth_(or_3_4)) {
+    return or_3_4;
+  } else {
+    const temp__23171__auto___5 = get(nexus, "nexus/system->state");
+    if (truth_(temp__23171__auto___5)) {
+      const f_6 = temp__23171__auto___5;
+      return f_6(get(ctx, "system"));
+    }
+    ;
+  }
+  ;
+};
+var reset_ctx_nesting = function(p__133, ctx) {
+  const map___1_3 = p__133;
+  const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
+  const queue_5 = get(map___1_4, "queue");
+  const stack_6 = get(map___1_4, "stack");
+  const trace_7 = get(map___1_4, "trace");
+  return assoc(ctx, "queue", queue_5, "stack", stack_6, "trace", trace_7);
+};
+var expand_and_dispatch_action = function(nexus, dispatch_BANG_, ctx, action_f, action) {
+  return try_f(ctx, (function(ctx2) {
+    const actions_1 = apply(action_f, get(ctx2, "state"), next(action));
+    if (empty_QMARK_(actions_1)) {
+      return assoc(ctx2, "actions", []);
+    } else {
+      if (not(actions_QMARK_(actions_1))) {
+        return update(ctx2, "errors", conjv, log_error(nexus, ctx2, { "action": action, "phase": "expand-action", "trace": get(ctx2, "trace"), "err": ex_info(`${first(action) ?? ""}${" should expand to a collection of actions"}`, { "res": actions_1, "action": action }) }));
+      } else {
+        return dispatch_actions(nexus, dispatch_BANG_, assoc(ctx2, "actions", actions_1));
+      }
+    }
+    ;
+  }), { "action": action, "phase": "expand-action" });
+};
+var __GT_execute_ctx = function(ctx) {
+  return update(ctx, "dispatch", (function(dispatch2) {
+    return /* @__PURE__ */ (() => {
+      const impl137_1 = (function(actions2, p__138) {
+        const vec___2_5 = p__138;
+        const dispatch_data_6 = nth(vec___2_5, 0, null);
+        return select_keys(dispatch2(actions2, dispatch_data_6, dissoc(ctx, "action", "actions", "effect", "stack", "queue")), ["results", "errors"]);
+      });
+      const f134 = (function(arg135, ...rest136) {
+        const self__23081__auto___7 = this;
+        return impl137_1.call(self__23081__auto___7, arg135, rest136.length === 0 ? null : rest136);
+      });
+      f134["squint$lang$variadic"] = impl137_1;
+      return f134;
+    })();
+  }));
+};
+var execute_effect = function(nexus, dispatch_BANG_, ctx, effect_f, effect) {
+  return dissoc(run_interceptors(assoc(ctx, "dispatch", dispatch_BANG_, "effect", effect), conj(get(nexus, "nexus/interceptors"), { "phase": "execute-effect", "before-effect": (function(p__139) {
+    const map___1_3 = p__139;
+    const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
+    const ctx_STAR__5 = map___1_4;
+    const system_6 = get(map___1_4, "system");
+    const effect_7 = get(map___1_4, "effect");
+    const result_8 = apply(effect_f, __GT_execute_ctx(ctx_STAR__5), system_6, next(effect_7));
+    return update(assoc(ctx_STAR__5, "res", result_8, "state", get_state(nexus, ctx_STAR__5)), "results", conjv, { "effect": effect_7, "res": result_8 });
+  }) }), ["before-effect", "after-effect", "effect"]), "effect", "res");
+};
+var dispatch_action = function(nexus, dispatch_BANG_, ctx, action) {
+  return run_interceptors(update(assoc(ctx, "action", action), "trace", conjv, action), conj(get(nexus, "nexus/interceptors"), { "phase": "expand-action", "before-action": (function(ctx_STAR_) {
+    const vec___1_4 = interpolate_1(nexus, get(ctx_STAR_, "dispatch-data"), get(ctx_STAR_, "action"));
+    const action_k_5 = nth(vec___1_4, 0, null);
+    const action_6 = vec___1_4;
+    const or_9_10 = (() => {
+      const temp__23171__auto___7 = get_in(nexus, ["nexus/expansions", action_k_5]);
+      if (truth_(temp__23171__auto___7)) {
+        const action_f_8 = temp__23171__auto___7;
+        return assoc(reset_ctx_nesting(ctx_STAR_, expand_and_dispatch_action(nexus, dispatch_BANG_, ctx_STAR_, action_f_8, action_6)), "action", action_6);
+      }
+      ;
+    })();
+    if (truth_(or_9_10)) {
+      return or_9_10;
+    } else {
+      const or_13_14 = (() => {
+        const temp__23171__auto___11 = get_in(nexus, ["nexus/effects", action_k_5]);
+        if (truth_(temp__23171__auto___11)) {
+          const effect_f_12 = temp__23171__auto___11;
+          return reset_ctx_nesting(ctx_STAR_, execute_effect(nexus, dispatch_BANG_, ctx_STAR_, effect_f_12, action_6));
+        }
+        ;
+      })();
+      if (truth_(or_13_14)) {
+        return or_13_14;
+      } else {
+        return update(ctx_STAR_, "errors", conjv, log_error(nexus, ctx_STAR_, { "phase": "execute-effect", "effect-k": action_k_5, "err": ex_info(`${"No effect handler for "}${action_k_5 ?? ""}`, { "available-effects": keys(get(nexus, "nexus/effects")) }) }));
+      }
+      ;
+    }
+    ;
+  }) }), ["before-action", "after-action", "action"]);
+};
+var dispatch_actions = function(nexus, dispatch_BANG_, p__140) {
+  const map___1_3 = p__140;
+  const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
+  const ctx_5 = map___1_4;
+  const queue_6 = get(map___1_4, "queue");
+  const stack_7 = get(map___1_4, "stack");
+  return assoc(reduce((function(ctx, action) {
+    return dispatch_action(nexus, dispatch_BANG_, ctx, action);
+  }), assoc(ctx_5, "state", get_state(nexus, ctx_5)), get(ctx_5, "actions")), "queue", queue_6, "stack", stack_7);
+};
+var dispatch = function(nexus, system, dispatch_data, actions2) {
+  const nexus_1 = update(update(nexus, "nexus/expansions", (function(_PERCENT_1) {
+    if (truth_(_PERCENT_1)) {
+      return _PERCENT_1;
+    } else {
+      return get(nexus, "nexus/actions");
+    }
+    ;
+  })), "nexus/interceptors", vec);
+  const dispatch_BANG__2 = /* @__PURE__ */ (() => {
+    const impl143_3 = (function(actions3, p__144) {
+      const vec___4_7 = p__144;
+      const disp_data_8 = nth(vec___4_7, 0, null);
+      const parent_ctx_9 = nth(vec___4_7, 1, null);
+      const handler_10 = { "phase": "action-dispatch", "before-dispatch": partial(dispatch_actions, nexus_1, dispatch_BANG_) };
+      return run_interceptors(assoc(parent_ctx_9, "nexus", nexus_1, "system", system, "dispatch-data", merge(dispatch_data, disp_data_8), "actions", actions3), conj(get(nexus_1, "nexus/interceptors"), handler_10), ["before-dispatch", "after-dispatch"]);
+    });
+    const dispatch_BANG_ = (function(arg141, ...rest142) {
+      const self__23081__auto___11 = this;
+      return impl143_3.call(self__23081__auto___11, arg141, rest142.length === 0 ? null : rest142);
+    });
+    dispatch_BANG_["squint$lang$variadic"] = impl143_3;
+    return dispatch_BANG_;
+  })();
+  if (truth_(get(nexus_1, "nexus/expansions"))) {
+    if (ifn_QMARK_(get(nexus_1, "nexus/system->state")) || ifn_QMARK_(get(nexus_1, "nexus/system+dispatch-data->state"))) {
+    } else {
+      throw new Error(`${"Assert failed: "}${"Either :nexus/system+dispatch-data->state or :nexus/system->state must be a function"}${"\n"}${"(or (ifn? (:nexus/system->state nexus)) (ifn? (:nexus/system+dispatch-data->state nexus)))"}`);
+    }
+  }
+  ;
+  return dissoc(dispatch_BANG__2(actions2), "nexus", "system", "state", "trace", "queue", "stack", "dispatch", "dispatch-data", "action", "actions");
 };
 
 // out/replicant/hiccup_headers.mjs
@@ -2625,11 +2977,11 @@ var parse_tag = function(tag) {
     ;
   })();
   const tag_name_7 = (() => {
-    const G__4791_8 = truth_(id_index_3) ? tag_2.substring(0, id_index_3) : truth_(class_index_5) ? tag_2.substring(0, class_index_5) : tag_2;
+    const G__4794_8 = truth_(id_index_3) ? tag_2.substring(0, id_index_3) : truth_(class_index_5) ? tag_2.substring(0, class_index_5) : tag_2;
     if (truth_(ns_1)) {
-      return keyword(ns_1, G__4791_8);
+      return keyword(ns_1, G__4794_8);
     } else {
-      return G__4791_8;
+      return G__4794_8;
     }
     ;
   })();
@@ -2644,26 +2996,26 @@ var get_hiccup_headers = function(ns, sexp) {
       const args_2 = rest(sexp);
       const has_args_QMARK__3 = map_QMARK_(first(args_2));
       const attrs_4 = has_args_QMARK__3 ? first(args_2) : {};
-      const pt__2430__auto___5 = parse_tag(sym_1);
-      const G__5067_6 = pt__2430__auto___5;
-      G__5067_6.push((() => {
+      const pt__2433__auto___5 = parse_tag(sym_1);
+      const G__5070_6 = pt__2433__auto___5;
+      G__5070_6.push((() => {
         const temp__23171__auto___7 = get(attrs_4, "replicant/key");
         if (truth_(temp__23171__auto___7)) {
-          const k__2421__auto___8 = temp__23171__auto___7;
-          return make_key(pt__2430__auto___5[0], k__2421__auto___8);
+          const k__2424__auto___8 = temp__23171__auto___7;
+          return make_key(pt__2433__auto___5[0], k__2424__auto___8);
         }
         ;
       })());
-      G__5067_6.push(attrs_4);
-      G__5067_6.push(has_args_QMARK__3 ? rest(args_2) : args_2);
-      G__5067_6.push(ns);
-      G__5067_6.push(sexp);
-      G__5067_6.push(null);
-      G__5067_6.push(null);
-      return G__5067_6;
+      G__5070_6.push(attrs_4);
+      G__5070_6.push(has_args_QMARK__3 ? rest(args_2) : args_2);
+      G__5070_6.push(ns);
+      G__5070_6.push(sexp);
+      G__5070_6.push(null);
+      G__5070_6.push(null);
+      return G__5070_6;
     } else {
-      const text__2443__auto___9 = `${sexp ?? ""}`;
-      return new Array(null, null, null, null, null, null, null, text__2443__auto___9, text__2443__auto___9, null);
+      const text__2446__auto___9 = `${sexp ?? ""}`;
+      return new Array(null, null, null, null, null, null, null, text__2446__auto___9, text__2446__auto___9, null);
     }
     ;
   }
@@ -2742,13 +3094,13 @@ var get_style_val = function(attr, v) {
 };
 var prep_attrs = function(attrs, id2, classes) {
   const classes_1 = concat(get_classes(get(attrs, "class")), classes);
-  const G__5603_2 = dissoc(attrs, "class", "replicant/mounting", "replicant/unmounting");
-  const G__5603_3 = truth_(id2) ? assoc(G__5603_2, "id", id2) : G__5603_2;
-  const G__5603_4 = truth_(seq(classes_1)) ? assoc(G__5603_3, "classes", classes_1) : G__5603_3;
+  const G__5606_2 = dissoc(attrs, "class", "replicant/mounting", "replicant/unmounting");
+  const G__5606_3 = truth_(id2) ? assoc(G__5606_2, "id", id2) : G__5606_2;
+  const G__5606_4 = truth_(seq(classes_1)) ? assoc(G__5606_3, "classes", classes_1) : G__5606_3;
   if (string_QMARK_(get(attrs, "style"))) {
-    return update(G__5603_4, "style", explode_styles);
+    return update(G__5606_4, "style", explode_styles);
   } else {
-    return G__5603_4;
+    return G__5606_4;
   }
   ;
 };
@@ -2756,7 +3108,7 @@ var get_attrs = function(headers) {
   return prep_attrs(headers[4], headers[1], headers[2]);
 };
 var merge_attrs = function(attrs, overrides) {
-  const G__5729_1 = merge(attrs, dissoc(overrides, "style"));
+  const G__5732_1 = merge(attrs, dissoc(overrides, "style"));
   if (truth_((() => {
     const or_2_3 = get(attrs, "style");
     if (truth_(or_2_3)) {
@@ -2766,9 +3118,9 @@ var merge_attrs = function(attrs, overrides) {
     }
     ;
   })())) {
-    return update(G__5729_1, "style", merge, get(overrides, "style"));
+    return update(G__5732_1, "style", merge, get(overrides, "style"));
   } else {
-    return G__5729_1;
+    return G__5732_1;
   }
   ;
 };
@@ -2778,13 +3130,13 @@ var get_mounting_attrs = function(headers) {
     const mounting_2 = temp__23135__auto___1;
     return [get_attrs(headers), (() => {
       const headers_3 = (() => {
-        const G__5885_4 = headers;
+        const G__5888_4 = headers;
         if (truth_(mounting_2)) {
-          const headers__2452__auto___5 = G__5885_4;
-          headers__2452__auto___5[4] = merge_attrs(headers__2452__auto___5[4], mounting_2);
-          return headers__2452__auto___5;
+          const headers__2455__auto___5 = G__5888_4;
+          headers__2455__auto___5[4] = merge_attrs(headers__2455__auto___5[4], mounting_2);
+          return headers__2455__auto___5;
         } else {
-          return G__5885_4;
+          return G__5888_4;
         }
         ;
       })();
@@ -2870,11 +3222,11 @@ var get_children = function(headers, ns) {
     return null;
   } else {
     return flatten_map_seqs((function(_PERCENT_1) {
-      const G__6441_1 = _PERCENT_1;
-      if (G__6441_1 == null) {
+      const G__6444_1 = _PERCENT_1;
+      if (G__6444_1 == null) {
         return null;
       } else {
-        return get_hiccup_headers(ns, G__6441_1);
+        return get_hiccup_headers(ns, G__6444_1);
       }
       ;
     }), headers[5]);
@@ -2882,19 +3234,19 @@ var get_children = function(headers, ns) {
   ;
 };
 var get_children_ks = function(headers, ns) {
-  const vec___1_4 = reduce((function(p__6507, hiccup) {
-    const vec___5_8 = p__6507;
+  const vec___1_4 = reduce((function(p__6510, hiccup) {
+    const vec___5_8 = p__6510;
     const children_9 = nth(vec___5_8, 0, null);
     const ks_10 = nth(vec___5_8, 1, null);
     if (truth_(hiccup)) {
       const headers_11 = get_hiccup_headers(ns, hiccup);
       const k_12 = headers_11[3];
       return [conj_BANG_(children_9, headers_11), (() => {
-        const G__6563_13 = ks_10;
+        const G__6566_13 = ks_10;
         if (truth_(k_12)) {
-          return conj_BANG_(G__6563_13, k_12);
+          return conj_BANG_(G__6566_13, k_12);
         } else {
-          return G__6563_13;
+          return G__6566_13;
         }
         ;
       })()];
@@ -2910,12 +3262,12 @@ var get_children_ks = function(headers, ns) {
 var _STAR_dispatch_STAR_ = { val: null };
 var build_event_map = function(e) {
   const node_1 = e.target;
-  const G__6674_2 = { "replicant/trigger": "replicant.trigger/dom-event", "replicant/dom-event": e };
-  const G__6674_3 = truth_(node_1) ? { ...G__6674_2, ["replicant/node"]: node_1 } : G__6674_2;
+  const G__6677_2 = { "replicant/trigger": "replicant.trigger/dom-event", "replicant/dom-event": e };
+  const G__6677_3 = truth_(node_1) ? { ...G__6677_2, ["replicant/node"]: node_1 } : G__6677_2;
   if (ifn_QMARK_(_STAR_dispatch_STAR_.val)) {
-    return assoc(G__6674_3, "replicant/dispatch", _STAR_dispatch_STAR_.val);
+    return assoc(G__6677_3, "replicant/dispatch", _STAR_dispatch_STAR_.val);
   } else {
-    return G__6674_3;
+    return G__6677_3;
   }
   ;
 };
@@ -2963,8 +3315,8 @@ var get_life_cycle_hook = function(handler) {
   }
   ;
 };
-var call_hook = function(renderer2, p__7140) {
-  const vec___1_4 = p__7140;
+var call_hook = function(renderer2, p__7143) {
+  const vec___1_4 = p__7143;
   const hook_5 = nth(vec___1_4, 0, null);
   const k_6 = nth(vec___1_4, 1, null);
   const node_7 = nth(vec___1_4, 2, null);
@@ -2976,15 +3328,15 @@ var call_hook = function(renderer2, p__7140) {
   const life_cycle_13 = truth_(life_cycle_11) ? life_cycle_11 : old_9 == null ? "replicant.life-cycle/mount" : new$_8 == null ? "replicant.life-cycle/unmount" : "replicant.life-cycle/update";
   if ("replicant/on-render" === k_6 || (k_6 === "replicant/on-mount" && life_cycle_13 === "replicant.life-cycle/mount" || (k_6 === "replicant/on-unmount" && life_cycle_13 === "replicant.life-cycle/unmount" || k_6 === "replicant/on-update" && life_cycle_13 === "replicant.life-cycle/update"))) {
     return f_12((() => {
-      const G__7381_14 = { "replicant/trigger": "replicant.trigger/life-cycle", "replicant/life-cycle": life_cycle_13, "replicant/node": node_7, "replicant/remember": (function remember2(memory) {
+      const G__7384_14 = { "replicant/trigger": "replicant.trigger/life-cycle", "replicant/life-cycle": life_cycle_13, "replicant/node": node_7, "replicant/remember": (function remember2(memory) {
         return remember(renderer2, node_7, memory);
       }) };
-      const G__7381_15 = truth_(details_10) ? { ...G__7381_14, ["replicant/details"]: details_10 } : G__7381_14;
-      const G__7381_16 = !(life_cycle_13 === "replicant.life-cycle/mount") ? assoc(G__7381_15, "replicant/memory", recall(renderer2, node_7)) : G__7381_15;
+      const G__7384_15 = truth_(details_10) ? { ...G__7384_14, ["replicant/details"]: details_10 } : G__7384_14;
+      const G__7384_16 = !(life_cycle_13 === "replicant.life-cycle/mount") ? assoc(G__7384_15, "replicant/memory", recall(renderer2, node_7)) : G__7384_15;
       if (ifn_QMARK_(_STAR_dispatch_STAR_.val)) {
-        return assoc(G__7381_16, "replicant/dispatch", _STAR_dispatch_STAR_.val);
+        return assoc(G__7384_16, "replicant/dispatch", _STAR_dispatch_STAR_.val);
       } else {
-        return G__7381_16;
+        return G__7384_16;
       }
       ;
     })());
@@ -2995,12 +3347,12 @@ var node_map = function() {
   return /* @__PURE__ */ new Map();
 };
 var register_hooks = /* @__PURE__ */ (() => {
-  const impl7522_1 = (function(p__7548, node2, headers, p__7549) {
-    const map___2_7 = p__7548;
+  const impl7525_1 = (function(p__7551, node2, headers, p__7552) {
+    const map___2_7 = p__7551;
     const map___2_8 = truth_(sequential_QMARK_(map___2_7)) ? truth_(vector_QMARK_(map___2_7)) ? map___2_7 : seq_to_map_for_destructuring(map___2_7) : map___2_7;
     const hooks_9 = get(map___2_8, "hooks");
     const unmount_hooks_10 = get(map___2_8, "unmount-hooks");
-    const vec___4_11 = p__7549;
+    const vec___4_11 = p__7552;
     const vdom_12 = nth(vec___4_11, 0, null);
     const details_13 = nth(vec___4_11, 1, null);
     const target_14 = truth_(headers) ? headers[4] : vdom_12[3];
@@ -3032,31 +3384,31 @@ var register_hooks = /* @__PURE__ */ (() => {
       return null;
     } else {
       const headers_sexp_20 = (() => {
-        const G__7840_21 = headers;
-        if (G__7840_21 == null) {
+        const G__7843_21 = headers;
+        if (G__7843_21 == null) {
           return null;
         } else {
-          return G__7840_21[7];
+          return G__7843_21[7];
         }
         ;
       })();
       const vdom_sexp_22 = (() => {
-        const G__7866_23 = vdom_12;
-        if (G__7866_23 == null) {
+        const G__7869_23 = vdom_12;
+        if (G__7869_23 == null) {
           return null;
         } else {
-          return G__7866_23[7];
+          return G__7869_23[7];
         }
         ;
       })();
-      const new_hooks_24 = map((function(p__7907) {
-        const vec___25_28 = p__7907;
+      const new_hooks_24 = map((function(p__7910) {
+        const vec___25_28 = p__7910;
         const k_29 = nth(vec___25_28, 0, null);
         const hook_30 = nth(vec___25_28, 1, null);
         return [hook_30, k_29, node2, headers_sexp_20, vdom_sexp_22, details_13];
       }), new_hooks_15);
-      const temp__23171__auto___31 = mapv((function(p__7953) {
-        const vec___32_35 = p__7953;
+      const temp__23171__auto___31 = mapv((function(p__7956) {
+        const vec___32_35 = p__7956;
         const __36 = nth(vec___32_35, 0, null);
         const __37 = nth(vec___32_35, 1, null);
         const node_38 = nth(vec___32_35, 2, null);
@@ -3072,15 +3424,15 @@ var register_hooks = /* @__PURE__ */ (() => {
     }
     ;
   });
-  const f7517 = (function(arg7518, arg7519, arg7520, ...rest7521) {
+  const f7520 = (function(arg7521, arg7522, arg7523, ...rest7524) {
     const self__23081__auto___41 = this;
-    return impl7522_1.call(self__23081__auto___41, arg7518, arg7519, arg7520, rest7521.length === 0 ? null : rest7521);
+    return impl7525_1.call(self__23081__auto___41, arg7521, arg7522, arg7523, rest7524.length === 0 ? null : rest7524);
   });
-  f7517["squint$lang$variadic"] = impl7522_1;
-  return f7517;
+  f7520["squint$lang$variadic"] = impl7525_1;
+  return f7520;
 })();
-var register_mount = function(p__8124, node2, mounting_attrs, attrs) {
-  const map___1_3 = p__8124;
+var register_mount = function(p__8127, node2, mounting_attrs, attrs) {
+  const map___1_3 = p__8127;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const mounts_5 = get(map___1_4, "mounts");
   return vreset_BANG_(mounts_5, conj(deref(mounts_5), [node2, mounting_attrs, attrs]));
@@ -3111,18 +3463,18 @@ var update_classes = function(renderer2, el, new_classes, old_classes) {
 };
 var get_event_handler_options = function(m) {
   return reduce((function(res, k) {
-    const G__8445_1 = res;
+    const G__8448_1 = res;
     if ("replicant.event" === namespace(k)) {
-      return assoc(G__8445_1, name(k), get(m, k));
+      return assoc(G__8448_1, name(k), get(m, k));
     } else {
-      return G__8445_1;
+      return G__8448_1;
     }
     ;
   }), null, keys(dissoc(m, "replicant.event/handler", "replicant.event/wrap-handler?")));
 };
 var add_event_listeners = function(renderer2, el, val) {
-  return run_BANG_((function(p__8536) {
-    const vec___1_4 = p__8536;
+  return run_BANG_((function(p__8539) {
+    const vec___1_4 = p__8539;
     const event_5 = nth(vec___1_4, 0, null);
     const handler_6 = nth(vec___1_4, 1, null);
     const temp__23135__auto___7 = get(handler_6, "replicant.event/handler");
@@ -3183,20 +3535,20 @@ var stringify = function(x) {
 var set_attr_val = function(renderer2, el, attr, v) {
   const an_1 = name(attr);
   return set_attribute(renderer2, el, an_1, (() => {
-    const G__9122_2 = v;
+    const G__9125_2 = v;
     if (keyword_QMARK_(v) || symbol_QMARK_(v)) {
-      return stringify(G__9122_2);
+      return stringify(G__9125_2);
     } else {
-      return G__9122_2;
+      return G__9125_2;
     }
     ;
   })(), (() => {
-    const G__9153_3 = {};
-    const G__9153_4 = 0 === an_1.indexOf("xml:") ? { ...G__9153_3, ["ns"]: xmlns } : G__9153_3;
+    const G__9156_3 = {};
+    const G__9156_4 = 0 === an_1.indexOf("xml:") ? { ...G__9156_3, ["ns"]: xmlns } : G__9156_3;
     if (0 === an_1.indexOf("xlink:")) {
-      return assoc(G__9153_4, "ns", xlinkns);
+      return assoc(G__9156_4, "ns", xlinkns);
     } else {
-      return G__9153_4;
+      return G__9156_4;
     }
     ;
   })());
@@ -3205,8 +3557,8 @@ var update_attr = function(renderer2, el, attr, new$, old) {
   if (truth_(namespace(attr))) {
     return null;
   } else {
-    const G__9269_1 = attr;
-    switch (G__9269_1) {
+    const G__9272_1 = attr;
+    switch (G__9272_1) {
       case "style":
         return update_styles(renderer2, el, get(new$, "style"), get(old, "style"));
         break;
@@ -3261,8 +3613,8 @@ var set_attr = function(renderer2, el, attr, new$) {
   if (truth_(namespace(attr))) {
     return null;
   } else {
-    const G__9605_1 = attr;
-    switch (G__9605_1) {
+    const G__9608_1 = attr;
+    switch (G__9608_1) {
       case "style":
         return set_styles(renderer2, el, get(new$, "style"));
         break;
@@ -3280,8 +3632,8 @@ var set_attr = function(renderer2, el, attr, new$) {
   ;
 };
 var set_attributes = function(renderer2, el, new_attrs) {
-  run_BANG_((function(p__9671) {
-    const vec___1_4 = p__9671;
+  run_BANG_((function(p__9674) {
+    const vec___1_4 = p__9674;
     const attr_5 = nth(vec___1_4, 0, null);
     const v_6 = nth(vec___1_4, 1, null);
     if (truth_(v_6)) {
@@ -3303,11 +3655,11 @@ var render_default_alias = function(tag_name, _attrs, children) {
     for (let G__1 of iterable(children)) {
       const child_2 = G__1;
       yield yield* (function* () {
-        const G__9832_3 = child_2;
+        const G__9835_3 = child_2;
         if (!string_QMARK_(child_2) && not(hiccup_QMARK_(child_2))) {
-          return pr_str(G__9832_3);
+          return pr_str(G__9835_3);
         } else {
-          return G__9832_3;
+          return G__9835_3;
         }
         ;
       })();
@@ -3327,8 +3679,8 @@ var add_classes = function(class_attr, classes) {
   }
   ;
 };
-var get_alias_headers = function(p__9963, headers) {
-  const map___1_3 = p__9963;
+var get_alias_headers = function(p__9966, headers) {
+  const map___1_3 = p__9966;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const aliases_5 = get(map___1_4, "aliases");
   const alias_data_6 = get(map___1_4, "alias-data");
@@ -3348,16 +3700,16 @@ var get_alias_headers = function(p__9963, headers) {
     const classes_13 = headers[2];
     const attrs_14 = headers[4];
     const attrs_15 = (() => {
-      const G__10129_16 = attrs_14;
-      const G__10129_17 = truth_(id_12) ? update(G__10129_16, "id", (function(_PERCENT_1) {
+      const G__10132_16 = attrs_14;
+      const G__10132_17 = truth_(id_12) ? update(G__10132_16, "id", (function(_PERCENT_1) {
         if (truth_(_PERCENT_1)) {
           return _PERCENT_1;
         } else {
           return id_12;
         }
         ;
-      })) : G__10129_16;
-      const G__10129_18 = truth_((() => {
+      })) : G__10132_16;
+      const G__10132_18 = truth_((() => {
         const or_19_20 = seq(classes_13);
         if (truth_(or_19_20)) {
           return or_19_20;
@@ -3365,33 +3717,33 @@ var get_alias_headers = function(p__9963, headers) {
           return get(attrs_14, "class");
         }
         ;
-      })()) ? update(G__10129_17, "class", add_classes, classes_13) : G__10129_17;
+      })()) ? update(G__10132_17, "class", add_classes, classes_13) : G__10132_17;
       if (truth_(alias_data_6)) {
-        return assoc(G__10129_18, "replicant/alias-data", alias_data_6);
+        return assoc(G__10132_18, "replicant/alias-data", alias_data_6);
       } else {
-        return G__10129_18;
+        return G__10132_18;
       }
       ;
     })();
     const children_21 = __GT_seq(flatten_seqs(headers[5]));
     const alias_hiccup_22 = f_9(attrs_15, children_21);
-    const hh__2461__auto___23 = get_hiccup_headers(null, alias_hiccup_22);
-    const alias__2462__auto___24 = headers;
-    if (truth_(hh__2461__auto___23)) {
-      const G__10305_25 = hh__2461__auto___23;
-      G__10305_25[3] = (() => {
-        const or_26_27 = alias__2462__auto___24[3];
+    const hh__2464__auto___23 = get_hiccup_headers(null, alias_hiccup_22);
+    const alias__2465__auto___24 = headers;
+    if (truth_(hh__2464__auto___23)) {
+      const G__10308_25 = hh__2464__auto___23;
+      G__10308_25[3] = (() => {
+        const or_26_27 = alias__2465__auto___24[3];
         if (truth_(or_26_27)) {
           return or_26_27;
         } else {
-          return hh__2461__auto___23[3];
+          return hh__2464__auto___23[3];
         }
         ;
       })();
-      G__10305_25[6] = alias__2462__auto___24[6];
-      G__10305_25[7] = hh__2461__auto___23[7];
-      G__10305_25[9] = alias__2462__auto___24[7];
-      return G__10305_25;
+      G__10308_25[6] = alias__2465__auto___24[6];
+      G__10308_25[7] = hh__2464__auto___23[7];
+      G__10308_25[9] = alias__2465__auto___24[7];
+      return G__10308_25;
     }
     ;
   }
@@ -3413,8 +3765,8 @@ var get_ns = function(headers) {
   }
   ;
 };
-var create_node = function(p__10556, headers) {
-  const map___1_3 = p__10556;
+var create_node = function(p__10559, headers) {
+  const map___1_3 = p__10559;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const impl_5 = map___1_4;
   const renderer_6 = get(map___1_4, "renderer");
@@ -3423,8 +3775,8 @@ var create_node = function(p__10556, headers) {
     if (truth_(temp__23171__auto___7)) {
       const text_8 = temp__23171__auto___7;
       return [create_text_node(renderer_6, text_8), (() => {
-        const text__3725__auto___9 = text_8;
-        return new Array(null, null, null, null, null, null, false, text__3725__auto___9, text__3725__auto___9, null, null);
+        const text__3728__auto___9 = text_8;
+        return new Array(null, null, null, null, null, null, false, text__3728__auto___9, text__3728__auto___9, null, null);
       })()];
     }
     ;
@@ -3441,16 +3793,16 @@ var create_node = function(p__10556, headers) {
         const vdom_19 = nth(vec___14_17, 1, null);
         const k_20 = alias_headers_13[3];
         const vdom_21 = (() => {
-          const headers__3734__auto___22 = headers;
-          return new Array(headers__3734__auto___22[0], headers__3734__auto___22[3], headers__3734__auto___22[2], headers[4], [vdom_19], (() => {
-            const G__10822_23 = /* @__PURE__ */ new Set([]);
+          const headers__3737__auto___22 = headers;
+          return new Array(headers__3737__auto___22[0], headers__3737__auto___22[3], headers__3737__auto___22[2], headers[4], [vdom_19], (() => {
+            const G__10825_23 = /* @__PURE__ */ new Set([]);
             if (truth_(k_20)) {
-              return conj(G__10822_23, k_20);
+              return conj(G__10825_23, k_20);
             } else {
-              return G__10822_23;
+              return G__10825_23;
             }
             ;
-          })(), boolean$(get(headers__3734__auto___22[4], "replicant/unmounting")), headers__3734__auto___22[7], null, null, 1);
+          })(), boolean$(get(headers__3737__auto___22[4], "replicant/unmounting")), headers__3737__auto___22[7], null, null, 1);
         })();
         return [child_node_18, vdom_21];
       }
@@ -3466,8 +3818,8 @@ var create_node = function(p__10556, headers) {
       const attrs_36 = nth(vec___26_35, 0, null);
       const mounting_attrs_37 = nth(vec___26_35, 1, null);
       const __38 = set_attributes(renderer_6, node_34, truth_(mounting_attrs_37) ? mounting_attrs_37 : attrs_36);
-      const vec___29_39 = reduce((function(p__10983, child_headers) {
-        const vec___40_43 = p__10983;
+      const vec___29_39 = reduce((function(p__10986, child_headers) {
+        const vec___40_43 = p__10986;
         const children_44 = nth(vec___40_43, 0, null);
         const ks_45 = nth(vec___40_43, 1, null);
         const n_46 = nth(vec___40_43, 2, null);
@@ -3478,11 +3830,11 @@ var create_node = function(p__10556, headers) {
           const k_53 = vdom_52[1];
           append_child(renderer_6, node_34, child_node_51);
           return [conj_BANG_(children_44, vdom_52), (() => {
-            const G__11059_54 = ks_45;
+            const G__11062_54 = ks_45;
             if (truth_(k_53)) {
-              return conj_BANG_(G__11059_54, k_53);
+              return conj_BANG_(G__11062_54, k_53);
             } else {
-              return G__11059_54;
+              return G__11062_54;
             }
             ;
           })(), unchecked_inc_int(n_46)];
@@ -3500,8 +3852,8 @@ var create_node = function(p__10556, headers) {
       }
       ;
       return [node_34, (() => {
-        const headers__3734__auto___58 = headers;
-        return new Array(headers__3734__auto___58[0], headers__3734__auto___58[3], headers__3734__auto___58[2], attrs_36, persistent_BANG_(children_55), persistent_BANG_(ks_56), boolean$(get(headers__3734__auto___58[4], "replicant/unmounting")), headers__3734__auto___58[7], null, null, n_children_57);
+        const headers__3737__auto___58 = headers;
+        return new Array(headers__3737__auto___58[0], headers__3737__auto___58[3], headers__3737__auto___58[2], attrs_36, persistent_BANG_(children_55), persistent_BANG_(ks_56), boolean$(get(headers__3737__auto___58[4], "replicant/unmounting")), headers__3737__auto___58[7], null, null, n_children_57);
       })()];
     }
     ;
@@ -3573,13 +3925,13 @@ var index_of = function(f, xs) {
   }
   ;
 };
-var insert_children = function(p__11555, el, children, vdom) {
-  const map___1_3 = p__11555;
+var insert_children = function(p__11558, el, children, vdom) {
+  const map___1_3 = p__11558;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const impl_5 = map___1_4;
   const renderer_6 = get(map___1_4, "renderer");
-  return reduce((function(p__11631, child) {
-    const vec___7_10 = p__11631;
+  return reduce((function(p__11634, child) {
+    const vec___7_10 = p__11634;
     const res_11 = nth(vec___7_10, 0, null);
     const n_12 = nth(vec___7_10, 1, null);
     if (truth_(child)) {
@@ -3594,8 +3946,8 @@ var insert_children = function(p__11555, el, children, vdom) {
     ;
   }), [vdom, 0], children);
 };
-var remove_child2 = function(p__11722, unmounts, el, n, vdom) {
-  const map___1_3 = p__11722;
+var remove_child2 = function(p__11725, unmounts, el, n, vdom) {
+  const map___1_3 = p__11725;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const impl_5 = map___1_4;
   const renderer_6 = get(map___1_4, "renderer");
@@ -3612,9 +3964,9 @@ var remove_child2 = function(p__11722, unmounts, el, n, vdom) {
       if (truth_(temp__23135__auto___10)) {
         const attrs_11 = temp__23135__auto___10;
         const vdom_12 = (() => {
-          const vdom__3717__auto___13 = vdom;
-          vdom__3717__auto___13[9] = vreset_BANG_(id, deref(id) + 1);
-          return vdom__3717__auto___13;
+          const vdom__3720__auto___13 = vdom;
+          vdom__3720__auto___13[9] = vreset_BANG_(id, deref(id) + 1);
+          return vdom__3720__auto___13;
         })();
         const child_14 = get_child(renderer_6, el, n);
         update_attributes(renderer_6, child_14, attrs_11, vdom_12[3]);
@@ -3646,25 +3998,25 @@ var remove_child2 = function(p__11722, unmounts, el, n, vdom) {
 var move_node_details = ["replicant/move-node"];
 var unchanged_QMARK_ = function(headers, vdom) {
   return _EQ_((() => {
-    const G__12113_1 = headers;
-    if (G__12113_1 == null) {
+    const G__12116_1 = headers;
+    if (G__12116_1 == null) {
       return null;
     } else {
-      return G__12113_1[7];
+      return G__12116_1[7];
     }
     ;
   })(), (() => {
-    const G__12139_2 = vdom;
-    if (G__12139_2 == null) {
+    const G__12142_2 = vdom;
+    if (G__12142_2 == null) {
       return null;
     } else {
-      return G__12139_2[7];
+      return G__12142_2[7];
     }
     ;
   })());
 };
-var move_nodes = function(p__12195, el, headers, new_children, vdom, old_children, n, n_children) {
-  const map___1_3 = p__12195;
+var move_nodes = function(p__12198, el, headers, new_children, vdom, old_children, n, n_children) {
+  const map___1_3 = p__12198;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const impl_5 = map___1_4;
   const renderer_6 = get(map___1_4, "renderer");
@@ -4006,11 +4358,11 @@ var update_children = function(impl, el, new_children, new_ks, old_children, old
                     insert_node(r_1, el, child_132, n_5, n_children_7);
                     let G__134 = next(new_c_3);
                     let G__135 = (() => {
-                      const G__13556_136 = old_c_4;
+                      const G__13559_136 = old_c_4;
                       if (old_vdom_11 == null) {
-                        return next(G__13556_136);
+                        return next(G__13559_136);
                       } else {
-                        return G__13556_136;
+                        return G__13559_136;
                       }
                       ;
                     })();
@@ -4097,11 +4449,11 @@ var update_children = function(impl, el, new_children, new_ks, old_children, old
                       let G__178 = n_children_7;
                       let G__179 = true;
                       let G__180 = (() => {
-                        const G__13762_181 = vdom_9;
+                        const G__13765_181 = vdom_9;
                         if (truth_(vdom_node_173)) {
-                          return conj_BANG_(G__13762_181, vdom_node_173);
+                          return conj_BANG_(G__13765_181, vdom_node_173);
                         } else {
-                          return G__13762_181;
+                          return G__13765_181;
                         }
                         ;
                       })();
@@ -4128,8 +4480,8 @@ var update_children = function(impl, el, new_children, new_ks, old_children, old
   }
   ;
 };
-var reconcile_STAR_ = function(p__13808, el, headers, vdom, index) {
-  const map___1_3 = p__13808;
+var reconcile_STAR_ = function(p__13811, el, headers, vdom, index) {
+  const map___1_3 = p__13811;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const impl_5 = map___1_4;
   const renderer_6 = get(map___1_4, "renderer");
@@ -4149,15 +4501,15 @@ var reconcile_STAR_ = function(p__13808, el, headers, vdom, index) {
           replace_child(renderer_6, el, node_17, get_child(renderer_6, el, index));
           return updated_vdom_18;
         })();
-        const headers__3734__auto___19 = headers;
-        return new Array(headers__3734__auto___19[0], headers__3734__auto___19[3], headers__3734__auto___19[2], headers[4], [updated_vdom_12], (() => {
+        const headers__3737__auto___19 = headers;
+        return new Array(headers__3737__auto___19[0], headers__3737__auto___19[3], headers__3737__auto___19[2], headers[4], [updated_vdom_12], (() => {
           const temp__23171__auto___20 = updated_vdom_12[1];
           if (truth_(temp__23171__auto___20)) {
             const k_21 = temp__23171__auto___20;
             return [k_21];
           }
           ;
-        })(), boolean$(get(headers__3734__auto___19[4], "replicant/unmounting")), headers__3734__auto___19[7], null, null, 1);
+        })(), boolean$(get(headers__3737__auto___19[4], "replicant/unmounting")), headers__3737__auto___19[7], null, null, 1);
       }
       ;
     })();
@@ -4205,8 +4557,8 @@ var reconcile_STAR_ = function(p__13808, el, headers, vdom, index) {
         const n_children_60 = nth(vec___38_56, 3, null);
         const attrs_changed_QMARK__61 = truth_(attrs_changed_QMARK__47) ? attrs_changed_QMARK__47 : !_EQ_(get(headers_42[4], "replicant/on-render"), get(vdom_attrs_46, "replicant/on-render"));
         register_hooks(impl_5, child_41, headers_42, vdom, truth_(truth_(attrs_changed_QMARK__61) ? children_changed_QMARK__57 : attrs_changed_QMARK__61) ? ["replicant/updated-attrs", "replicant/updated-children"] : truth_(attrs_changed_QMARK__61) ? ["replicant/updated-attrs"] : ["replicant/updated-children"]);
-        const headers__3734__auto___62 = headers_42;
-        return new Array(headers__3734__auto___62[0], headers__3734__auto___62[3], headers__3734__auto___62[2], attrs_45, children_58, child_ks_59, boolean$(get(headers__3734__auto___62[4], "replicant/unmounting")), headers__3734__auto___62[7], null, null, n_children_60);
+        const headers__3737__auto___62 = headers_42;
+        return new Array(headers__3737__auto___62[0], headers__3737__auto___62[3], headers__3737__auto___62[2], attrs_45, children_58, child_ks_59, boolean$(get(headers__3737__auto___62[4], "replicant/unmounting")), headers__3737__auto___62[7], null, null, n_children_60);
       }
       ;
     }
@@ -4214,23 +4566,23 @@ var reconcile_STAR_ = function(p__13808, el, headers, vdom, index) {
   }
   ;
 };
-var perform_post_mount_update = function(renderer2, p__14619) {
-  const vec___1_4 = p__14619;
+var perform_post_mount_update = function(renderer2, p__14622) {
+  const vec___1_4 = p__14622;
   const node_5 = nth(vec___1_4, 0, null);
   const mounting_attrs_6 = nth(vec___1_4, 1, null);
   const attrs_7 = nth(vec___1_4, 2, null);
   return update_attributes(renderer2, node_5, attrs_7, mounting_attrs_6);
 };
-var get_hooks_to_call = function(p__14660) {
-  const map___1_3 = p__14660;
+var get_hooks_to_call = function(p__14663) {
+  const map___1_3 = p__14663;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const renderer_5 = get(map___1_4, "renderer");
   const hooks_6 = get(map___1_4, "hooks");
   const unmount_hooks_7 = get(map___1_4, "unmount-hooks");
   const potential_unmounts_8 = deref(unmount_hooks_7);
   const hooks_to_call_9 = deref(hooks_6);
-  const unmounted_nodes_10 = remove(set(mapv((function(p__14776) {
-    const vec___11_14 = p__14776;
+  const unmounted_nodes_10 = remove(set(mapv((function(p__14779) {
+    const vec___11_14 = p__14779;
     const __15 = nth(vec___11_14, 0, null);
     const __16 = nth(vec___11_14, 1, null);
     const node_17 = nth(vec___11_14, 2, null);
@@ -4247,8 +4599,8 @@ var get_hooks_to_call = function(p__14660) {
   return into(hooks_to_call_9, vals(select_keys(potential_unmounts_8, unmounted_nodes_10)));
 };
 var reconcile = /* @__PURE__ */ (() => {
-  const impl14897_1 = (function(renderer2, el, hiccup, p__14923) {
-    const vec___2_7 = p__14923;
+  const impl14900_1 = (function(renderer2, el, hiccup, p__14926) {
+    const vec___2_7 = p__14926;
     const vdom_8 = nth(vec___2_7, 0, null);
     const map___5_9 = nth(vec___2_7, 1, null);
     const map___5_10 = truth_(sequential_QMARK_(map___5_9)) ? truth_(vector_QMARK_(map___5_9)) ? map___5_9 : seq_to_map_for_destructuring(map___5_9) : map___5_9;
@@ -4260,32 +4612,32 @@ var reconcile = /* @__PURE__ */ (() => {
     const impl_16 = { "renderer": renderer2, "hooks": volatile_BANG_([]), "mounts": volatile_BANG_([]), "unmount-hooks": truth_(unmount_hooks_12) ? unmount_hooks_12 : volatile_BANG_(node_map()), "unmounts": truth_(unmounts_11) ? unmounts_11 : volatile_BANG_(/* @__PURE__ */ new Set([])), "aliases": aliases_13, "alias-data": alias_data_14, "on-alias-exception": on_alias_exception_15 };
     const vdom_17 = truth_(proper_seq_QMARK_(hiccup)) ? (() => {
       const vec___18_21 = get_children_ks((() => {
-        const pt__2430__auto___22 = [null, null, null];
-        const G__15109_23 = pt__2430__auto___22;
-        G__15109_23.push((() => {
+        const pt__2433__auto___22 = [null, null, null];
+        const G__15112_23 = pt__2433__auto___22;
+        G__15112_23.push((() => {
           const temp__23171__auto___24 = get(null, "replicant/key");
           if (truth_(temp__23171__auto___24)) {
-            const k__2421__auto___25 = temp__23171__auto___24;
-            return make_key(pt__2430__auto___22[0], k__2421__auto___25);
+            const k__2424__auto___25 = temp__23171__auto___24;
+            return make_key(pt__2433__auto___22[0], k__2424__auto___25);
           }
           ;
         })());
-        G__15109_23.push(null);
-        G__15109_23.push(hiccup);
-        G__15109_23.push(null);
-        G__15109_23.push(null);
-        G__15109_23.push(null);
-        G__15109_23.push(null);
-        return G__15109_23;
+        G__15112_23.push(null);
+        G__15112_23.push(hiccup);
+        G__15112_23.push(null);
+        G__15112_23.push(null);
+        G__15112_23.push(null);
+        G__15112_23.push(null);
+        return G__15112_23;
       })(), null);
       const children_26 = nth(vec___18_21, 0, null);
       const ks_27 = nth(vec___18_21, 1, null);
       return second(update_children(impl_16, el, children_26, ks_27, vdom_8, set(keep((function(_PERCENT_1) {
-        const G__15240_28 = _PERCENT_1;
-        if (G__15240_28 == null) {
+        const G__15243_28 = _PERCENT_1;
+        if (G__15243_28 == null) {
           return null;
         } else {
-          return G__15240_28[1];
+          return G__15243_28[1];
         }
         ;
       }), vdom_8)), count(vdom_8)));
@@ -4304,11 +4656,11 @@ var reconcile = /* @__PURE__ */ (() => {
       } else {
         const k_32 = truth_(headers_29) ? headers_29[3] : null;
         return second(update_children(impl_16, el, truth_(headers_29) ? [headers_29] : null, (() => {
-          const G__15441_33 = /* @__PURE__ */ new Set([]);
+          const G__15444_33 = /* @__PURE__ */ new Set([]);
           if (truth_(k_32)) {
-            return conj(G__15441_33, k_32);
+            return conj(G__15444_33, k_32);
           } else {
-            return G__15441_33;
+            return G__15444_33;
           }
           ;
         })(), vdom_8, set(keep((function(_PERCENT_1) {
@@ -4337,15 +4689,15 @@ var reconcile = /* @__PURE__ */ (() => {
     ;
     return { "hooks": hooks_to_call_34, "vdom": vdom_17, "unmounts": impl_16["unmounts"], "unmount-hooks": impl_16["unmount-hooks"] };
   });
-  const f14892 = (function(arg14893, arg14894, arg14895, ...rest14896) {
+  const f14895 = (function(arg14896, arg14897, arg14898, ...rest14899) {
     const self__23081__auto___37 = this;
-    return impl14897_1.call(self__23081__auto___37, arg14893, arg14894, arg14895, rest14896.length === 0 ? null : rest14896);
+    return impl14900_1.call(self__23081__auto___37, arg14896, arg14897, arg14898, rest14899.length === 0 ? null : rest14899);
   });
-  f14892["squint$lang$variadic"] = impl14897_1;
-  return f14892;
+  f14895["squint$lang$variadic"] = impl14900_1;
+  return f14895;
 })();
 
-// out/gpui/replicant.mjs
+// out/herdr/clj/core.mjs
 var squint$hoist$0;
 function squint$hoist$0_init() {
   var Reify_1 = function() {
@@ -4495,6 +4847,73 @@ function squint$hoist$0_init() {
   Reify_1.prototype[IMemory_recall] = f__23421__auto___32;
   return Reify_1;
 }
+var zoom = function() {
+  const or_1_2 = get(settings(), "zoom");
+  if (truth_(or_1_2)) {
+    return or_1_2;
+  } else {
+    return 1;
+  }
+  ;
+};
+var visible = function() {
+  return boolean$(get(app.window(), "visible"));
+};
+var shape = function() {
+  const size_1 = globalThis.window.viewport_size();
+  if (size_1.width < size_1.height) {
+    return "portrait";
+  } else {
+    return "landscape";
+  }
+  ;
+};
+var snapshot = function() {
+  return { "focus": focused(), "panes": panes(), "spaces": spaces(), "layout": layout(), "zoom": zoom(), "visible": visible(), "shape": shape() };
+};
+var environment = function() {
+  return { "theme": theme(), "keys": key_bindings(), "zoom": zoom(), "visible": visible(), "shape": shape() };
+};
+var find_node = function(node2, id2) {
+  if (node2 == null) {
+    return null;
+  } else {
+    if (_EQ_(id2, get(node2, "id"))) {
+      return node2;
+    } else {
+      return some((function(_PERCENT_1) {
+        return find_node(_PERCENT_1, id2);
+      }), get(node2, "children"));
+    }
+  }
+  ;
+};
+var node_shown_QMARK_ = function(node2, id2) {
+  if (node2 == null) {
+    return null;
+  } else {
+    if (_EQ_(id2, get(node2, "id"))) {
+      return not(get(node2, "hidden"));
+    } else {
+      const temp__23209__auto___1 = first(filter(some_QMARK_, map((function(_PERCENT_1) {
+        return node_shown_QMARK_(_PERCENT_1, id2);
+      }), get(node2, "children"))));
+      if (temp__23209__auto___1 == null) {
+        return null;
+      } else {
+        const shown_2 = temp__23209__auto___1;
+        if (truth_(shown_2)) {
+          return not(get(node2, "hidden"));
+        } else {
+          return shown_2;
+        }
+        ;
+      }
+      ;
+    }
+  }
+  ;
+};
 var node = function(tag, text) {
   return { "tag": tag, "text": text, "attrs": /* @__PURE__ */ new Map(), "events": /* @__PURE__ */ new Map(), "children": [], "parent": null, "memory": null, "entity": null };
 };
@@ -4523,14 +4942,17 @@ var place = function(parent, child, reference) {
   return touch_BANG_(child);
 };
 var unsupported = function(what) {
-  throw new Error(`${"gpui.replicant has no "}${what ?? ""}`);
+  throw new Error(`${"herdr.clj.core has no "}${what ?? ""}`);
 };
 var renderer = new (squint$hoist$0 ??= squint$hoist$0_init())();
-var set_dispatch_BANG_ = function(f) {
-  return _STAR_dispatch_STAR_.val = (function(event_map, data) {
-    return f(get(event_map, "replicant/dom-event"), data);
-  });
-};
+_STAR_dispatch_STAR_.val = (function(event_map, actions2) {
+  const map___1_3 = get(event_map, "replicant/dom-event");
+  const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
+  const event_5 = get(map___1_4, "event");
+  const cx_6 = get(map___1_4, "cx");
+  const view_7 = get(map___1_4, "view");
+  return view_7.dispatch(cx_6, actions2, event_5);
+});
 var methods$ = /* @__PURE__ */ new Map();
 var method = function(k) {
   const or_1_2 = methods$.get(k);
@@ -4585,17 +5007,17 @@ var listeners = { "click": (function(el, f) {
 }), "window-mouse-up": (function(el, f) {
   return el.on_window_mouse_up("left", f);
 }) };
-var scrollbar = function(el, p__1) {
-  const map___1_3 = p__1;
+var scrollbar = function(el, p__95) {
+  const map___1_3 = p__95;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const mode_5 = get(map___1_4, "mode");
   const handle_6 = get(map___1_4, "handle");
-  const G__2_7 = el;
-  const G__2_8 = truth_(mode_5) ? G__2_7.mode(mode_5) : G__2_7;
+  const G__96_7 = el;
+  const G__96_8 = truth_(mode_5) ? G__96_7.mode(mode_5) : G__96_7;
   if (truth_(handle_6)) {
-    return G__2_8.track_scroll(handle_6);
+    return G__96_8.track_scroll(handle_6);
   } else {
-    return G__2_8;
+    return G__96_8;
   }
   ;
 };
@@ -4605,8 +5027,8 @@ var build = function(n, view) {
   } else {
     const attrs_1 = n.attrs;
     const el_2 = (() => {
-      const G__3_3 = n.tag;
-      switch (G__3_3) {
+      const G__97_3 = n.tag;
+      switch (G__97_3) {
         case "div":
           return div();
           break;
@@ -4631,8 +5053,8 @@ var build = function(n, view) {
       const vec___6_9 = G__5;
       const k_10 = nth(vec___6_9, 0, null);
       const v_11 = nth(vec___6_9, 1, null);
-      const G__4_12 = k_10;
-      switch (G__4_12) {
+      const G__98_12 = k_10;
+      switch (G__98_12) {
         case "src":
           break;
         case "view":
@@ -4708,7 +5130,7 @@ var build = function(n, view) {
 var memo = function(f) {
   const cache_1 = /* @__PURE__ */ new WeakMap();
   return /* @__PURE__ */ (() => {
-    const impl8_2 = (function(k, args) {
+    const impl102_2 = (function(k, args) {
       const hit_3 = cache_1.get(k);
       if (truth_(truth_(hit_3) ? _EQ_(args, get(hit_3, "args")) : hit_3)) {
         return get(hit_3, "value");
@@ -4719,12 +5141,12 @@ var memo = function(f) {
       }
       ;
     });
-    const f5 = (function(arg6, ...rest7) {
+    const f99 = (function(arg100, ...rest101) {
       const self__23081__auto___5 = this;
-      return impl8_2.call(self__23081__auto___5, arg6, rest7.length === 0 ? null : rest7);
+      return impl102_2.call(self__23081__auto___5, arg100, rest101.length === 0 ? null : rest101);
     });
-    f5["squint$lang$variadic"] = impl8_2;
-    return f5;
+    f99["squint$lang$variadic"] = impl102_2;
+    return f99;
   })();
 };
 var mounting = /* @__PURE__ */ new Map();
@@ -4852,329 +5274,304 @@ var render_BANG_ = function(root2, cx, hiccup) {
   }
   return null;
 };
-
-// out/nexus/core.mjs
-var conjv = fnil(conj, []);
-var action_QMARK_ = function(data) {
-  if (vector_QMARK_(data)) {
-    return keyword_QMARK_(first(data));
-  } else {
-    return false;
-  }
-  ;
+var task_BANG_ = function(ctx, f) {
+  return get(get(ctx, "dispatch-data"), "root-cx").spawn(f);
 };
-var actions_QMARK_ = function(data) {
-  if (sequential_QMARK_(data)) {
-    return every_QMARK_(action_QMARK_, data);
-  } else {
-    return false;
-  }
-  ;
-};
-var log_error = function(nexus, ctx, error2) {
-  const temp__23171__auto___1 = get(nexus, "nexus/on-error");
-  if (truth_(temp__23171__auto___1)) {
-    const on_error_2 = temp__23171__auto___1;
-    try {
-      on_error_2(dissoc(ctx, "stack", "queue"), error2);
-    } catch (__3) {
-    }
-  }
-  ;
-  return error2;
-};
-var try_f = /* @__PURE__ */ (() => {
-  const impl13_1 = (function(ctx, f, p__14) {
-    const vec___2_5 = p__14;
-    const data_6 = nth(vec___2_5, 0, null);
-    try {
-      const G__15_7 = ctx;
-      if (ifn_QMARK_(f)) {
-        return f(G__15_7);
-      } else {
-        return G__15_7;
-      }
-      ;
-    } catch (e_8) {
-      return update(ctx, "errors", conjv, log_error(get(ctx, "nexus"), ctx, assoc(data_6, "err", e_8, "trace", get(ctx, "trace"))));
-    }
-    ;
-  });
-  const f9 = (function(arg10, arg11, ...rest12) {
-    const self__23081__auto___9 = this;
-    return impl13_1.call(self__23081__auto___9, arg10, arg11, rest12.length === 0 ? null : rest12);
-  });
-  f9["squint$lang$variadic"] = impl13_1;
-  return f9;
-})();
-var run_interceptors = function(ctx, interceptors, p__16) {
-  const vec___1_4 = p__16;
-  const before_5 = nth(vec___1_4, 0, null);
-  const after_6 = nth(vec___1_4, 1, null);
-  const k_7 = nth(vec___1_4, 2, null);
-  const invoke_8 = (function(f, state, phase, interceptor) {
-    return try_f(state, f, into((() => {
-      const G__17_9 = { "phase": phase };
-      if (truth_(k_7)) {
-        return { ...G__17_9, [k_7]: get(ctx, k_7) };
-      } else {
-        return G__17_9;
-      }
-      ;
-    })(), select_keys(interceptor, ["id"])));
-  });
-  let state_10 = assoc(ctx, "queue", interceptors, "stack", list());
-  while (true) {
-    if (truth_(get(state_10, "queue"))) {
-      const interceptor_11 = first(get(state_10, "queue"));
-      const state_12 = update(update(state_10, "queue", next), "stack", conj, interceptor_11);
-      let G__13 = invoke_8(get(interceptor_11, before_5), state_12, (() => {
-        const or_14_15 = get(interceptor_11, "phase");
-        if (truth_(or_14_15)) {
-          return or_14_15;
-        } else {
-          return before_5;
-        }
-        ;
-      })(), interceptor_11);
-      state_10 = G__13;
-      continue;
-    } else {
-      if (truth_(get(state_10, "stack"))) {
-        const interceptor_16 = first(get(state_10, "stack"));
-        const state_17 = update(state_10, "stack", next);
-        let G__18 = invoke_8(get(interceptor_16, after_6), state_17, after_6, interceptor_16);
-        state_10 = G__18;
-        continue;
-      } else {
-        return state_10;
-      }
-    }
-    ;
-    ;
-    break;
-  }
-  ;
-};
-var interpolate_walk = function(placeholders2, interpolations, dispatch_data, x) {
-  if (truth_(get(meta(x), "nexus/skip-interpolation"))) {
-    return x;
-  } else {
-    const x_SINGLEQUOTE__1 = coll_QMARK_(x) ? walk((function(_PERCENT_1) {
-      return interpolate_walk(placeholders2, interpolations, dispatch_data, _PERCENT_1);
-    }), identity, x) : x;
-    const temp__23135__auto___2 = vector_QMARK_(x_SINGLEQUOTE__1) ? get(placeholders2, first(x_SINGLEQUOTE__1)) : null;
-    if (truth_(temp__23135__auto___2)) {
-      const f_3 = temp__23135__auto___2;
-      const resolution_4 = apply(f_3, dispatch_data, next(x_SINGLEQUOTE__1));
-      swap_BANG_(interpolations, conj, { "placeholder": x_SINGLEQUOTE__1, "resolution": resolution_4 });
-      return resolution_4;
-    } else {
-      return x_SINGLEQUOTE__1;
-    }
-    ;
-  }
-  ;
-};
-var interpolate_1 = function(p__18, dispatch_data, action) {
-  const map___1_3 = p__18;
+var open_terminal_BANG_ = async function(argv, dir, machine) {
+  const map___1_3 = await hc(into_array(concat(["run", "--json", "--bg", "--no-parent", "--rm"], truth_(machine) ? ["--on", machine] : null, ["--cwd", dir, "--"], argv)));
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
-  const placeholders_5 = get(map___1_4, "nexus/placeholders");
-  const interpolations_6 = atom([]);
-  const interpolated_7 = interpolate_walk(placeholders_5, interpolations_6, dispatch_data, action);
-  const G__19_8 = interpolated_7;
-  if (!_EQ_(interpolated_7, action)) {
-    return with_meta(G__19_8, { "nexus/action": action, "nexus/interpolations": deref(interpolations_6) });
-  } else {
-    return G__19_8;
-  }
-  ;
-};
-var get_state = function(nexus, ctx) {
-  const or_3_4 = (() => {
-    const temp__23171__auto___1 = get(nexus, "nexus/system+dispatch-data->state");
-    if (truth_(temp__23171__auto___1)) {
-      const f_2 = temp__23171__auto___1;
-      return f_2(get(ctx, "system"), get(ctx, "dispatch-data"));
+  const code_5 = get(map___1_4, "code");
+  const stdout_6 = get(map___1_4, "stdout");
+  const stderr_7 = get(map___1_4, "stderr");
+  const address_8 = await (async () => {
+    try {
+      return get(JSON.parse(stdout_6), "address");
+    } catch (__9) {
+      return null;
     }
-    ;
   })();
-  if (truth_(or_3_4)) {
-    return or_3_4;
+  if (truth_(0 === code_5 && address_8)) {
+    openOverlay({ "kind": "dialog", "modal": true, "width": 0.8, "height": 0.8, "layout": { "type": "block", "content": { "terminal": address_8 } } });
+    return null;
   } else {
-    const temp__23171__auto___5 = get(nexus, "nexus/system->state");
-    if (truth_(temp__23171__auto___5)) {
-      const f_6 = temp__23171__auto___5;
-      return f_6(get(ctx, "system"));
-    }
-    ;
+    return (truth_(seq(stderr_7)) ? stderr_7 : `${stdout_6 ?? ""}`).trim();
   }
   ;
 };
-var reset_ctx_nesting = function(p__27, ctx) {
-  const map___1_3 = p__27;
+var effects = { "state/merge": (function(_, p__103, changes) {
+  const map___1_3 = p__103;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
-  const queue_5 = get(map___1_4, "queue");
-  const stack_6 = get(map___1_4, "stack");
-  const trace_7 = get(map___1_4, "trace");
-  return assoc(ctx, "queue", queue_5, "stack", stack_6, "trace", trace_7);
+  const state_5 = get(map___1_4, "state");
+  return swap_BANG_(state_5, merge, changes);
+}), "host/run": (function(_, __6, command, args) {
+  return run(command, args);
+}), "host/notify": (function(_, __7, toast2) {
+  return notify(toast2);
+}), "event/stop": (function(ctx, _) {
+  return get(get(ctx, "dispatch-data"), "cx").stop_propagation();
+}) };
+var point = function(p) {
+  return { "x": p.x, "y": p.y };
 };
-var expand_and_dispatch_action = function(nexus, dispatch_BANG_, ctx, action_f, action) {
-  return try_f(ctx, (function(ctx2) {
-    const actions_1 = apply(action_f, get(ctx2, "state"), next(action));
-    if (empty_QMARK_(actions_1)) {
-      return assoc(ctx2, "actions", []);
+var pointer = function(e) {
+  return { "position": point(e.position), "local": (() => {
+    const G__104_1 = e.local_position;
+    if (G__104_1 == null) {
+      return null;
     } else {
-      if (not(actions_QMARK_(actions_1))) {
-        return update(ctx2, "errors", conjv, log_error(nexus, ctx2, { "action": action, "phase": "expand-action", "trace": get(ctx2, "trace"), "err": ex_info(`${first(action) ?? ""}${" should expand to a collection of actions"}`, { "res": actions_1, "action": action }) }));
-      } else {
-        return dispatch_actions(nexus, dispatch_BANG_, assoc(ctx2, "actions", actions_1));
-      }
+      return point(G__104_1);
     }
     ;
-  }), { "action": action, "phase": "expand-action" });
+  })(), "bounds": (() => {
+    const temp__23171__auto___2 = e.bounds;
+    if (truth_(temp__23171__auto___2)) {
+      const b_3 = temp__23171__auto___2;
+      return { "width": b_3.width, "height": b_3.height };
+    }
+    ;
+  })(), "button": e.pressed_button };
 };
-var __GT_execute_ctx = function(ctx) {
-  return update(ctx, "dispatch", (function(dispatch2) {
-    return /* @__PURE__ */ (() => {
-      const impl31_1 = (function(actions2, p__32) {
-        const vec___2_5 = p__32;
-        const dispatch_data_6 = nth(vec___2_5, 0, null);
-        return select_keys(dispatch2(actions2, dispatch_data_6, dissoc(ctx, "action", "actions", "effect", "stack", "queue")), ["results", "errors"]);
-      });
-      const f28 = (function(arg29, ...rest30) {
-        const self__23081__auto___7 = this;
-        return impl31_1.call(self__23081__auto___7, arg29, rest30.length === 0 ? null : rest30);
-      });
-      f28["squint$lang$variadic"] = impl31_1;
-      return f28;
-    })();
-  }));
+var placeholders = { "event/value": (function(p__105) {
+  const map___1_3 = p__105;
+  const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
+  const event_5 = get(map___1_4, "event");
+  return event_5;
+}), "event/size": (function(p__106) {
+  const map___6_8 = p__106;
+  const map___6_9 = truth_(sequential_QMARK_(map___6_8)) ? truth_(vector_QMARK_(map___6_8)) ? map___6_8 : seq_to_map_for_destructuring(map___6_8) : map___6_8;
+  const event_10 = get(map___6_9, "event");
+  return { "width": event_10.width, "height": event_10.height };
+}), "event/height": (function(p__107) {
+  const map___11_13 = p__107;
+  const map___11_14 = truth_(sequential_QMARK_(map___11_13)) ? truth_(vector_QMARK_(map___11_13)) ? map___11_13 : seq_to_map_for_destructuring(map___11_13) : map___11_13;
+  const event_15 = get(map___11_14, "event");
+  return event_15.height;
+}), "event/pointer": (function(p__108) {
+  const map___16_18 = p__108;
+  const map___16_19 = truth_(sequential_QMARK_(map___16_18)) ? truth_(vector_QMARK_(map___16_18)) ? map___16_18 : seq_to_map_for_destructuring(map___16_18) : map___16_18;
+  const event_20 = get(map___16_19, "event");
+  return pointer(event_20);
+}) };
+var tab_button = function(theme2, p__109) {
+  const map___1_3 = p__109;
+  const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
+  const id_5 = get(map___1_4, "id");
+  const label_6 = get(map___1_4, "label");
+  const icon_7 = get(map___1_4, "icon");
+  const tooltip_8 = get(map___1_4, "tooltip");
+  const active_9 = get(map___1_4, "active");
+  const actions_10 = get(map___1_4, "actions");
+  return ["h-flex", { "size-full": true, "items-end": true }, ["h-flex", { "h": 35, "items-center": true }, ["h-flex", { "flex-none": true, "items-center": true, "accessibility-label": label_6, "text-color": truth_(active_9) ? get(theme2, "foreground") : get(theme2, "muted"), "px": 9, "hover": { "bg": get(theme2, "hover") }, "h": 28, "id": id_5, "gap": 6, "on": { "mouse-down": [["event/stop"]], "click": actions_10 }, "rounded": 7, "text-size": 12.5, "bg": truth_(active_9) ? get(theme2, "selected") : null, "tooltip": tooltip_8 }, ["svg", { "src": icon_7, "size": 14 }], label_6]]];
 };
-var execute_effect = function(nexus, dispatch_BANG_, ctx, effect_f, effect) {
-  return dissoc(run_interceptors(assoc(ctx, "dispatch", dispatch_BANG_, "effect", effect), conj(get(nexus, "nexus/interceptors"), { "phase": "execute-effect", "before-effect": (function(p__33) {
-    const map___1_3 = p__33;
-    const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
-    const ctx_STAR__5 = map___1_4;
-    const system_6 = get(map___1_4, "system");
-    const effect_7 = get(map___1_4, "effect");
-    const result_8 = apply(effect_f, __GT_execute_ctx(ctx_STAR__5), system_6, next(effect_7));
-    return update(assoc(ctx_STAR__5, "res", result_8, "state", get_state(nexus, ctx_STAR__5)), "results", conjv, { "effect": effect_7, "res": result_8 });
-  }) }), ["before-effect", "after-effect", "effect"]), "effect", "res");
-};
-var dispatch_action = function(nexus, dispatch_BANG_, ctx, action) {
-  return run_interceptors(update(assoc(ctx, "action", action), "trace", conjv, action), conj(get(nexus, "nexus/interceptors"), { "phase": "expand-action", "before-action": (function(ctx_STAR_) {
-    const vec___1_4 = interpolate_1(nexus, get(ctx_STAR_, "dispatch-data"), get(ctx_STAR_, "action"));
-    const action_k_5 = nth(vec___1_4, 0, null);
-    const action_6 = vec___1_4;
-    const or_9_10 = (() => {
-      const temp__23171__auto___7 = get_in(nexus, ["nexus/expansions", action_k_5]);
-      if (truth_(temp__23171__auto___7)) {
-        const action_f_8 = temp__23171__auto___7;
-        return assoc(reset_ctx_nesting(ctx_STAR_, expand_and_dispatch_action(nexus, dispatch_BANG_, ctx_STAR_, action_f_8, action_6)), "action", action_6);
-      }
-      ;
-    })();
-    if (truth_(or_9_10)) {
-      return or_9_10;
+var failure = function(p__110, mod_name, error2) {
+  const map___1_3 = p__110;
+  const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
+  const theme_5 = get(map___1_4, "theme");
+  return ["div", { "px": 12, "py": 6, "text-size": 12, "text-color": get(theme_5, "muted") }, `${"The "}${mod_name ?? ""}${" view failed: "}${(() => {
+    const or_6_7 = error2.message;
+    if (truth_(or_6_7)) {
+      return or_6_7;
     } else {
-      const or_13_14 = (() => {
-        const temp__23171__auto___11 = get_in(nexus, ["nexus/effects", action_k_5]);
-        if (truth_(temp__23171__auto___11)) {
-          const effect_f_12 = temp__23171__auto___11;
-          return reset_ctx_nesting(ctx_STAR_, execute_effect(nexus, dispatch_BANG_, ctx_STAR_, effect_f_12, action_6));
+      return error2;
+    }
+    ;
+  })() ?? ""}`];
+};
+var nexus_map = function(p__111) {
+  const map___1_3 = p__111;
+  const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
+  const spec_5 = map___1_4;
+  const host_6 = get(map___1_4, "host");
+  return { "nexus/system->state": (function(p__112) {
+    const map___7_9 = p__112;
+    const map___7_10 = truth_(sequential_QMARK_(map___7_9)) ? truth_(vector_QMARK_(map___7_9)) ? map___7_9 : seq_to_map_for_destructuring(map___7_9) : map___7_9;
+    const state_11 = get(map___7_10, "state");
+    return assoc(deref(state_11), "host", merge(snapshot(), truth_(host_6) ? host_6() : null));
+  }), "nexus/expansions": (() => {
+    const or_12_13 = get(spec_5, "actions");
+    if (truth_(or_12_13)) {
+      return or_12_13;
+    } else {
+      return {};
+    }
+    ;
+  })(), "nexus/effects": merge(effects, get(spec_5, "effects")), "nexus/placeholders": merge(placeholders, get(spec_5, "placeholders")), "nexus/on-error": (function(_, p__113) {
+    const map___14_16 = p__113;
+    const map___14_17 = truth_(sequential_QMARK_(map___14_16)) ? truth_(vector_QMARK_(map___14_16)) ? map___14_16 : seq_to_map_for_destructuring(map___14_16) : map___14_16;
+    const err_18 = get(map___14_17, "err");
+    const action_19 = get(map___14_17, "action");
+    return console.error(`${get(spec_5, "name") ?? ""}${": "}${JSON.stringify(first(action_19)) ?? ""}${" failed: "}${(() => {
+      const or_21_22 = (() => {
+        const G__114_20 = err_18;
+        if (G__114_20 == null) {
+          return null;
+        } else {
+          return G__114_20.stack;
         }
         ;
       })();
-      if (truth_(or_13_14)) {
-        return or_13_14;
+      if (truth_(or_21_22)) {
+        return or_21_22;
       } else {
-        return update(ctx_STAR_, "errors", conjv, log_error(nexus, ctx_STAR_, { "phase": "execute-effect", "effect-k": action_k_5, "err": ex_info(`${"No effect handler for "}${action_k_5 ?? ""}`, { "available-effects": keys(get(nexus, "nexus/effects")) }) }));
+        return err_18;
+      }
+      ;
+    })() ?? ""}`);
+  }) };
+};
+var Mod$ = class extends View {
+  mod_spec;
+  nexus;
+  system;
+  tree;
+  drawn;
+  pending;
+  init(_, cx) {
+    const this$ = this;
+    const self__ = this;
+    self__.mod_spec = this$.spec();
+    self__.nexus = nexus_map(self__.mod_spec);
+    self__.tree = root(cx, this$);
+    self__.system = merge({ "cx": cx, "state": atom((() => {
+      const or_1_2 = get(self__.mod_spec, "state");
+      if (truth_(or_1_2)) {
+        return or_1_2;
+      } else {
+        return {};
+      }
+      ;
+    })()), "dispatch!": (function(cx2, actions2) {
+      return this$.dispatch(cx2, actions2);
+    }) }, (() => {
+      const temp__23171__auto___3 = get(self__.mod_spec, "system");
+      if (truth_(temp__23171__auto___3)) {
+        const more_4 = temp__23171__auto___3;
+        return more_4();
+      }
+      ;
+    })());
+    if (truth_(checking())) {
+    } else {
+      for (let G__5 of iterable(get(self__.mod_spec, "timers"))) {
+        const vec___6_9 = G__5;
+        const ms_10 = nth(vec___6_9, 0, null);
+        const actions_11 = nth(vec___6_9, 1, null);
+        cx.timer.every(ms_10, (function(cx2) {
+          return this$.dispatch(cx2, actions_11);
+        }));
+      }
+      ;
+      cx.spawn((async function(cx2) {
+        while (true) {
+          const command_12 = await nextCommand();
+          const temp__23171__auto___13 = get(get(self__.mod_spec, "commands"), command_12);
+          if (truth_(temp__23171__auto___13)) {
+            const actions_14 = temp__23171__auto___13;
+            this$.dispatch(cx2, actions_14);
+          }
+        }
+        ;
+      }));
+    }
+    ;
+    return this$.refresh(cx);
+  }
+  get state() {
+    const _ = this;
+    const self__ = this;
+    return deref(get(self__.system, "state"));
+  }
+  dispatch(cx, actions2, event) {
+    const this$ = this;
+    const self__ = this;
+    this$.run(cx, actions2, event);
+    return this$.later();
+  }
+  run(cx, actions2, event) {
+    const _ = this;
+    const self__ = this;
+    return dispatch(self__.nexus, self__.system, assoc(self__.system, "root-cx", get(self__.system, "cx"), "cx", cx, "event", event), actions2);
+  }
+  later() {
+    const this$ = this;
+    const self__ = this;
+    if (truth_(self__.pending)) {
+      return null;
+    } else {
+      self__.pending = true;
+      return get(self__.system, "cx").timer.after(0, (function(cx) {
+        self__.pending = false;
+        return this$.refresh(cx);
+      }));
+    }
+  }
+  environment() {
+    const _ = this;
+    const self__ = this;
+    return merge(environment(), (() => {
+      const temp__23171__auto___15 = get(self__.mod_spec, "environment");
+      if (truth_(temp__23171__auto___15)) {
+        const more_16 = temp__23171__auto___15;
+        return more_16();
+      }
+      ;
+    })());
+  }
+  refresh(cx) {
+    const this$ = this;
+    const self__ = this;
+    const env_17 = this$.environment();
+    const temp__23171__auto___18 = get(self__.mod_spec, "sync");
+    if (truth_(temp__23171__auto___18)) {
+      const actions_19 = temp__23171__auto___18;
+      this$.run(cx, actions_19);
+    }
+    ;
+    const state_20 = (() => {
+      const or_21_22 = get(self__.mod_spec, "drawn-state");
+      if (truth_(or_21_22)) {
+        return or_21_22;
+      } else {
+        return identity;
+      }
+      ;
+    })()(deref(get(self__.system, "state")));
+    if (!_EQ_([env_17, state_20], self__.drawn)) {
+      self__.drawn = [env_17, state_20];
+      try {
+        return render_BANG_(self__.tree, cx, get(self__.mod_spec, "view")(env_17, state_20, self__.system));
+      } catch (e_23) {
+        console.error(`${get(self__.mod_spec, "name") ?? ""}${": the view failed: "}${(() => {
+          const or_24_25 = e_23.stack;
+          if (truth_(or_24_25)) {
+            return or_24_25;
+          } else {
+            return e_23;
+          }
+          ;
+        })() ?? ""}`);
+        release_BANG_(self__.tree);
+        self__.tree = root(cx, this$);
+        render_BANG_(self__.tree, cx, failure(env_17, get(self__.mod_spec, "name"), e_23));
+        return cx.notify();
       }
       ;
     }
     ;
-  }) }), ["before-action", "after-action", "action"]);
-};
-var dispatch_actions = function(nexus, dispatch_BANG_, p__34) {
-  const map___1_3 = p__34;
-  const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
-  const ctx_5 = map___1_4;
-  const queue_6 = get(map___1_4, "queue");
-  const stack_7 = get(map___1_4, "stack");
-  return assoc(reduce((function(ctx, action) {
-    return dispatch_action(nexus, dispatch_BANG_, ctx, action);
-  }), assoc(ctx_5, "state", get_state(nexus, ctx_5)), get(ctx_5, "actions")), "queue", queue_6, "stack", stack_7);
-};
-var dispatch = function(nexus, system, dispatch_data, actions2) {
-  const nexus_1 = update(update(nexus, "nexus/expansions", (function(_PERCENT_1) {
-    if (truth_(_PERCENT_1)) {
-      return _PERCENT_1;
-    } else {
-      return get(nexus, "nexus/actions");
+  }
+  render(_) {
+    const this$ = this;
+    const self__ = this;
+    if (!_EQ_(this$.environment(), first(self__.drawn))) {
+      this$.later();
     }
     ;
-  })), "nexus/interceptors", vec);
-  const dispatch_BANG__2 = /* @__PURE__ */ (() => {
-    const impl37_3 = (function(actions3, p__38) {
-      const vec___4_7 = p__38;
-      const disp_data_8 = nth(vec___4_7, 0, null);
-      const parent_ctx_9 = nth(vec___4_7, 1, null);
-      const handler_10 = { "phase": "action-dispatch", "before-dispatch": partial(dispatch_actions, nexus_1, dispatch_BANG_) };
-      return run_interceptors(assoc(parent_ctx_9, "nexus", nexus_1, "system", system, "dispatch-data", merge(dispatch_data, disp_data_8), "actions", actions3), conj(get(nexus_1, "nexus/interceptors"), handler_10), ["before-dispatch", "after-dispatch"]);
-    });
-    const dispatch_BANG_ = (function(arg35, ...rest36) {
-      const self__23081__auto___11 = this;
-      return impl37_3.call(self__23081__auto___11, arg35, rest36.length === 0 ? null : rest36);
-    });
-    dispatch_BANG_["squint$lang$variadic"] = impl37_3;
-    return dispatch_BANG_;
-  })();
-  if (truth_(get(nexus_1, "nexus/expansions"))) {
-    if (ifn_QMARK_(get(nexus_1, "nexus/system->state")) || ifn_QMARK_(get(nexus_1, "nexus/system+dispatch-data->state"))) {
-    } else {
-      throw new Error(`${"Assert failed: "}${"Either :nexus/system+dispatch-data->state or :nexus/system->state must be a function"}${"\n"}${"(or (ifn? (:nexus/system->state nexus)) (ifn? (:nexus/system+dispatch-data->state nexus)))"}`);
-    }
+    return element(self__.tree);
   }
-  ;
-  return dissoc(dispatch_BANG__2(actions2), "nexus", "system", "state", "trace", "queue", "stack", "dispatch", "dispatch-data", "action", "actions");
 };
+var Mod = Mod$;
 
-// out/org_tasks/model.mjs
-var model_exports = {};
-__export(model_exports, {
-  archive: () => archive,
-  archive_height: () => archive_height,
-  arrange: () => arrange,
-  column_min: () => column_min,
-  column_width: () => column_width,
-  columns: () => columns,
-  drag_start: () => drag_start,
-  drop_target: () => drop_target,
-  expanded_QMARK_: () => expanded_QMARK_,
-  find_card: () => find_card,
-  find_node: () => find_node,
-  fit_height: () => fit_height,
-  focus_source: () => focus_source,
-  height_share: () => height_share,
-  hint: () => hint,
-  message: () => message,
-  missing_remote: () => missing_remote,
-  node_shown_QMARK_: () => node_shown_QMARK_,
-  parse: () => parse,
-  project: () => project,
-  remote_ot: () => remote_ot,
-  same_share_QMARK_: () => same_share_QMARK_,
-  saved_share: () => saved_share,
-  settle: () => settle,
-  share_weight: () => share_weight,
-  status_colour: () => status_colour,
-  title_height: () => title_height,
-  touches_QMARK_: () => touches_QMARK_,
-  where: () => where,
-  write_key: () => write_key,
-  write_of: () => write_of
-});
+// out/cormacc/org_tasks/model.mjs
 var project = function(focus, panes2, spaces2) {
   const machine_1 = get(first(filter((function(_PERCENT_1) {
     return _EQ_(get(_PERCENT_1, "id"), get(focus, "space"));
@@ -5196,11 +5593,11 @@ var project = function(focus, panes2, spaces2) {
     })();
     if (truth_(temp__23135__auto___3)) {
       const dir_6 = temp__23135__auto___3;
-      const G__104_7 = { "dir": dir_6 };
+      const G__57_7 = { "dir": dir_6 };
       if (truth_(machine_1)) {
-        return { ...G__104_7, ["machine"]: machine_1 };
+        return { ...G__57_7, ["machine"]: machine_1 };
       } else {
-        return G__104_7;
+        return G__57_7;
       }
       ;
     } else {
@@ -5219,8 +5616,8 @@ var focus_source = function(focus) {
   }
   ;
 };
-var project_key = function(p__105) {
-  const map___1_3 = p__105;
+var project_key = function(p__58) {
+  const map___1_3 = p__58;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const dir_5 = get(map___1_4, "dir");
   const machine_6 = get(map___1_4, "machine");
@@ -5268,8 +5665,8 @@ var settle = function(shown, p, polls, source) {
   }
   ;
 };
-var where = function(p__106) {
-  const map___1_3 = p__106;
+var where = function(p__59) {
+  const map___1_3 = p__59;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const dir_5 = get(map___1_4, "dir");
   const machine_6 = get(map___1_4, "machine");
@@ -5286,8 +5683,8 @@ var remote_script = `${'p="$HOME/.agents/skills/org-tasks/scripts/ot"; '}${`[ -e
 var remote_ot = function(args) {
   return ["sh", into(["-c", remote_script, "ot"], args)];
 };
-var missing_remote = function(p__107) {
-  const map___1_3 = p__107;
+var missing_remote = function(p__60) {
+  const map___1_3 = p__60;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const code_5 = get(map___1_4, "code");
   const stderr_6 = get(map___1_4, "stderr");
@@ -5311,8 +5708,8 @@ var parse_json = function(text) {
   }
   ;
 };
-var error_message = function(p__108) {
-  const map___1_3 = p__108;
+var error_message = function(p__61) {
+  const map___1_3 = p__61;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const code_5 = get(map___1_4, "code");
   const stdout_6 = get(map___1_4, "stdout");
@@ -5328,8 +5725,8 @@ var error_message = function(p__108) {
   }
   ;
 };
-var parse_result = function(p__109) {
-  const map___1_3 = p__109;
+var parse_result = function(p__62) {
+  const map___1_3 = p__62;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const result_5 = map___1_4;
   const missing_6 = get(map___1_4, "missing");
@@ -5390,8 +5787,8 @@ var touches_QMARK_ = function(changed, files) {
   }
   ;
 };
-var message = function(p__110) {
-  const map___1_3 = p__110;
+var message = function(p__63) {
+  const map___1_3 = p__63;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const state_5 = map___1_4;
   const reason_6 = get(map___1_4, "reason");
@@ -5417,8 +5814,8 @@ var message = function(p__110) {
   ;
 };
 var status_colour = function(theme2, status) {
-  const G__111_1 = status;
-  switch (G__111_1) {
+  const G__64_1 = status;
+  switch (G__64_1) {
     case "TODO":
       return get(theme2, "ansi3");
       break;
@@ -5441,8 +5838,8 @@ var status_colour = function(theme2, status) {
 };
 var hinted_actions = [["org-tasks.select", "select"], ["org-tasks.pin", "pin"], ["org-tasks.board", "board"], ["layout.toggle:org-tasks", "show/hide"]];
 var hint = function(bindings) {
-  const parts_1 = keep((function(p__112) {
-    const vec___2_5 = p__112;
+  const parts_1 = keep((function(p__65) {
+    const vec___2_5 = p__65;
     const action_6 = nth(vec___2_5, 0, null);
     const text_7 = nth(vec___2_5, 1, null);
     const temp__23171__auto___8 = first(filter((function(_PERCENT_1) {
@@ -5462,51 +5859,11 @@ var hint = function(bindings) {
 var fit_height = function(height, pad, zoom2) {
   return Math.ceil(height / (truth_(zoom2) ? zoom2 : 1)) + 2 * pad;
 };
-var find_node = function(node2, id2) {
-  if (node2 == null) {
-    return null;
-  } else {
-    if (_EQ_(id2, get(node2, "id"))) {
-      return node2;
-    } else {
-      return some((function(_PERCENT_1) {
-        return find_node(_PERCENT_1, id2);
-      }), get(node2, "children"));
-    }
-  }
-  ;
+var expanded_QMARK_ = function(layout3, id2) {
+  return !(get(get(find_node(layout3, id2), "size"), "weight") == null);
 };
-var node_shown_QMARK_ = function(node2, id2) {
-  if (node2 == null) {
-    return null;
-  } else {
-    if (_EQ_(id2, get(node2, "id"))) {
-      return not(get(node2, "hidden"));
-    } else {
-      const temp__23209__auto___1 = first(filter(some_QMARK_, map((function(_PERCENT_1) {
-        return node_shown_QMARK_(_PERCENT_1, id2);
-      }), get(node2, "children"))));
-      if (temp__23209__auto___1 == null) {
-        return null;
-      } else {
-        const shown_2 = temp__23209__auto___1;
-        if (truth_(shown_2)) {
-          return not(get(node2, "hidden"));
-        } else {
-          return shown_2;
-        }
-        ;
-      }
-      ;
-    }
-  }
-  ;
-};
-var expanded_QMARK_ = function(layout2, id2) {
-  return !(get(get(find_node(layout2, id2), "size"), "weight") == null);
-};
-var body_weight = function(layout2) {
-  const or_1_2 = get(get(find_node(layout2, "work-body"), "size"), "weight");
+var body_weight = function(layout3) {
+  const or_1_2 = get(get(find_node(layout3, "work-body"), "size"), "weight");
   if (truth_(or_1_2)) {
     return or_1_2;
   } else {
@@ -5514,12 +5871,12 @@ var body_weight = function(layout2) {
   }
   ;
 };
-var height_share = function(layout2, id2) {
-  const weight_1 = get(get(find_node(layout2, id2), "size"), "weight");
-  return weight_1 / (weight_1 + body_weight(layout2));
+var height_share = function(layout3, id2) {
+  const weight_1 = get(get(find_node(layout3, id2), "size"), "weight");
+  return weight_1 / (weight_1 + body_weight(layout3));
 };
-var share_weight = function(layout2, share) {
-  return body_weight(layout2) * share / (1 - share);
+var share_weight = function(layout3, share) {
+  return body_weight(layout3) * share / (1 - share);
 };
 var saved_share = function(shares, shape2) {
   return min(max((() => {
@@ -5543,16 +5900,16 @@ var archive = "archive";
 var column_width = function(width, columns2) {
   return max(width / columns2, column_min);
 };
-var drop_target = function(p__113, p__114, p__115) {
-  const map___1_7 = p__113;
+var drop_target = function(p__66, p__67, p__68) {
+  const map___1_7 = p__66;
   const map___1_8 = truth_(sequential_QMARK_(map___1_7)) ? truth_(vector_QMARK_(map___1_7)) ? map___1_7 : seq_to_map_for_destructuring(map___1_7) : map___1_7;
   const x_9 = get(map___1_8, "x");
   const y_10 = get(map___1_8, "y");
-  const map___3_11 = p__114;
+  const map___3_11 = p__67;
   const map___3_12 = truth_(sequential_QMARK_(map___3_11)) ? truth_(vector_QMARK_(map___3_11)) ? map___3_11 : seq_to_map_for_destructuring(map___3_11) : map___3_11;
   const width_13 = get(map___3_12, "width");
   const height_14 = get(map___3_12, "height");
-  const map___5_15 = p__115;
+  const map___5_15 = p__68;
   const map___5_16 = truth_(sequential_QMARK_(map___5_15)) ? truth_(vector_QMARK_(map___5_15)) ? map___5_15 : seq_to_map_for_destructuring(map___5_15) : map___5_15;
   const columns_17 = get(map___5_16, "columns");
   const scrolled_18 = get(map___5_16, "scrolled");
@@ -5570,8 +5927,8 @@ var drop_target = function(p__113, p__114, p__115) {
 };
 var arrange = function(columns2, change) {
   const cards_1 = mapcat("cards", columns2);
-  return mapv((function(p__116) {
-    const map___2_4 = p__116;
+  return mapv((function(p__69) {
+    const map___2_4 = p__69;
     const map___2_5 = truth_(sequential_QMARK_(map___2_4)) ? truth_(vector_QMARK_(map___2_4)) ? map___2_4 : seq_to_map_for_destructuring(map___2_4) : map___2_4;
     const column_6 = map___2_5;
     const status_7 = get(map___2_5, "status");
@@ -5601,8 +5958,8 @@ var arrange = function(columns2, change) {
     }), get(column_6, "cards"))) };
   }), columns2);
 };
-var write_key = function(p__117, id2) {
-  const map___1_3 = p__117;
+var write_key = function(p__70, id2) {
+  const map___1_3 = p__70;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const machine_5 = get(map___1_4, "machine");
   const model_6 = get(map___1_4, "model");
@@ -5611,8 +5968,8 @@ var write_key = function(p__117, id2) {
 var write_of = function(state, id2) {
   return get(get(state, "writes"), write_key(state, id2));
 };
-var columns = function(p__118) {
-  const map___1_3 = p__118;
+var columns = function(p__71) {
+  const map___1_3 = p__71;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const state_5 = map___1_4;
   const model_6 = get(map___1_4, "model");
@@ -5634,8 +5991,8 @@ var columns = function(p__118) {
   ;
 };
 var find_card = function(state, id2) {
-  return some((function(p__119) {
-    const map___1_3 = p__119;
+  return some((function(p__72) {
+    const map___1_3 = p__72;
     const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
     const status_5 = get(map___1_4, "status");
     const cards_6 = get(map___1_4, "cards");
@@ -5650,28 +6007,28 @@ var find_card = function(state, id2) {
   }), columns(state));
 };
 
-// out/org_tasks/actions.mjs
+// out/cormacc/org_tasks/actions.mjs
 var compact_args = ["compact", "--format", "json"];
 var board_args = ["board", "--format", "json"];
 var stable_polls = 2;
 var pad_y = 6;
 var pull = 48;
 var actions = /* @__PURE__ */ (() => {
-  const impl41_1 = (function(xs) {
+  const impl3_1 = (function(xs) {
     return filterv(some_QMARK_, xs);
   });
-  const f39 = (function(...rest40) {
+  const f1 = (function(...rest2) {
     const self__23081__auto___2 = this;
-    return impl41_1.call(self__23081__auto___2, rest40.length === 0 ? null : rest40);
+    return impl3_1.call(self__23081__auto___2, rest2.length === 0 ? null : rest2);
   });
-  f39["squint$lang$variadic"] = impl41_1;
-  return f39;
+  f1["squint$lang$variadic"] = impl3_1;
+  return f1;
 })();
 var toast = function(level, body) {
   return ["host/notify", { "title": "Org tasks", "body": body, "level": level }];
 };
-var live_QMARK_ = function(p__42) {
-  const map___1_3 = p__42;
+var live_QMARK_ = function(p__4) {
+  const map___1_3 = p__4;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const host_5 = get(map___1_4, "host");
   return !false_QMARK_(node_shown_QMARK_(get(host_5, "layout"), get(host_5, "block")));
@@ -5685,14 +6042,14 @@ var shown_QMARK_ = function(state) {
   }
   ;
 };
-var focused_project = function(p__43) {
-  const map___1_3 = p__43;
+var focused_project = function(p__5) {
+  const map___1_3 = p__5;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const host_5 = get(map___1_4, "host");
   return project(get(host_5, "focus"), get(host_5, "panes"), get(host_5, "spaces"));
 };
 var when_awake = /* @__PURE__ */ (() => {
-  const impl47_1 = (function(state, then) {
+  const impl9_1 = (function(state, then) {
     if (truth_(shown_QMARK_(state))) {
       return then;
     } else {
@@ -5700,15 +6057,15 @@ var when_awake = /* @__PURE__ */ (() => {
     }
     ;
   });
-  const f44 = (function(arg45, ...rest46) {
+  const f6 = (function(arg7, ...rest8) {
     const self__23081__auto___2 = this;
-    return impl47_1.call(self__23081__auto___2, arg45, rest46.length === 0 ? null : rest46);
+    return impl9_1.call(self__23081__auto___2, arg7, rest8.length === 0 ? null : rest8);
   });
-  f44["squint$lang$variadic"] = impl47_1;
-  return f44;
+  f6["squint$lang$variadic"] = impl9_1;
+  return f6;
 })();
-var catch_up = function(p__48) {
-  const map___1_3 = p__48;
+var catch_up = function(p__10) {
+  const map___1_3 = p__10;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const state_5 = map___1_4;
   const missed_6 = get(map___1_4, "missed");
@@ -5717,8 +6074,8 @@ var catch_up = function(p__48) {
   }
   ;
 };
-var load_project = function(p__49) {
-  const map___1_3 = p__49;
+var load_project = function(p__11) {
+  const map___1_3 = p__11;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const dir_5 = get(map___1_4, "dir");
   const machine_6 = get(map___1_4, "machine");
@@ -5732,8 +6089,8 @@ var load_project = function(p__49) {
   }
   ;
 };
-var load_idle = function(p__50) {
-  const map___1_3 = p__50;
+var load_idle = function(p__12) {
+  const map___1_3 = p__12;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const busy_5 = get(map___1_4, "busy");
   if (busy_5 == null) {
@@ -5741,8 +6098,8 @@ var load_idle = function(p__50) {
   }
   ;
 };
-var refresh_local = function(p__51) {
-  const map___1_3 = p__51;
+var refresh_local = function(p__13) {
+  const map___1_3 = p__13;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const machine_5 = get(map___1_4, "machine");
   if (truth_(machine_5)) {
@@ -5752,8 +6109,8 @@ var refresh_local = function(p__51) {
   }
   ;
 };
-var poll_remote = function(p__52) {
-  const map___1_3 = p__52;
+var poll_remote = function(p__14) {
+  const map___1_3 = p__14;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const machine_5 = get(map___1_4, "machine");
   if (truth_(machine_5)) {
@@ -5761,15 +6118,15 @@ var poll_remote = function(p__52) {
   }
   ;
 };
-var loaded = function(p__53, p__54) {
-  const map___1_5 = p__53;
+var loaded = function(p__15, p__16) {
+  const map___1_5 = p__15;
   const map___1_6 = truth_(sequential_QMARK_(map___1_5)) ? truth_(vector_QMARK_(map___1_5)) ? map___1_5 : seq_to_map_for_destructuring(map___1_5) : map___1_5;
   const state_7 = map___1_6;
   const machine_8 = get(map___1_6, "machine");
   const watched_9 = get(map___1_6, "watched");
   const writes_10 = get(map___1_6, "writes");
   const busy_11 = get(map___1_6, "busy");
-  const map___3_12 = p__54;
+  const map___3_12 = p__16;
   const map___3_13 = truth_(sequential_QMARK_(map___3_12)) ? truth_(vector_QMARK_(map___3_12)) ? map___3_12 : seq_to_map_for_destructuring(map___3_12) : map___3_12;
   const generation_14 = get(map___3_13, "generation");
   const request_15 = get(map___3_13, "request");
@@ -5794,32 +6151,32 @@ var loaded = function(p__53, p__54) {
     })();
     const live_28 = live_QMARK_(state_7);
     return actions(["state/merge", (() => {
-      const G__55_29 = { "busy": busy_18, "reason": reason_24, "model": (() => {
-        const G__56_30 = model_23;
-        if (G__56_30 == null) {
+      const G__17_29 = { "busy": busy_18, "reason": reason_24, "model": (() => {
+        const G__18_30 = model_23;
+        if (G__18_30 == null) {
           return null;
         } else {
-          return with_meta(G__56_30, { "nexus/skip-interpolation": true });
+          return with_meta(G__18_30, { "nexus/skip-interpolation": true });
         }
         ;
-      })(), "writes": into({}, remove((function(p__57) {
-        const vec___31_34 = p__57;
+      })(), "writes": into({}, remove((function(p__19) {
+        const vec___31_34 = p__19;
         const __35 = nth(vec___31_34, 0, null);
         const w_36 = nth(vec___31_34, 1, null);
         return get(w_36, "done");
       }), writes_10)) };
       if (not(live_28)) {
-        return { ...G__55_29, ["missed"]: true };
+        return { ...G__17_29, ["missed"]: true };
       } else {
-        return G__55_29;
+        return G__17_29;
       }
       ;
     })()], truth_(truth_(live_28) ? not(machine_8) && (truth_(root_25) ? !_EQ_(root_25, watched_9) : root_25) : live_28) ? ["watch/start", root_25, generation_14] : null);
   }
   ;
 };
-var follow = function(p__58) {
-  const map___1_3 = p__58;
+var follow = function(p__20) {
+  const map___1_3 = p__20;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const state_5 = map___1_4;
   const pin_6 = get(map___1_4, "pin");
@@ -5836,20 +6193,20 @@ var follow = function(p__58) {
   }
   ;
 };
-var switch$ = function(p__59, p__60) {
-  const map___1_5 = p__59;
+var switch$ = function(p__21, p__22) {
+  const map___1_5 = p__21;
   const map___1_6 = truth_(sequential_QMARK_(map___1_5)) ? truth_(vector_QMARK_(map___1_5)) ? map___1_5 : seq_to_map_for_destructuring(map___1_5) : map___1_5;
   const request_7 = get(map___1_6, "request");
   const generation_8 = get(map___1_6, "generation");
-  const map___3_9 = p__60;
+  const map___3_9 = p__22;
   const map___3_10 = truth_(sequential_QMARK_(map___3_9)) ? truth_(vector_QMARK_(map___3_9)) ? map___3_9 : seq_to_map_for_destructuring(map___3_9) : map___3_9;
   const dir_11 = get(map___3_10, "dir");
   const machine_12 = get(map___3_10, "machine");
   const reason_13 = get(map___3_10, "reason");
   return actions(["state/merge", { "request": request_7 + 1, "generation": generation_8 + 1, "dir": truth_(dir_11) ? dir_11 : null, "busy": null, "hovered": null, "reason": truth_(reason_13) ? reason_13 : null, "machine": truth_(machine_12) ? machine_12 : null, "drag": null, "model": null }], ["watch/stop"], ["project/load"]);
 };
-var toggle_pin = function(p__61) {
-  const map___1_3 = p__61;
+var toggle_pin = function(p__23) {
+  const map___1_3 = p__23;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const state_5 = map___1_4;
   const pin_6 = get(map___1_4, "pin");
@@ -5871,8 +6228,8 @@ var start_watch = function(_, root2, generation) {
 var stop_watch = function(_) {
   return [["watch/cancel"], ["state/merge", { "watched": null }]];
 };
-var watch_changed = function(p__62, changed) {
-  const map___1_3 = p__62;
+var watch_changed = function(p__24, changed) {
+  const map___1_3 = p__24;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const state_5 = map___1_4;
   const model_6 = get(map___1_4, "model");
@@ -5887,8 +6244,8 @@ var watch_changed = function(p__62, changed) {
   }
   ;
 };
-var select = function(p__63) {
-  const map___1_3 = p__63;
+var select = function(p__25) {
+  const map___1_3 = p__25;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const dir_5 = get(map___1_4, "dir");
   const machine_6 = get(map___1_4, "machine");
@@ -5909,8 +6266,8 @@ var select = function(p__63) {
   }
   ;
 };
-var selection_checked = function(state, p__64) {
-  const map___1_3 = p__64;
+var selection_checked = function(state, p__26) {
+  const map___1_3 = p__26;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const dir_5 = get(map___1_4, "dir");
   const machine_6 = get(map___1_4, "machine");
@@ -5931,14 +6288,14 @@ var selection_checked = function(state, p__64) {
   }
   ;
 };
-var resize = function(p__65, size) {
-  const map___1_3 = p__65;
+var resize = function(p__27, size) {
+  const map___1_3 = p__27;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const host_5 = get(map___1_4, "host");
   return ["host/run", "layout.resize", merge({ "id": get(host_5, "block") }, size)];
 };
-var toggle_board = function(p__66) {
-  const map___1_3 = p__66;
+var toggle_board = function(p__28) {
+  const map___1_3 = p__28;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const state_5 = map___1_4;
   const px_6 = get(map___1_4, "px");
@@ -5950,8 +6307,8 @@ var toggle_board = function(p__66) {
   }
   ;
 };
-var open_hidden = function(p__67) {
-  const map___1_3 = p__67;
+var open_hidden = function(p__29) {
+  const map___1_3 = p__29;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const state_5 = map___1_4;
   const host_6 = get(map___1_4, "host");
@@ -5962,16 +6319,16 @@ var open_hidden = function(p__67) {
   }
   ;
 };
-var apply_share = function(p__68) {
-  const map___1_3 = p__68;
+var apply_share = function(p__30) {
+  const map___1_3 = p__30;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const state_5 = map___1_4;
   const host_6 = get(map___1_4, "host");
   const share_7 = saved_share(get(host_6, "shares"), get(host_6, "shape"));
   return [["state/merge", { "share": share_7 }], resize(state_5, { "weight": share_weight(get(host_6, "layout"), share_7) })];
 };
-var keep_share = function(p__69) {
-  const map___1_3 = p__69;
+var keep_share = function(p__31) {
+  const map___1_3 = p__31;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const state_5 = map___1_4;
   const host_6 = get(map___1_4, "host");
@@ -5993,8 +6350,8 @@ var keep_share = function(p__69) {
   }
   ;
 };
-var adopt_size = function(p__70) {
-  const map___1_3 = p__70;
+var adopt_size = function(p__32) {
+  const map___1_3 = p__32;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const state_5 = map___1_4;
   const expanded_6 = get(map___1_4, "expanded");
@@ -6030,8 +6387,8 @@ var adopt_size = function(p__70) {
   }
   ;
 };
-var restart = function(p__71) {
-  const map___1_3 = p__71;
+var restart = function(p__33) {
+  const map___1_3 = p__33;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const request_5 = get(map___1_4, "request");
   return [["state/merge", { "request": request_5 + 1, "busy": null, "model": null, "missed": true }]];
@@ -6039,8 +6396,8 @@ var restart = function(p__71) {
 var sync_layout = function(_) {
   return [["share/keep"], ["size/adopt"], ["project/catch-up"]];
 };
-var fit_rows = function(p__72, height) {
-  const map___1_3 = p__72;
+var fit_rows = function(p__34, height) {
+  const map___1_3 = p__34;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const state_5 = map___1_4;
   const host_6 = get(map___1_4, "host");
@@ -6050,19 +6407,19 @@ var fit_rows = function(p__72, height) {
   }
   ;
 };
-var board_size = function(p__73, p__74) {
-  const map___1_5 = p__73;
+var board_size = function(p__35, p__36) {
+  const map___1_5 = p__35;
   const map___1_6 = truth_(sequential_QMARK_(map___1_5)) ? truth_(vector_QMARK_(map___1_5)) ? map___1_5 : seq_to_map_for_destructuring(map___1_5) : map___1_5;
   const host_7 = get(map___1_6, "host");
-  const map___3_8 = p__74;
+  const map___3_8 = p__36;
   const map___3_9 = truth_(sequential_QMARK_(map___3_8)) ? truth_(vector_QMARK_(map___3_8)) ? map___3_8 : seq_to_map_for_destructuring(map___3_8) : map___3_8;
   const width_10 = get(map___3_9, "width");
   const height_11 = get(map___3_9, "height");
   const zoom_12 = get(host_7, "zoom");
   return [["state/merge", { "size": { "width": width_10 / zoom_12, "height": height_11 / zoom_12 } }]];
 };
-var hover_card = function(p__75, id2, over) {
-  const map___1_3 = p__75;
+var hover_card = function(p__37, id2, over) {
+  const map___1_3 = p__37;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const hovered_5 = get(map___1_4, "hovered");
   if (truth_(over)) {
@@ -6076,12 +6433,12 @@ var hover_card = function(p__75, id2, over) {
   }
   ;
 };
-var press_card = function(state, p__76, p__77) {
-  const map___1_5 = p__76;
+var press_card = function(state, p__38, p__39) {
+  const map___1_5 = p__38;
   const map___1_6 = truth_(sequential_QMARK_(map___1_5)) ? truth_(vector_QMARK_(map___1_5)) ? map___1_5 : seq_to_map_for_destructuring(map___1_5) : map___1_5;
   const id_7 = get(map___1_6, "id");
   const summary_8 = get(map___1_6, "summary");
-  const map___3_9 = p__77;
+  const map___3_9 = p__39;
   const map___3_10 = truth_(sequential_QMARK_(map___3_9)) ? truth_(vector_QMARK_(map___3_9)) ? map___3_9 : seq_to_map_for_destructuring(map___3_9) : map___3_9;
   const position_11 = get(map___3_10, "position");
   if (truth_(truth_(id_7) ? not(write_of(state, id_7)) : id_7)) {
@@ -6089,13 +6446,13 @@ var press_card = function(state, p__76, p__77) {
   }
   ;
 };
-var target = function(p__78, p__79) {
-  const map___1_5 = p__78;
+var target = function(p__40, p__41) {
+  const map___1_5 = p__40;
   const map___1_6 = truth_(sequential_QMARK_(map___1_5)) ? truth_(vector_QMARK_(map___1_5)) ? map___1_5 : seq_to_map_for_destructuring(map___1_5) : map___1_5;
   const state_7 = map___1_6;
   const drag_8 = get(map___1_6, "drag");
   const host_9 = get(map___1_6, "host");
-  const map___3_10 = p__79;
+  const map___3_10 = p__41;
   const map___3_11 = truth_(sequential_QMARK_(map___3_10)) ? truth_(vector_QMARK_(map___3_10)) ? map___3_10 : seq_to_map_for_destructuring(map___3_10) : map___3_10;
   const local_12 = get(map___3_11, "local");
   const bounds_13 = get(map___3_11, "bounds");
@@ -6103,13 +6460,13 @@ var target = function(p__78, p__79) {
   const zoom_15 = get(host_9, "zoom");
   return drop_target({ "x": get(local_12, "x") / zoom_15, "y": get(local_12, "y") / zoom_15 }, { "width": get(bounds_13, "width") / zoom_15, "height": get(bounds_13, "height") / zoom_15 }, { "columns": columns(state_7), "scrolled": scrolled_14, "archivable": get(get(find_card(state_7, get(drag_8, "id")), "card"), "archivable") });
 };
-var move_drag = function(p__80, p__81) {
-  const map___1_5 = p__80;
+var move_drag = function(p__42, p__43) {
+  const map___1_5 = p__42;
   const map___1_6 = truth_(sequential_QMARK_(map___1_5)) ? truth_(vector_QMARK_(map___1_5)) ? map___1_5 : seq_to_map_for_destructuring(map___1_5) : map___1_5;
   const state_7 = map___1_6;
   const drag_8 = get(map___1_6, "drag");
   const host_9 = get(map___1_6, "host");
-  const map___3_10 = p__81;
+  const map___3_10 = p__43;
   const map___3_11 = truth_(sequential_QMARK_(map___3_10)) ? truth_(vector_QMARK_(map___3_10)) ? map___3_10 : seq_to_map_for_destructuring(map___3_10) : map___3_10;
   const pointer_12 = map___3_11;
   const position_13 = get(map___3_11, "position");
@@ -6140,13 +6497,13 @@ var move_drag = function(p__80, p__81) {
   }
   ;
 };
-var drop_card = function(p__82, pointer) {
-  const map___1_3 = p__82;
+var drop_card = function(p__44, pointer2) {
+  const map___1_3 = p__44;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const state_5 = map___1_4;
   const drag_6 = get(map___1_4, "drag");
   if (truth_(drag_6)) {
-    const to_9 = truth_(get(drag_6, "at")) ? target(state_5, pointer) : null;
+    const to_9 = truth_(get(drag_6, "at")) ? target(state_5, pointer2) : null;
     const map___7_10 = find_card(state_5, get(drag_6, "id"));
     const map___7_11 = truth_(sequential_QMARK_(map___7_10)) ? truth_(vector_QMARK_(map___7_10)) ? map___7_10 : seq_to_map_for_destructuring(map___7_10) : map___7_10;
     const status_12 = get(map___7_11, "status");
@@ -6155,30 +6512,30 @@ var drop_card = function(p__82, pointer) {
   }
   ;
 };
-var select_card = function(_, p__83) {
-  const map___1_3 = p__83;
+var select_card = function(_, p__45) {
+  const map___1_3 = p__45;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const card_5 = map___1_4;
   const id_6 = get(map___1_4, "id");
   const summary_7 = get(map___1_4, "summary");
   return [["card/write", card_5, `${'select "'}${summary_7 ?? ""}${'"'}`, ["select", id_6], {}]];
 };
-var archive_card = function(_, p__84) {
-  const map___1_3 = p__84;
+var archive_card = function(_, p__46) {
+  const map___1_3 = p__46;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const card_5 = map___1_4;
   const id_6 = get(map___1_4, "id");
   const summary_7 = get(map___1_4, "summary");
   return [["card/write", card_5, `${'archive "'}${summary_7 ?? ""}${'"'}`, ["archive", id_6], { "archive": true }]];
 };
-var write_card = function(p__85, p__86, what, args, change) {
-  const map___1_5 = p__85;
+var write_card = function(p__47, p__48, what, args, change) {
+  const map___1_5 = p__47;
   const map___1_6 = truth_(sequential_QMARK_(map___1_5)) ? truth_(vector_QMARK_(map___1_5)) ? map___1_5 : seq_to_map_for_destructuring(map___1_5) : map___1_5;
   const state_7 = map___1_6;
   const writes_8 = get(map___1_6, "writes");
   const machine_9 = get(map___1_6, "machine");
   const model_10 = get(map___1_6, "model");
-  const map___3_11 = p__86;
+  const map___3_11 = p__48;
   const map___3_12 = truth_(sequential_QMARK_(map___3_11)) ? truth_(vector_QMARK_(map___3_11)) ? map___3_11 : seq_to_map_for_destructuring(map___3_11) : map___3_11;
   const id_13 = get(map___3_12, "id");
   const k_14 = write_key(state_7, id_13);
@@ -6189,11 +6546,11 @@ var write_card = function(p__85, p__86, what, args, change) {
   }
   ;
 };
-var card_written = function(p__87, p__88) {
-  const map___1_5 = p__87;
+var card_written = function(p__49, p__50) {
+  const map___1_5 = p__49;
   const map___1_6 = truth_(sequential_QMARK_(map___1_5)) ? truth_(vector_QMARK_(map___1_5)) ? map___1_5 : seq_to_map_for_destructuring(map___1_5) : map___1_5;
   const writes_7 = get(map___1_6, "writes");
-  const map___3_8 = p__88;
+  const map___3_8 = p__50;
   const map___3_9 = truth_(sequential_QMARK_(map___3_8)) ? truth_(vector_QMARK_(map___3_8)) ? map___3_8 : seq_to_map_for_destructuring(map___3_8) : map___3_8;
   const key_10 = get(map___3_9, "key");
   const what_11 = get(map___3_9, "what");
@@ -6203,19 +6560,9 @@ var card_written = function(p__87, p__88) {
 };
 var registry = { "card/write": write_card, "card/hover": hover_card, "watch/stop": stop_watch, "board/open-hidden": open_hidden, "project/refresh-local": refresh_local, "project/loaded": loaded, "board/release": drop_card, "card/archive": archive_card, "project/restart": restart, "watch/changed": watch_changed, "board/move": move_drag, "card/press": press_card, "project/catch-up": catch_up, "card/select": select_card, "project/follow": follow, "rows/fit": fit_rows, "select/checked": selection_checked, "board/size": board_size, "size/adopt": adopt_size, "board/toggle": toggle_board, "project/when-awake": when_awake, "project/load": load_project, "select/start": select, "project/toggle-pin": toggle_pin, "project/load-idle": load_idle, "project/switch": switch$, "share/apply": apply_share, "layout/sync": sync_layout, "watch/start": start_watch, "card/written": card_written, "share/keep": keep_share, "project/poll-remote": poll_remote };
 
-// out/org_tasks/effects.mjs
-import { exec, focused, hc, home, keys as key_bindings, layout, notify, openOverlay, panes, props, readTextFile, run, settings, setShared, shared, spaces, theme, watchFolder } from "herdr";
-import * as herdr from "herdr";
+// out/cormacc/org_tasks/effects.mjs
+import { exec, home, layout as layout2, notify as notify2, props, readTextFile, setShared, shared, watchFolder } from "herdr";
 var shares_key = "org-tasks.board-shares";
-var zoom = function() {
-  const or_1_2 = get(settings(), "zoom");
-  if (truth_(or_1_2)) {
-    return or_1_2;
-  } else {
-    return 1;
-  }
-  ;
-};
 var block = function() {
   const or_1_2 = get(props(), "block");
   if (truth_(or_1_2)) {
@@ -6225,28 +6572,16 @@ var block = function() {
   }
   ;
 };
-var visible = function() {
-  return boolean$(get(herdr.window(), "visible"));
+var host = function() {
+  return { "block": block(), "shares": shared(shares_key) };
 };
-var shape = function() {
-  const size_1 = globalThis.window.viewport_size();
-  if (size_1.width < size_1.height) {
-    return "portrait";
-  } else {
-    return "landscape";
-  }
-  ;
-};
-var snapshot = function() {
-  return { "block": block(), "zoom": zoom(), "layout": layout(), "spaces": spaces(), "shape": shape(), "focus": focused(), "visible": visible(), "shares": shared(shares_key), "panes": panes() };
-};
-var environment = function() {
-  const layout_1 = layout();
+var environment2 = function() {
+  const layout_1 = layout2();
   const block_2 = block();
   const size_3 = (function(id2) {
     return get(find_node(layout_1, id2), "size");
   });
-  return { "theme": theme(), "keys": key_bindings(), "zoom": zoom(), "visible": visible(), "shape": shape(), "size": size_3(block_2), "body": size_3("work-body"), "shown": node_shown_QMARK_(layout_1, block_2) };
+  return { "size": size_3(block_2), "body": size_3("work-body"), "shown": node_shown_QMARK_(layout_1, block_2) };
 };
 var local_ot = function() {
   const or_1_2 = get(props(), "ot");
@@ -6260,11 +6595,11 @@ var local_ot = function() {
 var failed_start = function(prefix, e) {
   return { "code": 127, "stdout": "", "stderr": `${prefix ?? ""}${(() => {
     const or_2_3 = (() => {
-      const G__89_1 = e;
-      if (G__89_1 == null) {
+      const G__51_1 = e;
+      if (G__51_1 == null) {
         return null;
       } else {
-        return G__89_1.message;
+        return G__51_1.message;
       }
       ;
     })();
@@ -6316,15 +6651,12 @@ var run_ot = function(args, dir, machine) {
   }
   ;
 };
-var task_BANG_ = function(ctx, f) {
-  return get(get(ctx, "dispatch-data"), "root-cx").spawn(f);
-};
 var run_ot_then = function(action) {
-  return function(ctx, p__90, p__91) {
-    const map___1_5 = p__90;
+  return function(ctx, p__52, p__53) {
+    const map___1_5 = p__52;
     const map___1_6 = truth_(sequential_QMARK_(map___1_5)) ? truth_(vector_QMARK_(map___1_5)) ? map___1_5 : seq_to_map_for_destructuring(map___1_5) : map___1_5;
     const dispatch_BANG__7 = get(map___1_6, "dispatch!");
-    const map___3_8 = p__91;
+    const map___3_8 = p__53;
     const map___3_9 = truth_(sequential_QMARK_(map___3_8)) ? truth_(vector_QMARK_(map___3_8)) ? map___3_8 : seq_to_map_for_destructuring(map___3_8) : map___3_8;
     const request_10 = map___3_9;
     const args_11 = get(map___3_9, "args");
@@ -6338,34 +6670,19 @@ var run_ot_then = function(action) {
 };
 var open_tui = function(ctx, _, dir, machine) {
   return task_BANG_(ctx, (async function(_2) {
-    const argv_3 = truth_(machine) ? await (async () => {
-      const vec___4_7 = remote_ot(["tui"]);
-      const command_8 = nth(vec___4_7, 0, null);
-      const args_9 = nth(vec___4_7, 1, null);
-      return into([command_8], args_9);
-    })() : [local_ot(), "tui"];
-    const map___1_10 = await hc(into_array(concat(["run", "--json", "--bg", "--no-parent", "--rm"], truth_(machine) ? ["--on", machine] : null, ["--cwd", dir, "--"], argv_3)));
-    const map___1_11 = truth_(sequential_QMARK_(map___1_10)) ? truth_(vector_QMARK_(map___1_10)) ? map___1_10 : seq_to_map_for_destructuring(map___1_10) : map___1_10;
-    const code_12 = get(map___1_11, "code");
-    const stdout_13 = get(map___1_11, "stdout");
-    const stderr_14 = get(map___1_11, "stderr");
-    const address_15 = await (async () => {
-      try {
-        return get(JSON.parse(stdout_13), "address");
-      } catch (__16) {
-        return null;
-      }
-    })();
-    if (truth_(0 === code_12 && address_15)) {
-      return openOverlay({ "kind": "dialog", "modal": true, "width": 0.8, "height": 0.8, "layout": { "type": "block", "content": { "terminal": address_15 } } });
+    const argv_1 = truth_(machine) ? flatten(remote_ot(["tui"])) : [local_ot(), "tui"];
+    const temp__23209__auto___2 = await open_terminal_BANG_(argv_1, dir, machine);
+    if (temp__23209__auto___2 == null) {
+      return null;
     } else {
-      return notify({ "title": "Org tasks", "level": "error", "body": `${"Could not start ot: "}${(truth_(seq(stderr_14)) ? stderr_14 : `${stdout_13 ?? ""}`).trim() ?? ""}` });
+      const error_3 = temp__23209__auto___2;
+      return notify2({ "title": "Org tasks", "level": "error", "body": `${"Could not start ot: "}${error_3 ?? ""}` });
     }
     ;
   }));
 };
-var cancel_watch = function(_, p__92) {
-  const map___1_3 = p__92;
+var cancel_watch = function(_, p__54) {
+  const map___1_3 = p__54;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const watch_5 = get(map___1_4, "watch");
   const temp__23171__auto___6 = deref(watch_5);
@@ -6376,8 +6693,8 @@ var cancel_watch = function(_, p__92) {
   ;
   return reset_BANG_(watch_5, null);
 };
-var run_watch = function(ctx, p__93, root2, generation) {
-  const map___1_3 = p__93;
+var run_watch = function(ctx, p__55, root2, generation) {
+  const map___1_3 = p__55;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const state_5 = get(map___1_4, "state");
   const watch_6 = get(map___1_4, "watch");
@@ -6415,76 +6732,31 @@ var run_watch = function(ctx, p__93, root2, generation) {
     ;
   }));
 };
-var registry2 = { "state/merge": (function(_, p__94, changes) {
-  const map___1_3 = p__94;
-  const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
-  const state_5 = get(map___1_4, "state");
-  return swap_BANG_(state_5, merge, changes);
-}), "host/notify": (function(_, __6, toast2) {
-  return notify(toast2);
-}), "ot/check": run_ot_then("select/checked"), "watch/cancel": cancel_watch, "event/stop": (function(ctx, _) {
-  return get(get(ctx, "dispatch-data"), "cx").stop_propagation();
-}), "ot/write": run_ot_then("card/written"), "watch/run": run_watch, "tui/open": open_tui, "host/share": (function(_, __7, shape2, share) {
+var registry2 = { "host/share": (function(_, __1, shape2, share) {
   return setShared(shares_key, assoc((() => {
-    const or_8_9 = shared(shares_key);
-    if (truth_(or_8_9)) {
-      return or_8_9;
+    const or_2_3 = shared(shares_key);
+    if (truth_(or_2_3)) {
+      return or_2_3;
     } else {
       return {};
     }
     ;
   })(), shape2, share));
-}), "host/run": (function(_, __10, command, args) {
-  return run(command, args);
-}), "ot/load": run_ot_then("project/loaded") };
-var point = function(p) {
-  return { "x": p.x, "y": p.y };
-};
-var placeholders = { "event/value": (function(p__95) {
-  const map___1_3 = p__95;
+}), "ot/load": run_ot_then("project/loaded"), "ot/check": run_ot_then("select/checked"), "ot/write": run_ot_then("card/written"), "tui/open": open_tui, "watch/run": run_watch, "watch/cancel": cancel_watch };
+var placeholders2 = { "board/pointer": (function(p__56) {
+  const map___1_3 = p__56;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const event_5 = get(map___1_4, "event");
-  return event_5;
-}), "event/size": (function(p__96) {
-  const map___6_8 = p__96;
-  const map___6_9 = truth_(sequential_QMARK_(map___6_8)) ? truth_(vector_QMARK_(map___6_8)) ? map___6_8 : seq_to_map_for_destructuring(map___6_8) : map___6_8;
-  const event_10 = get(map___6_9, "event");
-  return { "width": event_10.width, "height": event_10.height };
-}), "event/height": (function(p__97) {
-  const map___11_13 = p__97;
-  const map___11_14 = truth_(sequential_QMARK_(map___11_13)) ? truth_(vector_QMARK_(map___11_13)) ? map___11_13 : seq_to_map_for_destructuring(map___11_13) : map___11_13;
-  const event_15 = get(map___11_14, "event");
-  return event_15.height;
-}), "event/pointer": (function(p__98) {
-  const map___16_18 = p__98;
-  const map___16_19 = truth_(sequential_QMARK_(map___16_18)) ? truth_(vector_QMARK_(map___16_18)) ? map___16_18 : seq_to_map_for_destructuring(map___16_18) : map___16_18;
-  const event_20 = get(map___16_19, "event");
-  const scroll_21 = get(map___16_19, "scroll");
-  const e_22 = event_20;
-  return { "position": point(e_22.position), "local": (() => {
-    const G__99_23 = e_22.local_position;
-    if (G__99_23 == null) {
-      return null;
-    } else {
-      return point(G__99_23);
-    }
-    ;
-  })(), "bounds": (() => {
-    const temp__23171__auto___24 = e_22.bounds;
-    if (truth_(temp__23171__auto___24)) {
-      const b_25 = temp__23171__auto___24;
-      return { "width": b_25.width, "height": b_25.height };
-    }
-    ;
-  })(), "button": e_22.pressed_button, "scrolled": get(scroll_21.offset(), "x") };
+  const scroll_6 = get(map___1_4, "scroll");
+  return assoc(pointer(event_5), "scrolled", get(scroll_6.offset(), "x"));
 }) };
 
-// out/org_tasks/view.mjs
-var mode_control = function(p__120, p__121) {
-  const map___1_5 = p__120;
+// out/cormacc/org_tasks/view.mjs
+var mode_control = function(p__73, p__74) {
+  const map___1_5 = p__73;
   const map___1_6 = truth_(sequential_QMARK_(map___1_5)) ? truth_(vector_QMARK_(map___1_5)) ? map___1_5 : seq_to_map_for_destructuring(map___1_5) : map___1_5;
   const theme_7 = get(map___1_6, "theme");
-  const map___3_8 = p__121;
+  const map___3_8 = p__74;
   const map___3_9 = truth_(sequential_QMARK_(map___3_8)) ? truth_(vector_QMARK_(map___3_8)) ? map___3_8 : seq_to_map_for_destructuring(map___3_8) : map___3_8;
   const expanded_10 = get(map___3_9, "expanded");
   return ["div", { "flex-none": true, "text-color": get(theme_7, "muted"), "px": 6, "hover": { "bg": get(theme_7, "hover"), "text-color": get(theme_7, "foreground") }, "id": "org-tasks-mode", "cursor-pointer": true, "on": { "mouse-down": [["event/stop"]], "click": [["host/run", "org-tasks.board"]] }, "rounded": 5, "tooltip": truth_(expanded_10) ? "Show the selected task only" : "Show the kanban board" }, truth_(expanded_10) ? "Collapse" : "Expand"];
@@ -6492,8 +6764,8 @@ var mode_control = function(p__120, p__121) {
 var muted = function(theme2, text) {
   return ["div", { "flex-none": true, "text-color": get(theme2, "muted") }, text];
 };
-var task_row = function(theme2, p__122) {
-  const map___1_3 = p__122;
+var task_row = function(theme2, p__75) {
+  const map___1_3 = p__75;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const role_5 = get(map___1_4, "role");
   const id_6 = get(map___1_4, "id");
@@ -6503,21 +6775,21 @@ var task_row = function(theme2, p__122) {
   const token_10 = get(map___1_4, "token");
   return ["h-flex", { "id": `row-${role_5 ?? ""}-${id_6 ?? ""}`, "w-full": true, "gap": 8 }, ["h-flex", { "gap": 6, "min-w": 0, "flex-1": true }, contains_QMARK_(/* @__PURE__ */ new Set(["started", "next"]), role_5) ? muted(theme2, "...") : null, ["div", { "flex-none": true, "text-color": status_colour(theme2, status_7) }, status_7], ["div", { "truncate": true, "text-color": truth_(current_9) ? get(theme2, "foreground") : get(theme2, "muted") }, label_8]], !(token_10 == null) ? muted(theme2, token_10) : null];
 };
-var counts_row = function(theme2, p__123) {
-  const map___1_3 = p__123;
+var counts_row = function(theme2, p__76) {
+  const map___1_3 = p__76;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const total_5 = get(map___1_4, "total");
   const counts_6 = get(map___1_4, "counts");
-  return ["h-flex", { "gap": 4 }, muted(theme2, `${total_5 ?? ""}${" tasks"}${(truth_(seq(counts_6)) ? ":" : null) ?? ""}`), map_indexed((function(i, p__124) {
-    const map___7_9 = p__124;
+  return ["h-flex", { "gap": 4 }, muted(theme2, `${total_5 ?? ""}${" tasks"}${(truth_(seq(counts_6)) ? ":" : null) ?? ""}`), map_indexed((function(i, p__77) {
+    const map___7_9 = p__77;
     const map___7_10 = truth_(sequential_QMARK_(map___7_9)) ? truth_(vector_QMARK_(map___7_9)) ? map___7_9 : seq_to_map_for_destructuring(map___7_9) : map___7_9;
     const count_11 = get(map___7_10, "count");
     const status_12 = get(map___7_10, "status");
     return list(muted(theme2, `${(i > 0 ? "/ " : null) ?? ""}${count_11 ?? ""}`), ["div", { "text-color": status_colour(theme2, status_12) }, status_12]);
   }), counts_6)];
 };
-var compact_lines = function(theme2, p__125) {
-  const map___1_3 = p__125;
+var compact_lines = function(theme2, p__78) {
+  const map___1_3 = p__78;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const state_5 = map___1_4;
   const model_6 = get(map___1_4, "model");
@@ -6533,8 +6805,8 @@ var compact_lines = function(theme2, p__125) {
     const message_15 = temp__23135__auto___14;
     return ["div", { "text-color": get(theme2, "muted") }, message_15];
   } else {
-    const G__126_16 = selection_11;
-    switch (G__126_16) {
+    const G__79_16 = selection_11;
+    switch (G__79_16) {
       case "selected":
         return lazy((function* () {
           for (let G__18 of iterable(rows_12)) {
@@ -6558,12 +6830,12 @@ var compact_lines = function(theme2, p__125) {
   }
   ;
 };
-var compact = function(p__127, p__128) {
-  const map___1_5 = p__127;
+var compact = function(p__80, p__81) {
+  const map___1_5 = p__80;
   const map___1_6 = truth_(sequential_QMARK_(map___1_5)) ? truth_(vector_QMARK_(map___1_5)) ? map___1_5 : seq_to_map_for_destructuring(map___1_5) : map___1_5;
   const env_7 = map___1_6;
   const theme_8 = get(map___1_6, "theme");
-  const map___3_9 = p__128;
+  const map___3_9 = p__81;
   const map___3_10 = truth_(sequential_QMARK_(map___3_9)) ? truth_(vector_QMARK_(map___3_9)) ? map___3_9 : seq_to_map_for_destructuring(map___3_9) : map___3_9;
   const state_11 = map___3_10;
   const pin_12 = get(map___3_10, "pin");
@@ -6586,8 +6858,8 @@ var facts_height = 20;
 var control = function(theme2, id2, label, action) {
   return ["div", { "flex-none": true, "text-color": get(theme2, "muted"), "px": 6, "hover": { "bg": get(theme2, "hover"), "text-color": get(theme2, "foreground") }, "id": id2, "cursor-pointer": true, "border-color": get(theme2, "border"), "on": { "mouse-down": [["event/stop"]], "click": [action] }, "rounded": 5, "border": 1, "text-size": 11, "bg": get(theme2, "popover"), "py": 1 }, label];
 };
-var draw_card = function(p__129, theme2, faded, controls) {
-  const map___1_3 = p__129;
+var draw_card = function(p__82, theme2, faded, controls) {
+  const map___1_3 = p__82;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const card_5 = map___1_4;
   const id_6 = get(map___1_4, "id");
@@ -6597,13 +6869,13 @@ var draw_card = function(p__129, theme2, faded, controls) {
   return ["v-flex", { "flex-none": true, "px": 9, "w-full": true, "opacity": truth_(faded) ? 0.5 : null, "id": `card-${id_6 ?? ""}`, "gap": 4, "border-color": truth_(get(card_5, "selected")) ? get(theme2, "accent") : get(theme2, "border"), "on": { "mouse-down": [["card/press", card_5, ["event/pointer"]]], "hover": [["card/hover", id_6, ["event/value"]]] }, "rounded": 7, "border": 1, "bg": get(theme2, "surface"), "py": 7, "view": true }, ["div", { "id": `title-${id_6 ?? ""}`, "w-full": true, "line-height": `${title_line ?? ""}px`, "max-h": title_line * title_lines, "overflow-hidden": true, "text-color": get(theme2, "foreground"), "tooltip": summary_7 }, summary_7], ["h-flex", { "h": facts_height, "w-full": true, "gap": 6, "items-center": true, "overflow-hidden": true, "text-size": 11, "text-color": get(theme2, "muted") }, truth_(priority_8) ? ["div", { "flex-none": true }, priority_8] : null, truth_(seq(tags_9)) ? ["div", { "min-w": 0, "truncate": true }, join(" ", tags_9)] : null, truth_(get(card_5, "progressText")) ? ["div", { "flex-none": true }, get(card_5, "progressText")] : null, truth_(get(card_5, "blocked")) ? ["div", { "flex-none": true, "text-color": get(theme2, "blocked") }, "blocked"] : null, truth_(controls) ? ["div", { "flex-1": true }] : null, truth_(truth_(controls) ? not(get(card_5, "selected")) : controls) ? control(theme2, `select-${id_6 ?? ""}`, "Select", ["card/select", card_5]) : null, truth_(truth_(controls) ? get(card_5, "archivable") : controls) ? control(theme2, `archive-${id_6 ?? ""}`, "Archive", ["card/archive", card_5]) : null]];
 };
 var card_hiccup = memo(draw_card);
-var card_view = function(theme2, p__130, p__131) {
-  const map___1_5 = p__130;
+var card_view = function(theme2, p__83, p__84) {
+  const map___1_5 = p__83;
   const map___1_6 = truth_(sequential_QMARK_(map___1_5)) ? truth_(vector_QMARK_(map___1_5)) ? map___1_5 : seq_to_map_for_destructuring(map___1_5) : map___1_5;
   const state_7 = map___1_6;
   const drag_8 = get(map___1_6, "drag");
   const hovered_9 = get(map___1_6, "hovered");
-  const map___3_10 = p__131;
+  const map___3_10 = p__84;
   const map___3_11 = truth_(sequential_QMARK_(map___3_10)) ? truth_(vector_QMARK_(map___3_10)) ? map___3_10 : seq_to_map_for_destructuring(map___3_10) : map___3_10;
   const card_12 = map___3_11;
   const id_13 = get(map___3_11, "id");
@@ -6611,12 +6883,12 @@ var card_view = function(theme2, p__130, p__131) {
   const dragging_15 = !(get(drag_8, "at") == null);
   return card_hiccup(card_12, theme2, busy_14 ? busy_14 : dragging_15 ? _EQ_(id_13, get(drag_8, "id")) : dragging_15, boolean$(truth_(id_13) ? _EQ_(id_13, hovered_9) && (!busy_14 && !dragging_15) : id_13));
 };
-var column_view = function(theme2, p__132, width, p__133) {
-  const map___1_5 = p__132;
+var column_view = function(theme2, p__85, width, p__86) {
+  const map___1_5 = p__85;
   const map___1_6 = truth_(sequential_QMARK_(map___1_5)) ? truth_(vector_QMARK_(map___1_5)) ? map___1_5 : seq_to_map_for_destructuring(map___1_5) : map___1_5;
   const state_7 = map___1_6;
   const drag_8 = get(map___1_6, "drag");
-  const map___3_9 = p__133;
+  const map___3_9 = p__86;
   const map___3_10 = truth_(sequential_QMARK_(map___3_9)) ? truth_(vector_QMARK_(map___3_9)) ? map___3_9 : seq_to_map_for_destructuring(map___3_9) : map___3_9;
   const status_11 = get(map___3_10, "status");
   const cards_12 = get(map___3_10, "cards");
@@ -6624,12 +6896,12 @@ var column_view = function(theme2, p__132, width, p__133) {
     return card_view(theme2, state_7, _PERCENT_1);
   }), cards_12)]];
 };
-var board_title = function(p__134, p__135) {
-  const map___1_5 = p__134;
+var board_title = function(p__87, p__88) {
+  const map___1_5 = p__87;
   const map___1_6 = truth_(sequential_QMARK_(map___1_5)) ? truth_(vector_QMARK_(map___1_5)) ? map___1_5 : seq_to_map_for_destructuring(map___1_5) : map___1_5;
   const env_7 = map___1_6;
   const theme_8 = get(map___1_6, "theme");
-  const map___3_9 = p__135;
+  const map___3_9 = p__88;
   const map___3_10 = truth_(sequential_QMARK_(map___3_9)) ? truth_(vector_QMARK_(map___3_9)) ? map___3_9 : seq_to_map_for_destructuring(map___3_9) : map___3_9;
   const state_11 = map___3_10;
   const model_12 = get(map___3_10, "model");
@@ -6645,8 +6917,8 @@ var board_title = function(p__134, p__135) {
     ;
   })() ?? ""}${(truth_(machine_14) ? `${" on "}${machine_14 ?? ""}` : null) ?? ""}`], ["div", { "flex-none": true, "text-color": truth_(pin_13) ? get(theme_8, "foreground") : get(theme_8, "muted"), "px": 6, "hover": { "bg": get(theme_8, "hover") }, "id": "org-kanban-pin", "cursor-pointer": true, "on": { "click": [["project/toggle-pin"]] }, "rounded": 5, "tooltip": truth_(pin_13) ? `${"Pinned to "}${where(state_11) ?? ""}${". Click to follow the focused terminal."}` : "Click to pin this project." }, truth_(pin_13) ? "Pinned" : "Following"], mode_control(env_7, state_11)];
 };
-var ghost = function(theme2, p__136) {
-  const map___1_3 = p__136;
+var ghost = function(theme2, p__89) {
+  const map___1_3 = p__89;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const size_5 = get(map___1_4, "size");
   const drag_6 = get(map___1_4, "drag");
@@ -6662,12 +6934,12 @@ var ghost = function(theme2, p__136) {
   const top_20 = y_18 < height_14 / 2;
   return ["div", { "max-w": 220, "truncate": true, "bottom": top_20 ? null : height_14 - y_18 + 10, "top": top_20 ? y_18 + 10 : null, "text-color": get(theme2, "foreground"), "px": 9, "absolute": true, "id": "org-kanban-ghost", "right": left_19 ? null : width_13 - x_17 + 10, "border-color": get(theme2, "accent"), "rounded": 7, "border": 1, "bg": get(theme2, "popover"), "py": 5, "left": left_19 ? x_17 + 10 : null }, get(drag_6, "summary")];
 };
-var board = function(p__137, p__138, scroll) {
-  const map___1_5 = p__137;
+var board = function(p__90, p__91, scroll) {
+  const map___1_5 = p__90;
   const map___1_6 = truth_(sequential_QMARK_(map___1_5)) ? truth_(vector_QMARK_(map___1_5)) ? map___1_5 : seq_to_map_for_destructuring(map___1_5) : map___1_5;
   const env_7 = map___1_6;
   const theme_8 = get(map___1_6, "theme");
-  const map___3_9 = p__138;
+  const map___3_9 = p__91;
   const map___3_10 = truth_(sequential_QMARK_(map___3_9)) ? truth_(vector_QMARK_(map___3_9)) ? map___3_9 : seq_to_map_for_destructuring(map___3_9) : map___3_9;
   const state_11 = map___3_10;
   const drag_12 = get(map___3_10, "drag");
@@ -6694,11 +6966,11 @@ var board = function(p__137, p__138, scroll) {
   })();
   const over_22 = _EQ_(archive, get(drag_12, "over"));
   return ["v-flex", { "id": "org-kanban", "relative": true, "size-full": true, "overflow-hidden": true, "text-size": 12.5, "on": (() => {
-    const G__139_23 = { "size-change": [["board/size", ["event/size"]]] };
+    const G__92_23 = { "size-change": [["board/size", ["event/size"]]] };
     if (truth_(drag_12)) {
-      return { ...G__139_23, ["window-mouse-move"]: [["board/move", ["event/pointer"]]], ["window-mouse-up"]: [["board/release", ["event/pointer"]]] };
+      return { ...G__92_23, ["window-mouse-move"]: [["board/move", ["board/pointer"]]], ["window-mouse-up"]: [["board/release", ["board/pointer"]]] };
     } else {
-      return G__139_23;
+      return G__92_23;
     }
     ;
   })() }, board_title(env_7, state_11), truth_(message_14) ? ["div", { "px": 10, "text-color": get(theme_8, "muted") }, message_14] : ["div", { "id": "org-kanban-columns", "flex-1": true, "min-h": 0, "w-full": true, "scroll-x": { "handle": scroll } }, ["h-flex", { "h-full": true, "items-stretch": true }, map((function(_PERCENT_1) {
@@ -6713,203 +6985,44 @@ var widget = function(env, state, scroll) {
   }
   ;
 };
-var failure = function(p__140, error2) {
-  const map___1_3 = p__140;
-  const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
-  const theme_5 = get(map___1_4, "theme");
-  return ["div", { "px": 12, "py": pad_y, "text-size": 12, "text-color": get(theme_5, "muted") }, `${"The tasks view failed: "}${(() => {
-    const or_6_7 = error2.message;
-    if (truth_(or_6_7)) {
-      return or_6_7;
-    } else {
-      return error2;
-    }
-    ;
-  })() ?? ""}`];
-};
-var tab_height = 35;
-var button = function(p__141) {
-  const map___1_3 = p__141;
+var button = function(p__93) {
+  const map___1_3 = p__93;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const theme_5 = get(map___1_4, "theme");
   const size_6 = get(map___1_4, "size");
   const shown_7 = get(map___1_4, "shown");
-  const on_8 = truth_(shown_7) ? !(get(size_6, "weight") == null) : shown_7;
-  return ["h-flex", { "size-full": true, "items-end": true }, ["h-flex", { "h": tab_height, "items-center": true }, ["h-flex", { "flex-none": true, "items-center": true, "accessibility-label": "Board", "text-color": truth_(on_8) ? get(theme_5, "foreground") : get(theme_5, "muted"), "px": 9, "hover": { "bg": get(theme_5, "hover") }, "h": 28, "id": "org-kanban-button", "gap": 6, "on": { "mouse-down": [["event/stop"]], "click": [["host/run", "org-tasks.board"]] }, "rounded": 7, "text-size": 12.5, "bg": truth_(on_8) ? get(theme_5, "selected") : null, "tooltip": "Org tasks board" }, ["svg", { "src": "mods/org-tasks/board.svg", "size": 14 }], "Board"]]];
+  return tab_button(theme_5, { "id": "org-kanban-button", "label": "Board", "tooltip": "Org tasks board", "icon": "mods/org-tasks/board.svg", "active": truth_(shown_7) ? !(get(size_6, "weight") == null) : shown_7, "actions": [["host/run", "org-tasks.board"]] });
 };
 
-// out/org_tasks/main.mjs
-var focus_ms = 1e3;
-var refresh_ms = 3e4;
-var remote_ms = 5e3;
-var commands = { "select": [["select/start"]], "pin": [["project/toggle-pin"]], "board": [["board/toggle"]] };
-var button_commands = { "board": [["board/open-hidden"]] };
-var nexus_map = { "nexus/system->state": (function(p__100) {
-  const map___1_3 = p__100;
-  const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
-  const state_5 = get(map___1_4, "state");
-  return assoc(deref(state_5), "host", snapshot());
-}), "nexus/expansions": registry, "nexus/effects": registry2, "nexus/placeholders": placeholders, "nexus/on-error": (function(_, p__101) {
-  const map___6_8 = p__101;
-  const map___6_9 = truth_(sequential_QMARK_(map___6_8)) ? truth_(vector_QMARK_(map___6_8)) ? map___6_8 : seq_to_map_for_destructuring(map___6_8) : map___6_8;
-  const err_10 = get(map___6_9, "err");
-  const action_11 = get(map___6_9, "action");
-  return console.error(`${"org-tasks: "}${JSON.stringify(first(action_11)) ?? ""}${" failed: "}${(() => {
-    const or_13_14 = (() => {
-      const G__102_12 = err_10;
-      if (G__102_12 == null) {
-        return null;
-      } else {
-        return G__102_12.stack;
-      }
-      ;
-    })();
-    if (truth_(or_13_14)) {
-      return or_13_14;
-    } else {
-      return err_10;
-    }
-    ;
-  })() ?? ""}`);
-}) };
+// out/cormacc/org_tasks.mjs
 var initial_state = { "watched": null, "selection-request": 0, "request": 0, "writes": {}, "generation": 0, "dir": null, "missed": true, "candidate": null, "px": null, "source": null, "pin": null, "size": null, "busy": null, "hovered": null, "settled": false, "reason": null, "seen": 0, "share": null, "shape": null, "machine": null, "expanded": false, "drag": null, "model": null };
-var button_QMARK_ = function() {
-  return "button" === get(props2(), "part");
-};
-set_dispatch_BANG_((function(p__103, actions2) {
-  const map___1_3 = p__103;
+var widget2 = { "system": (function() {
+  return { "scroll": ScrollHandle.new(), "watch": atom(null) };
+}), "placeholders": placeholders2, "name": "org-tasks", "state": initial_state, "sync": [["layout/sync"]], "actions": registry, "timers": [[1e3, [["project/when-awake", ["project/follow"]]]], [3e4, [["project/when-awake", ["project/refresh-local"]]]], [5e3, [["project/when-awake", ["project/poll-remote"]]]]], "drawn-state": (function(_PERCENT_1) {
+  return dissoc(_PERCENT_1, "source", "candidate", "seen", "busy", "request", "watched", "missed");
+}), "host": host, "commands": { "select": [["select/start"]], "pin": [["project/toggle-pin"]], "board": [["board/toggle"]] }, "effects": registry2, "environment": environment2, "view": (function(env, state, p__94) {
+  const map___1_3 = p__94;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
-  const view_5 = get(map___1_4, "view");
-  const cx_6 = get(map___1_4, "cx");
-  const event_7 = get(map___1_4, "event");
-  return view_5.dispatch(cx_6, actions2, event_7);
-}));
-var OrgTasks$ = class extends View2 {
-  system;
-  root;
-  drawn;
-  pending;
-  init(_, cx) {
-    const this$ = this;
-    const self__ = this;
-    self__.root = root(cx, this$);
-    self__.system = { "cx": cx, "state": atom(initial_state), "scroll": ScrollHandle.new(), "watch": atom(null), "dispatch!": (function(cx2, actions2) {
-      return this$.dispatch(cx2, actions2);
-    }) };
-    if (truth_((() => {
-      const or_1_2 = checking();
-      if (truth_(or_1_2)) {
-        return or_1_2;
-      } else {
-        return button_QMARK_();
-      }
-      ;
-    })())) {
-    } else {
-      cx.timer.every(focus_ms, (function(cx2) {
-        return this$.dispatch(cx2, [["project/when-awake", ["project/follow"]]]);
-      }));
-      cx.timer.every(refresh_ms, (function(cx2) {
-        return this$.dispatch(cx2, [["project/when-awake", ["project/refresh-local"]]]);
-      }));
-      cx.timer.every(remote_ms, (function(cx2) {
-        return this$.dispatch(cx2, [["project/when-awake", ["project/poll-remote"]]]);
-      }));
-    }
-    ;
-    if (truth_(checking())) {
-    } else {
-      cx.spawn((async function(cx2) {
-        while (true) {
-          const command_3 = await nextCommand();
-          const temp__23171__auto___4 = get(truth_(button_QMARK_()) ? button_commands : commands, command_3);
-          if (truth_(temp__23171__auto___4)) {
-            const actions_5 = temp__23171__auto___4;
-            this$.dispatch(cx2, actions_5);
-          }
-        }
-        ;
-      }));
-    }
-    ;
-    return this$.refresh(cx);
-  }
-  get state() {
+  const scroll_5 = get(map___1_4, "scroll");
+  return widget(env, state, scroll_5);
+}) };
+var button2 = { "name": "org-tasks", "actions": registry, "host": host, "environment": environment2, "view": (function(env, _, __1) {
+  return button(env);
+}), "commands": { "board": [["board/open-hidden"]] } };
+var OrgTasks$ = class extends Mod {
+  spec() {
     const _ = this;
     const self__ = this;
-    return deref(get(self__.system, "state"));
-  }
-  dispatch(cx, actions2, event) {
-    const this$ = this;
-    const self__ = this;
-    this$.run(cx, actions2, event);
-    return this$.later();
-  }
-  later() {
-    const this$ = this;
-    const self__ = this;
-    if (truth_(self__.pending)) {
-      return null;
+    if ("button" === get(props2(), "part")) {
+      return button2;
     } else {
-      self__.pending = true;
-      return get(self__.system, "cx").timer.after(0, (function(cx) {
-        self__.pending = false;
-        return this$.refresh(cx);
-      }));
+      return widget2;
     }
-  }
-  run(cx, actions2, event) {
-    const _ = this;
-    const self__ = this;
-    return dispatch(nexus_map, self__.system, { "cx": cx, "root-cx": get(self__.system, "cx"), "event": event, "scroll": get(self__.system, "scroll") }, actions2);
-  }
-  refresh(cx) {
-    const this$ = this;
-    const self__ = this;
-    const env_6 = environment();
-    const button_7 = button_QMARK_();
-    if (truth_(button_7)) {
-    } else {
-      this$.run(cx, [["layout/sync"]]);
-    }
-    ;
-    const state_8 = truth_(button_7) ? null : dissoc(deref(get(self__.system, "state")), "source", "candidate", "seen", "busy", "request", "watched", "missed");
-    if (!_EQ_([env_6, state_8], self__.drawn)) {
-      self__.drawn = [env_6, state_8];
-      try {
-        return render_BANG_(self__.root, cx, truth_(button_7) ? button(env_6) : widget(env_6, state_8, get(self__.system, "scroll")));
-      } catch (e_9) {
-        console.error(`${"org-tasks: the view failed: "}${(() => {
-          const or_10_11 = e_9.stack;
-          if (truth_(or_10_11)) {
-            return or_10_11;
-          } else {
-            return e_9;
-          }
-          ;
-        })() ?? ""}`);
-        release_BANG_(self__.root);
-        self__.root = root(cx, this$);
-        render_BANG_(self__.root, cx, failure(env_6, e_9));
-        return cx.notify();
-      }
-      ;
-    }
-    ;
-  }
-  render(cx) {
-    const this$ = this;
-    const self__ = this;
-    const env_12 = environment();
-    if (!_EQ_(env_12, first(self__.drawn))) {
-      this$.later();
-    }
-    ;
-    return element(self__.root);
   }
 };
 var OrgTasks = OrgTasks$;
 export {
+  core_exports2 as core,
   OrgTasks as default,
   model_exports as model
 };

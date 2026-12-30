@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { model } from "./org-tasks-fixtures.mjs";
@@ -150,4 +150,11 @@ test("pinned results require memory at exactly the captured root, including remo
     assert.match(parsed.reason, /^Pinned tasks unavailable at vps:\/a\/b:/);
   }
   assert.equal(parse(result({ root: "/a", memory: true })).model.root, "/a", "unpinned upward resolution is unchanged");
+});
+
+test("the generic namespaces do not know the mod", () => {
+  const source = dir => readdirSync(dir, { recursive: true }).filter(f => f.endsWith(".cljs")).map(f => readFileSync(join(dir, f), "utf8")).join("\n");
+  const mod = /cormacc|org-tasks|org-kanban/;
+  assert.match(source("herdr-app/src/cormacc"), mod, "control");
+  assert.doesNotMatch(source("herdr-app/src/herdr"), mod);
 });

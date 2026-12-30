@@ -80,14 +80,16 @@ Known limit: on Linux and Windows with client-drawn window buttons, the shipped 
 
 | Namespace | Contents |
 |---|---|
-| `org-tasks.main` | The View class: timers, commands, and when to update the tree |
-| `org-tasks.actions` | Pure Nexus actions: state to more actions |
-| `org-tasks.effects` | The calls to the app and to `ot` |
-| `org-tasks.view` | Pure functions from the state to hiccup |
-| `org-tasks.model` | Pure rules that the others share |
-| `gpui.replicant` | A Replicant renderer for GPUI elements, with nothing about tasks |
+| `herdr.clj.core` | The generic part, for any mod: the `Mod` base class with its timers, commands and updates, the Replicant renderer, common effects and event data, the tab-row button |
+| `cormacc.org-tasks` | The mod as data: its first state, registries, timers and commands |
+| `cormacc.org-tasks.actions` | Pure Nexus actions: state to more actions |
+| `cormacc.org-tasks.effects` | The calls to `ot`, the folder watch and the saved heights |
+| `cormacc.org-tasks.view` | Pure functions from the state to hiccup |
+| `cormacc.org-tasks.model` | Pure rules that the others share |
 
-The app draws a View again only when it is notified. In the hiccup, `:view true` makes a node a nested View of the app, and `gpui.replicant/render!` notifies only the Views in which Replicant changed a node: each card and column of the board is one. `render!` runs in events and timers, never in `render`, where the app refuses a new View and stops the script after 50 ms instead of 500 ms (v0.1.21). A task that must outlive a card belongs to the mod's own View, because the app ends a nested View's tasks with it. When a view fails, the mod logs the error, shows it in place of the view, and starts from an empty tree.
+`herdr.clj.core` must not know a mod: put what only org-tasks needs in `cormacc.org-tasks`. A test fails when `herdr.clj.core` requires or names it. The docstring of `herdr.clj.core` describes how to define a mod.
+
+The app draws a View again only when it is notified. In the hiccup, `:view true` makes a node a nested View of the app, and an update notifies only the Views in which Replicant changed a node: each card and column of the board is one. An update runs in events and timers, never in `render`, where the app refuses a new View and stops the script after 50 ms instead of 500 ms (v0.1.21). A task that must outlive a card belongs to the mod's own View, because the app ends a nested View's tasks with it. When a view fails, the mod logs the error, shows it in place of the view, and starts from an empty tree.
 
 In Squint a keyword is a string, so `[:tag "x"]` and `["tag" "x"]` are the same value, and a vector of strings can look like an element or an action.
 

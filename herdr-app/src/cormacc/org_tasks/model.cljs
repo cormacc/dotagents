@@ -1,9 +1,10 @@
-(ns org-tasks.model
+(ns cormacc.org-tasks.model
   "Pure rules of the org-tasks mod: which project it follows, what an `ot` result
   means, the block's size, and the board's geometry. Which rows, columns and
   cards exist, their order, and what can be archived belong to `ot`. Lengths are
   px at zoom 1."
-  (:require [clojure.string :as str]))
+  (:require [clojure.string :as str]
+            [herdr.clj.core :as core]))
 
 ;; Project
 
@@ -166,35 +167,19 @@
   [height pad zoom]
   (+ (js/Math.ceil (/ height (or zoom 1))) (* 2 pad)))
 
-(defn find-node [node id]
-  (cond
-    (nil? node) nil
-    (= id (:id node)) node
-    :else (some #(find-node % id) (:children node))))
-
-(defn node-shown?
-  "False when node ID or a node around it is hidden, nil when the layout does not
-  have it."
-  [node id]
-  (cond
-    (nil? node) nil
-    (= id (:id node)) (not (:hidden node))
-    :else (when-some [shown (first (filter some? (map #(node-shown? % id) (:children node))))]
-            (and shown (not (:hidden node))))))
-
 (defn expanded?
   "The widget's block has a weight while it shows the board, and the px of its rows
   while it is compact. The layout keeps the mode, so a restart restores it."
   [layout id]
-  (some? (-> (find-node layout id) :size :weight)))
+  (some? (-> (core/find-node layout id) :size :weight)))
 
 (defn- body-weight [layout]
-  (or (-> (find-node layout "work-body") :size :weight) 1))
+  (or (-> (core/find-node layout "work-body") :size :weight) 1))
 
 (defn height-share
   "The part of the height, 0 to 1, that the expanded block ID takes from the panes."
   [layout id]
-  (let [weight (-> (find-node layout id) :size :weight)]
+  (let [weight (-> (core/find-node layout id) :size :weight)]
     (/ weight (+ weight (body-weight layout)))))
 
 (defn share-weight [layout share]

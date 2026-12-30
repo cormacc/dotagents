@@ -1,10 +1,10 @@
-(ns org-tasks.view
-  "The hiccup of the org-tasks mod, for `gpui.replicant`: pure functions of the
-  state and of `org-tasks.effects/environment`."
+(ns cormacc.org-tasks.view
+  "The hiccup of the org-tasks mod: pure functions of the state and of the
+  environment (`herdr.clj.core/environment` and `cormacc.org-tasks.effects/environment`)."
   (:require [clojure.string :as str]
-            [gpui.replicant :as gpui]
-            [org-tasks.actions :as actions]
-            [org-tasks.model :as m]))
+            [cormacc.org-tasks.actions :as actions]
+            [cormacc.org-tasks.model :as m]
+            [herdr.clj.core :as core]))
 
 (defn- mode-control [{:keys [theme]} {:keys [expanded]}]
   [:div {:id "org-tasks-mode" :flex-none true :px 6 :rounded 5 :cursor-pointer true
@@ -109,7 +109,7 @@
       (control theme (str "archive-" id) "Archive" [:card/archive card]))]])
 
 ;; A move of the pointer changes one or two cards, so the others keep their hiccup.
-(def ^:private card-hiccup (gpui/memo draw-card))
+(def ^:private card-hiccup (core/memo draw-card))
 
 (defn- card-view [theme {:keys [drag hovered] :as state} {:keys [id] :as card}]
   (let [busy (some? (m/write-of state id))
@@ -165,8 +165,8 @@
     [:v-flex {:id "org-kanban" :relative true :size-full true :overflow-hidden true :text-size 12.5
               :on (cond-> {:size-change [[:board/size [:event/size]]]}
                     ;; Only a drag needs the pointer, which moves all the time.
-                    drag (assoc :window-mouse-move [[:board/move [:event/pointer]]]
-                                :window-mouse-up [[:board/release [:event/pointer]]]))}
+                    drag (assoc :window-mouse-move [[:board/move [:board/pointer]]]
+                                :window-mouse-up [[:board/release [:board/pointer]]]))}
      (board-title env state)
      (if message
        [:div {:px 10 :text-color (:muted theme)} message]
@@ -186,27 +186,10 @@
     (board env state scroll)
     (compact env state)))
 
-(defn failure [{:keys [theme]} error]
-  [:div {:px 12 :py actions/pad-y :text-size 12 :text-color (:muted theme)}
-   (str "The tasks view failed: " (or (.-message error) error))])
-
-;; Button
-
-;; The tabs' height, so that the button lines up with them at the row's foot.
-(def ^:private tab-height 35)
-
 (defn button
-  "The tab-row button that expands the widget to its board. It has the look of the
-  Files and Changes buttons beside it (`panelButton` in the shipped sheet-tabs)."
+  "The tab-row button that expands the widget to its board."
   [{:keys [theme size shown]}]
-  (let [on (and shown (some? (:weight size)))]
-    [:h-flex {:size-full true :items-end true}
-     [:h-flex {:h tab-height :items-center true}
-      [:h-flex {:id "org-kanban-button" :h 28 :px 9 :gap 6 :flex-none true :items-center true :rounded 7
-                :accessibility-label "Board" :tooltip "Org tasks board" :text-size 12.5
-                :bg (when on (:selected theme)) :text-color (if on (:foreground theme) (:muted theme))
-                :hover {:bg (:hover theme)}
-                :on {:mouse-down [[:event/stop]]
-                     :click [[:host/run "org-tasks.board"]]}}
-       [:svg {:src "mods/org-tasks/board.svg" :size 14}]
-       "Board"]]]))
+  (core/tab-button theme {:id "org-kanban-button" :label "Board" :tooltip "Org tasks board"
+                          :icon "mods/org-tasks/board.svg"
+                          :active (and shown (some? (:weight size)))
+                          :actions [[:host/run "org-tasks.board"]]}))

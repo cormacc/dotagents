@@ -165,7 +165,7 @@ export const compact = (root, extra = {}) => ({ code: 0, stdout: JSON.stringify(
 
 // The mod's pure functions, loaded in this realm so that `deepEqual` accepts
 // their values. Their imports from the app are never called.
-export const model = await (async () => {
+export const { model, core } = await (async () => {
   const stubs = { "gpui-kit": ["View", "div", "svg"], "gpui-base": ["ScrollHandle", "h_flex", "v_flex"] };
   const mod = new vm.SourceTextModule(await readFile("herdr-app/mods/org-tasks/main.js", "utf8"));
   await mod.link(name => {
@@ -173,5 +173,5 @@ export const model = await (async () => {
     return new vm.SyntheticModule(names, function () { for (const n of names) this.setExport(n, class {}); });
   });
   await mod.evaluate();
-  return mod.namespace.model;
+  return mod.namespace;
 })();
