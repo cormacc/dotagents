@@ -12,6 +12,14 @@
 - A timeout or cancellation interrupts the evaluation, and the session stays usable.
 - The session belongs to the agent, not to the user's editor REPL. Namespaces and vars are global to the server, so loading or redefining code still changes the user's runtime.
 
+## Starting a JVM server
+
+Use the project's startup instructions first. If a `deps.edn` project has none, and `clojure -X:deps aliases` lists the user-level `:serve` alias, run `clojure -M:serve` in the project directory as a background process, with the project's own aliases before it, for example `clojure -M:dev:serve`. It is the server half of [clojure-cli.repl](https://github.com/clojure/clojure-cli.repl).
+
+- It selects a free port and writes `.nrepl-port`, which `clojure_find_nrepl_port` reads. It overwrites an existing `.nrepl-port`, so check for a live server first.
+- The user can open a terminal REPL on the same server with `clojure -M:attach`. Do not start `:repl` or `:attach` yourself: they need an interactive terminal.
+- `clojure_eval` evaluations do not show in the user's terminal, because the server echoes only requests that carry a `file` field, as editors send.
+
 ## CLI evaluation
 
 In a harness without `clojure_eval`, use an installed `clj-nrepl-eval`:
