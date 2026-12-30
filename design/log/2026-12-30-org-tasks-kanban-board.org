@@ -90,27 +90,31 @@ Show the top-level tasks of a project as a kanban board, in the terminal and in 
 - Offline mod tests use a fake UI. Mitigation: load the mod in the real app where the host allows it, and list what stays unchecked.
 
 * Plan
-** TODO Update charm.clj and nexus :org_tasks:
+** STARTED Update charm.clj and nexus :org_tasks:
 :PROPERTIES:
 :CUSTOM_ID: 7f20b63b-aa95-4869-8433-6de7a90fbfbc
 :CREATED: [2026-12-30 Wed 11:53]
+:STARTED: [2026-12-30 Wed 11:53]
 :END:
 :LOGBOOK:
 - Created [2026-12-30 Wed 11:53]
+- State "STARTED" from "TODO" [2026-12-30 Wed 11:53]
 :END:
 Acceptance criteria:
 - charm.clj is 0.2.126 and nexus is 2026.08.1 in `bb.edn`, `deps.edn` and `skills/org-tasks/scripts/ot`.
 - `bb test-clojure` passes.
 - `ot tui` starts, redraws after a resize, and quits cleanly in a real terminal.
 
-** TODO Add the ot board model and command :org_tasks:
+** STARTED Add the ot board model and command :org_tasks:
 :PROPERTIES:
 :CUSTOM_ID: 67798935-bf99-45e9-86b8-a8e34ef5ad79
 :CREATED: [2026-12-30 Wed 11:53]
 :BLOCKED-BY: task:7f20b63b-aa95-4869-8433-6de7a90fbfbc
+:STARTED: [2026-12-30 Wed 11:53]
 :END:
 :LOGBOOK:
 - Created [2026-12-30 Wed 11:53]
+- State "STARTED" from "TODO" [2026-12-30 Wed 11:53]
 :END:
 Acceptance criteria:
 - `ot board --format json` returns the model in the record section "Board model", with tests for column order, card order, progress, blocked and archivable.
