@@ -34,6 +34,9 @@ Thumbs.db
 .tmp/
 .agents/tmp/
 TASKS.local.org
-.clj-kondo
+# clj-kondo caches and imported configuration; the configuration that we own is tracked
+**/.clj-kondo/*
+!**/.clj-kondo/config.edn
+!/herdr-app/.clj-kondo/hooks/
 .lsp
 .cpcache

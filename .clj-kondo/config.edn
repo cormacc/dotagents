@@ -1,0 +1,4 @@
+;; clojure-lsp uses the nearest directory with a `deps.edn` or `bb.edn` as its root, so each
+;; of those projects owns its configuration. This file applies them to a run from here.
+{:config-paths ["../herdr-app/.clj-kondo"
+                "../skills/org-tasks/scripts/.clj-kondo"]}

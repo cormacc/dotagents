@@ -1,0 +1,1 @@
+{:lint-as {org-tasks.parser/def-facade-alias clojure.core/def}}

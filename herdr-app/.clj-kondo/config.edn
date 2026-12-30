@@ -1,0 +1,3 @@
+{:hooks {:analyze-call {squint.core/defclass hooks.squint/defclass}}
+ ;; Squint special form, so no namespace refers it.
+ :linters {:unresolved-symbol {:exclude [js-await]}}}
