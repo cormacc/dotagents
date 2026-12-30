@@ -1,9 +1,10 @@
 {
   "place": "none",
   "palette": [
-    { "title": "Org tasks: select a task", "command": "org-tasks.select", "words": "ot backlog task" },
+    { "title": "Org tasks: open or close the task list in a popover", "command": "org-tasks.select", "words": "ot backlog task select browse" },
+    { "title": "Org tasks: show the task list in the widget, or collapse it", "command": "org-tasks.tree", "words": "ot backlog tree browse edit toggle" },
     { "title": "Org tasks: pin or follow the project", "command": "org-tasks.pin", "words": "ot task pin follow" },
     { "title": "Org tasks: show or hide the widget", "command": "layout.toggle", "args": { "id": "org-tasks" }, "words": "ot task widget toggle" },
-    { "title": "Org tasks: expand or collapse the board", "command": "org-tasks.board", "words": "ot task kanban board toggle" }
+    { "title": "Org tasks: show the board in the widget, or collapse it", "command": "org-tasks.board", "words": "ot task kanban board toggle" }
   ]
 }

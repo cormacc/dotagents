@@ -1,20 +1,14 @@
-// What a user does on the kanban board: drags, card controls and the writes that
+// What a user does on the kanban board: drags, card controls and the changes that
 // follow, each one `ot` command. `board-view.js` draws it.
 import { ScrollHandle } from "gpui-base";
-import { notify } from "herdr";
-import { ARCHIVE, DRAG_START, boardColumns, cardKey, dropTarget, findCard, projectId } from "./board-state.js";
-import { zoom } from "./host.js";
-import { runOt } from "./ot.js";
-import { parse } from "./state.js";
-
-// Event positions and sizes are window px; this gives them as px at zoom 1.
-const scaled = box => Object.fromEntries(["x", "y", "width", "height"].filter(k => k in box).map(k => [k, box[k] / zoom()]));
+import { ARCHIVE, DRAG_START, boardColumns, dropTarget, findCard } from "./board-state.js";
+import { scaled, zoom } from "./host.js";
 
 // `card` is `{ id, summary, project }`, with the project that drew it.
 export class Board {
-  constructor(state, project) {
+  constructor(state, writes) {
     this.state = state;
-    this.project = project;
+    this.writes = writes;
     this.scroll = ScrollHandle.new();
   }
 
@@ -27,14 +21,8 @@ export class Board {
     else if (this.state.hovered === id) this.state.update(cx, { hovered: null });
   }
 
-  // May an event of `card` still act? A reload can find another project, with the
-  // same ids, before the next draw.
-  free({ id, project }) {
-    return id && project === projectId(this.state) && !this.state.writes[cardKey(project, id)];
-  }
-
   press(cx, card, e) {
-    if (this.free(card)) this.state.update(cx, { drag: { ...card, from: e.position, at: null, over: null } });
+    if (this.writes.free(card)) this.state.update(cx, { drag: { ...card, from: e.position, at: null, over: null } });
   }
 
   // The dragged card as the board draws it, `{ status, card }`, with what is under
@@ -63,41 +51,14 @@ export class Board {
     if (!card || !to || to === status) return;
     const dropped = { id: card.id, summary: card.summary, project: drag.project };
     if (to === ARCHIVE) this.archive(cx, dropped);
-    else this.write(cx, dropped, `move "${card.summary}" to ${to}`, ["status", card.id, to], { status: to });
+    else this.writes.add(cx, dropped, `move "${card.summary}" to ${to}`, ["status", card.id, to], { change: { status: to } });
   }
 
   select(cx, card) {
-    this.write(cx, card, `select "${card.summary}"`, ["select", card.id], {});
+    this.writes.add(cx, card, `select "${card.summary}"`, ["select", card.id]);
   }
 
   archive(cx, card) {
-    this.write(cx, card, `archive "${card.summary}"`, ["archive", card.id], { archive: true });
-  }
-
-  // Queue one `ot` write for a card and draw `change` until a reload confirms it.
-  write(cx, card, what, args, change) {
-    if (!this.free(card)) return;
-    const { machine, model: { root }, writes, queue } = this.state, { id, project } = card;
-    const key = cardKey(project, id), waits = queue.some(w => w.project === project);
-    // Without `--root`, `ot` changes a parent project when this one is gone.
-    const request = { key, project, what, args: [...args, "--root", root, "--format", "json"], root, machine };
-    this.state.update(cx, { writes: { ...writes, [key]: { ...change, done: false } }, queue: [...queue, request] });
-    if (!waits) cx.spawn(cx => this.runWrites(cx, project));
-  }
-
-  // One `ot` at a time for a project: two that change one file together can lose
-  // a change. Hiding the widget does not stop what the user asked for.
-  // known-limit: the end of the View, as at a quit, drops the writes that wait.
-  async runWrites(cx, project) {
-    let request;
-    while ((request = this.state.queue.find(w => w.project === project))) {
-      const { key, what, args, root, machine } = request;
-      const { reason } = parse(await runOt(args, root, machine));
-      const { [key]: write, ...others } = this.state.writes;
-      this.state.update(cx, { queue: this.state.queue.filter(w => w !== request),
-                              writes: reason ? others : { ...others, [key]: { ...write, done: true } } });
-      if (reason) notify({ title: "Org tasks", body: `Cannot ${what}: ${reason}`, level: "error" });
-      this.project.reload(cx);
-    }
+    this.writes.add(cx, card, `archive "${card.summary}"`, ["archive", card.id], { change: { archive: true } });
   }
 }

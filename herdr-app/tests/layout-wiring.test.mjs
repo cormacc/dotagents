@@ -78,6 +78,8 @@ test("platform pin chords dispatch the mod action without replacing select or ap
   assert.equal(linux["ctrl-alt-p"], "org-tasks.pin");
   assert.equal(darwin["cmd-alt-k"], "org-tasks.board");
   assert.equal(linux["ctrl-alt-shift-k"], "org-tasks.board");
+  assert.equal(darwin["cmd-alt-l"], "org-tasks.tree");
+  assert.equal(linux["ctrl-alt-shift-l"], "org-tasks.tree");
   assert.equal(linux["alt-k"], "pane.go:up");
   assert.equal(darwin["cmd-shift-t"], "org-tasks.select");
   assert.equal(linux["ctrl-alt-t"], "org-tasks.select");
@@ -171,7 +173,7 @@ test("collision guard rejects foreign files, directories and dangling links", { 
 test("the command palette lists the org-tasks and quota actions", () => {
   const palette = name => JSON.parse(readFileSync(`herdr-app/mods/${name}/mod.json`, "utf8")).palette ?? [];
   const entries = [...palette("org-tasks"), ...palette("herdr-orch")].map(e => [e.command, e.args?.id ?? null]);
-  for (const want of [["org-tasks.select", null], ["org-tasks.pin", null], ["layout.toggle", "org-tasks"], ["org-tasks.board", null], ["herdr-orch.menu", null], ["herdr-orch.refresh", null]])
+  for (const want of [["org-tasks.select", null], ["org-tasks.pin", null], ["layout.toggle", "org-tasks"], ["org-tasks.board", null], ["org-tasks.tree", null], ["herdr-orch.menu", null], ["herdr-orch.refresh", null]])
     assert.ok(entries.some(e => e[0] === want[0] && e[1] === want[1]), want.join(" "));
   for (const e of [...palette("org-tasks"), ...palette("herdr-orch")]) assert.ok(e.title, "each entry has a title");
 });

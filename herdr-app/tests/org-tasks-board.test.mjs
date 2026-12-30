@@ -18,12 +18,10 @@ const TASKS = "* Improvements\n" + heading(2, "TODO", "[#A] One", ONE).replace("
 const layoutWith = (hidden, size = { weight: 1 }) => ({ id: "root", children: [{ id: "work-split", children: [
   { id: "work-body" }, { id: "org-tasks", hidden, size }] }] });
 const block = layout => layout.children[0].children[1];
-// Do what the app does with the mod's resize and show commands.
+// Do what the app does with the mod's resize commands, some time after them.
 const apply = (layout, runs) => {
-  for (const [name, { px, weight }] of runs.splice(0)) {
-    if (name === "layout.resize") block(layout).size = weight === undefined ? { px } : { weight };
-    if (name === "layout.show") block(layout).hidden = false;
-  }
+  for (const [name, size] of runs.splice(0))
+    if (name === "layout.resize") block(layout).size = size.weight === undefined ? { px: size.px } : { weight: size.weight };
 };
 
 // Run `f` with a board on a scratch project, on `machine` or this computer.
@@ -58,7 +56,7 @@ async function board(f, { machine = null, size = SIZE, dir = null, ...opts } = {
       // The card titles in each column that render draws.
       drawn: () => Object.fromEntries(Array.from(boardColumns(a.view)).map(c => [c.status, Array.from(c.cards, x => x.summary)])),
       highlighted: () => (a.render(), a.elements.filter(e => e.operations.some(o => o[0] === "bg" && o[1] === "#dddddd"))
-        .map(e => e.operations.find(o => o[0] === "id")?.[1])),
+        .map(e => e.operations.find(o => o[0] === "id")?.[1]).filter(id => !id.startsWith("org-tasks-view-"))),
       calls: () => a.execCalls.map(c => (c[0] === "sh" ? c[1].slice(3) : c[1]).join(" ").replace(` --root ${dir}`, "").replace(" --format json", "")),
       file: () => readFileSync(join(dir, "TASKS.org"), "utf8"),
     };
@@ -440,12 +438,10 @@ test("org-tasks.board expands and collapses", () => board(async b => {
 test("the button copy opens a hidden widget, which gets no command, and else leaves the command to it", async () => {
   for (const size of [{ px: 64 }, { weight: 1 }]) {
     const layout = layoutWith(true, size);
-    const a = await app({ props: { part: "button" }, layout, focus: () => null, panes: () => [] });
-    await a.command("board");
-    apply(layout, a.runs);
-    assert.deepEqual([JSON.stringify(block(layout).size), block(layout).hidden], ['{"weight":1}', false]);
-    await a.command("board");
-    assert.deepEqual(a.runs, []);
+    const a = await app({ button: true, layout, focus: () => null, panes: () => [] });
+    const press = async () => { await a.command("board"); apply(layout, a.runs); a.render(); await a.flush(); return [JSON.stringify(block(layout).size), block(layout).hidden, a.view.mode]; };
+    assert.deepEqual(await press(), ['{"weight":1}', false, "board"]);
+    assert.deepEqual(await press(), ['{"px":64}', false, "compact"]);
   }
 });
 

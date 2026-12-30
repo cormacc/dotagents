@@ -1,0 +1,56 @@
+// Pure helpers for the task list, loadable by `node --test`. The rows, their order
+// and what a command accepts belong to `ot tree`; this file holds only what is
+// collapsed, the cursor and the texts of the foot row.
+
+// The rows whose parents are all expanded.
+export function visibleRows(rows, expanded) {
+  const shown = new Set();
+  return rows.filter(({ key, parentKey }) => {
+    const visible = parentKey === null || (shown.has(parentKey) && Boolean(expanded[parentKey]));
+    if (visible) shown.add(key);
+    return visible;
+  });
+}
+
+// The parents of the row `key`, nearest first.
+export function parents(rows, key) {
+  const above = new Map(rows.map(r => [r.key, r.parentKey])), found = [];
+  for (let k = above.get(key); k != null; k = above.get(k)) found.push(k);
+  return found;
+}
+
+// Put the cursor on the row `key` and expand its parents.
+export function reveal(rows, expanded, key) {
+  const all = { ...expanded, ...Object.fromEntries(parents(rows, key).map(k => [k, true])) };
+  return { cursor: key, expanded: all, place: visibleRows(rows, all).findIndex(r => r.key === key) };
+}
+
+// The list's state for the rows of a reload. The cursor stays on its task, or goes
+// to the task `sought`. When its task is gone, it keeps its place in the list.
+export function adoptRows({ listed, cursor, place, expanded, sought }, project, rows) {
+  const same = listed === project, base = same ? expanded : {};
+  const row = same ? rows.find(r => r.id && r.id === sought) ?? rows.find(r => r.key === cursor)
+    : rows.find(r => r.selected) ?? rows[0];
+  if (row) return { listed: project, sought: null, ...reveal(rows, base, row.key) };
+  const visible = visibleRows(rows, base), at = Math.max(0, Math.min(place, visible.length - 1));
+  return { listed: project, sought: null, expanded: base, place: at, cursor: visible[at]?.key ?? null };
+}
+
+// The keys of the list by name, such as "shift-j" and "ctrl-d"; null with a modifier
+// that the list does not use.
+export function keyName({ key, modifiers: { control, shift, alt, platform } }) {
+  return alt || platform ? null : `${control ? "ctrl-" : ""}${shift ? "shift-" : ""}${key}`;
+}
+
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+// What the preview of `ot remove` says will go.
+export function removalText({ subtree, uncheckedCriteria, inboundBlockers }) {
+  return [count(subtree.length, "task", "tasks"),
+          uncheckedCriteria.length && count(uncheckedCriteria.length, "unchecked criterion", "unchecked criteria"),
+          inboundBlockers.length && count(inboundBlockers.length, "blocker of another task", "blockers of other tasks")]
+    .filter(Boolean).join(", ");
+}
+
+// A path or URL of a Markdown link as it was before `ot` wrote it between `<` and `>`.
+export const linkTarget = url => url.replace(/%(?:20|09|0A|0D|3C|3E)/g, decodeURIComponent);

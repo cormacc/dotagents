@@ -8,7 +8,8 @@ import { missingRemote, remoteOt } from "./state.js";
 // Another machine always runs its own home-installed `ot` (`remoteOt`).
 export const ot = () => props()?.ot ?? home() + "/.agents/skills/org-tasks/scripts/ot";
 export const COMPACT = ["compact", "--format", "json"];
-export const BOARD = ["board", "--format", "json"];
+// The command that reads what each mode of the widget shows.
+export const READS = { compact: COMPACT, board: ["board", "--format", "json"], tree: ["tree", "--format", "json"] };
 
 // A start failure is reported as not installed only when the file is absent;
 // a failed check is not proof of absence.

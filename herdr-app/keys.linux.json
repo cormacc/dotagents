@@ -62,6 +62,7 @@
     "ctrl-alt-p": "org-tasks.pin",
     "ctrl-alt-shift-t": "layout.toggle:org-tasks",
     "ctrl-alt-shift-k": "org-tasks.board",
+    "ctrl-alt-shift-l": "org-tasks.tree",
     "ctrl-shift-m": "mod.open:emacs-magit",
     "ctrl-shift-i": "mod.open:emacs-plan"
   },

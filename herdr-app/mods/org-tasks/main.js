@@ -1,19 +1,23 @@
 // The task widget for the focused agent's project: the compact selected-task
-// context from `ot compact --format json`, or the kanban board from `ot board`
-// when it is expanded. The layout prop `part: "button"` makes this copy the
-// tab-row button instead. `ot` owns every task decision; this mod only
-// chooses the project, watches its task files and presents the rows.
+// context from `ot compact --format json`, or when it is expanded the kanban board
+// from `ot board` or the task list from `ot tree`. The prop `part` makes this copy
+// the tab-row button ("button"), or the list in a dialog ("popover") on the project
+// of the props `root` and `machine`. `ot` owns every task decision; this mod only
+// chooses the project, watches its task files, and presents and edits the tasks.
 import { View } from "gpui-kit";
-import { checking, layout, nextCommand, props, settings, theme, window } from "herdr";
+import { checking, focused, layout, nextCommand, props, settings, theme, window } from "herdr";
 import { BlockSize, openHidden } from "./block-size.js";
 import { Board } from "./board.js";
 import { boardView } from "./board-view.js";
 import { boardButton } from "./button.js";
 import { compactView } from "./compact-view.js";
-import { windowShape } from "./host.js";
+import { live, popover, windowShape } from "./host.js";
+import { List } from "./list.js";
+import { listView } from "./list-view.js";
+import { closed, closePopover, focusedProject, opened, togglePopover } from "./popover.js";
 import { Project } from "./project.js";
-import { selectTask } from "./select.js";
 import { State } from "./store.js";
+import { Writes } from "./writes.js";
 
 // Picks up focus changes without an exec; file changes arrive through a folder watch.
 const FOCUS_MS = 1000;
@@ -31,24 +35,72 @@ export default class OrgTasks extends View {
       this.state = new State();
       this.project = new Project(this.state);
       this.size = new BlockSize(this.state);
-      this.board = new Board(this.state, this.project);
+      this.writes = new Writes(this.state);
+      this.board = new Board(this.state, this.writes);
+      this.list = new List(this.state, this.writes, cx);
     }
     // `herdr-app check` runs init too, and must run no `ot`.
     if (checking()) return;
+    const commands = this.button ? this.buttonCommands() : popover() ? this.popoverCommands() : this.widgetCommands();
+    if (popover()) {
+      opened();
+      this.state.update(cx, { mode: "tree", wantsKeys: true });
+      this.project.pinTo(cx, { root: props().root, machine: props().machine ?? null });
+    }
     if (!this.button) this.start(cx);
-    const commands = this.button ? { board: openHidden } : {
-      select: cx => cx.spawn(cx => selectTask(cx, this.state, this.project)),
-      board: cx => this.size.toggle(cx),
-      pin: cx => this.project.togglePin(cx),
-    };
     cx.spawn(async cx => {
+      this.writes?.start(cx);
       for (;;) commands[await nextCommand()]?.(cx);
     });
+  }
+
+  // The commands without a key are for the other copies and the controls. A hidden
+  // widget gets none, so the button stands in for it.
+  buttonCommands() {
+    return {
+      select: cx => live() || cx.spawn(() => togglePopover(focusedProject())),
+      board: () => openHidden("board"),
+      tree: () => openHidden("tree"),
+      "open-board": () => openHidden("board"),
+      "open-tree": () => openHidden("tree"),
+    };
+  }
+
+  // The widget behind the popover changes, so the popover makes way.
+  popoverCommands() {
+    return { board: closePopover, tree: closePopover };
+  }
+
+  widgetCommands() {
+    const { project, size, state } = this;
+    return {
+      select: cx => {
+        // The focus can have moved since the last poll.
+        project.follow(cx);
+        cx.spawn(() => togglePopover(state));
+      },
+      board: cx => size.toggle(cx, "board"),
+      tree: cx => size.toggle(cx, "tree"),
+      pin: cx => project.togglePin(cx),
+      expand: cx => size.open(cx),
+      collapse: () => size.collapse(),
+      "open-board": cx => size.open(cx, "board"),
+      "open-tree": cx => size.open(cx, "tree"),
+      write: cx => this.writes.run(cx),
+    };
+  }
+
+  // The app calls this when the copy goes, whatever closed it.
+  close() {
+    if (popover()) closed();
+    this.writes?.close();
   }
 
   start(cx) {
     const { project, state } = this;
     this.sync(cx);
+    // The popover hands its changes over with a command, which a hidden widget misses.
+    if (!popover()) cx.timer.every(FOCUS_MS, cx => this.writes.run(cx));
     cx.timer.every(FOCUS_MS, cx => project.awake(cx) && project.follow(cx));
     cx.timer.every(REFRESH_MS, cx => project.awake(cx) && !state.machine && project.load(cx));
     cx.timer.every(REMOTE_MS, cx => project.awake(cx) && state.machine && project.loadIdle(cx));
@@ -56,7 +108,9 @@ export default class OrgTasks extends View {
 
   // Follow what the layout and the window say now.
   sync(cx) {
-    this.size.sync(cx);
+    if (!popover()) this.size.sync(cx);
+    this.writes.sync(cx);
+    this.list.sync(cx);
     this.project.catchUp(cx);
   }
 
@@ -67,8 +121,10 @@ export default class OrgTasks extends View {
       // The app draws again only for what the last render read, so read here what
       // `sync` follows. A render may change nothing, so `sync` runs after it.
       layout(); window(); settings(); windowShape();
+      if (this.state.editor) focused();
       cx.timer.after(0, cx => this.sync(cx));
     }
-    return this.state.expanded ? boardView(t, this.state, this.board, this.project) : compactView(t, this.state, this.size);
+    if (this.state.mode === "tree") return listView(t, this.state, this.list, this.project);
+    return this.state.mode === "board" ? boardView(t, this.state, this.board, this.project) : compactView(t, this.state, this.size);
   }
 }

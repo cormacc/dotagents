@@ -2,10 +2,10 @@
 // folder watch.
 import { focused, notify, panes, spaces, watchFolder } from "herdr";
 import { live, shown } from "./host.js";
-import { BOARD, COMPACT, runOt } from "./ot.js";
+import { READS, runOt } from "./ot.js";
 import { focusSource, parse, project, settle, touches } from "./state.js";
 import { projectId } from "./board-state.js";
-import { RELEASED } from "./store.js";
+import { ASKED, RELEASED, STALE } from "./store.js";
 
 export class Project {
   constructor(state) {
@@ -22,7 +22,7 @@ export class Project {
   awake(cx) {
     if (shown()) return true;
     if (!live()) this.unwatch();
-    this.state.update(cx, { missed: true, busy: null, ...RELEASED });
+    this.state.update(cx, { ...STALE, ...RELEASED });
     return false;
   }
 
@@ -54,20 +54,21 @@ export class Project {
       this.state.update(cx, { pin: null, ...memo });
       this.switchTo(cx, project(focus, panes(), spaces()));
     } else {
-      this.state.update(cx, { pin: { root: model.root, machine }, ...memo });
-      this.switchTo(cx, { dir: model.root, machine });
+      this.state.update(cx, memo);
+      this.pinTo(cx, { root: model.root, machine });
     }
   }
 
   switchTo(cx, { dir = null, machine = null, reason = null }) {
     this.unwatch();
-    this.state.update(cx, { dir, machine, reason, model: null, busy: null, ...RELEASED });
+    this.state.update(cx, { dir, machine, reason, model: null, busy: null, ...RELEASED, ...ASKED });
     this.load(cx);
   }
 
-  // Load now or when this copy shows again.
-  reload(cx) {
-    if (this.awake(cx)) this.load(cx);
+  // Show one project, whatever has the focus.
+  pinTo(cx, { root, machine }) {
+    this.state.update(cx, { pin: { root, machine } });
+    this.switchTo(cx, { dir: root, machine });
   }
 
   loadIdle(cx) {
@@ -77,11 +78,11 @@ export class Project {
   // A run in flight cannot install after this: it can be older than what asks for
   // the load.
   load(cx) {
-    const { dir, machine, pin, expanded } = this.state, run = {};
+    const { dir, machine, pin, mode } = this.state, run = {};
     if (!dir) return;
     this.state.update(cx, { busy: run });
     cx.spawn(async cx => {
-      const result = await runOt(expanded ? BOARD : COMPACT, dir, machine);
+      const result = await runOt(READS[mode], dir, machine);
       // A later run, a focus change or a write supersedes this result.
       if (run === this.state.busy) this.install(cx, parse(result, pin));
     });
@@ -92,7 +93,7 @@ export class Project {
     this.state.update(cx, {
       busy: null, model, reason, missed: missed || !live(),
       // A finished write reloads, which supersedes each earlier run, so this model has it.
-      writes: Object.fromEntries(Object.entries(writes).filter(([, w]) => !w.done)),
+      writes: Object.fromEntries(Object.entries(writes).filter(([, w]) => w.left > 0)),
       // The same pane folder can resolve to another root, whose cards can have the same ids.
       drag: drag?.project === projectId({ machine, model }) ? drag : null,
     });

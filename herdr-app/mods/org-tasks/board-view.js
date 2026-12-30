@@ -1,21 +1,15 @@
 // Draws the kanban board of a project's top-level tasks from the widget's state.
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { ARCHIVE, ARCHIVE_HEIGHT, TITLE_HEIGHT, boardColumns, cardKey, columnWidth, findCard, projectId } from "./board-state.js";
-import { modeControl } from "./button.js";
-import { message, statusColor, where } from "./state.js";
+import { ARCHIVE, ARCHIVE_HEIGHT, boardColumns, cardKey, columnWidth, findCard, projectId } from "./board-state.js";
+import { control } from "./button.js";
+import { message, statusColor } from "./state.js";
+import { titleView } from "./title-view.js";
 
 const TITLE_LINE = 17;
 const TITLE_LINES = 3;
 // Every card has this row, so that the hover controls in it never move a card.
 const FACTS_HEIGHT = 20;
-
-function control(t, id, label, action) {
-  return div().id(id).flex_none().px(6).py(1).rounded(5).text_size(11).bg(t.popover).border(1).border_color(t.border)
-    .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
-    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-    .on_click((_e, cx) => action(cx)).child(label);
-}
 
 function cardView(t, state, board, project, card) {
   const { id, summary } = card, drawn = { id, summary, project };
@@ -47,18 +41,6 @@ function columnView(t, state, board, project, { status, cards }, width) {
       .child(div().text_color(t.muted).child(String(cards.length))))
     .child(v_flex().id(`cards-${status}`).flex_1().min_h(0).px(6).pb(8).gap(6)
       .overflow_y_scrollbar().mode("hover").children(cards.map(c => cardView(t, state, board, project, c))));
-}
-
-function titleView(t, state, project) {
-  const { model, pin, machine } = state;
-  return h_flex().flex_none().h(TITLE_HEIGHT).px(10).gap(8).items_center().text_size(11.5).text_color(t.muted)
-    .child(div().min_w(0).flex_1().truncate().child(`${model?.title ?? "Board"}${machine ? ` on ${machine}` : ""}`))
-    .child(div().id("org-kanban-pin").flex_none().px(6).rounded(5).cursor_pointer()
-      .text_color(pin ? t.foreground : t.muted).hover(s => s.bg(t.hover))
-      .tooltip(pin ? `Pinned to ${where(state)}. Click to follow the focused terminal.` : "Click to pin this project.")
-      .on_click((_e, cx) => project.togglePin(cx))
-      .child(pin ? "Pinned" : "Following"))
-    .child(modeControl(t, state));
 }
 
 // The dragged title, beside the pointer on the side that has more room: the

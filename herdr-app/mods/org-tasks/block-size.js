@@ -1,16 +1,16 @@
-// The height of the widget's block, which the layout keeps: a weight while the board
-// shows, the px of the rows while it is compact.
+// What the widget shows, and the height of its block, which the layout keeps: a weight
+// while the board or the list shows, the px of the rows while it is compact.
 import { layout, run, setShared, settings, shared } from "herdr";
 import { heightShare, sameShare, savedShare, shareWeight } from "./board-state.js";
-import { block, blockPx, isExpanded, live, windowShape } from "./host.js";
+import { block, blockPx, isExpanded, live, setView, view, windowShape } from "./host.js";
 import { fitHeight } from "./state.js";
-import { RELEASED } from "./store.js";
+import { ASKED, RELEASED, STALE } from "./store.js";
 
 // Vertical padding around the rows, px at zoom 1.
 export const PAD_Y = 6;
 // How far a drag of the compact widget's border goes, px, before it expands.
 const PULL = 48;
-// The board's share of the height for each window shape, kept across restarts.
+// The expanded widget's share of the height for each window shape, kept across restarts.
 const SHARES = "org-tasks.board-shares";
 
 const resize = size => run("layout.resize", { id: block(), ...size });
@@ -22,12 +22,12 @@ function applyShare() {
   return share;
 }
 
-// Show a hidden widget as the board. The button copy does this for the widget,
+// Show a hidden widget with the view `name`. The button copy does this for the widget,
 // which gets no command while it is hidden; a shown one gets the same command.
-export function openHidden() {
+export function openHidden(name) {
   if (live()) return;
   run("layout.show", { id: block() });
-  if (!isExpanded()) applyShare();
+  run(`org-tasks.open-${name}`);
 }
 
 export class BlockSize {
@@ -35,11 +35,21 @@ export class BlockSize {
     this.state = state;
   }
 
-  // Expand to the board or collapse to the rows.
-  toggle(cx) {
+  // Show the view `name`, or collapse the widget when it shows that one.
+  toggle(cx, name) {
+    if (isExpanded() && view() === name) this.collapse();
+    else this.open(cx, name);
+  }
+
+  open(cx, name = view()) {
+    if (name !== view()) setView(name);
+    this.state.update(cx, { wantsKeys: name === "tree" });
     if (!isExpanded()) this.state.update(cx, { share: applyShare() });
-    // The compact rows then fit the block to their height.
-    else resize({ px: this.state.px ?? 64 });
+  }
+
+  // The compact rows then fit the block to their height.
+  collapse() {
+    if (isExpanded()) resize({ px: this.state.px ?? 64 });
   }
 
   // Size the block to the rows shown. The layout's px are at zoom 1.
@@ -54,18 +64,19 @@ export class BlockSize {
   // a turn of the window or a restart sets.
   sync(cx) {
     this.adoptMode(cx);
-    if (this.state.expanded) this.keepShare(cx);
+    if (this.state.mode !== "compact") this.keepShare(cx);
     else this.keepFit(cx);
   }
 
   // Each mode has its own `ot` command, so the model of the other one goes.
   adoptMode(cx) {
-    const expanded = isExpanded();
-    if (expanded !== this.state.expanded)
-      this.state.update(cx, { expanded, settled: false, model: null, busy: null, missed: true, ...RELEASED });
+    const mode = isExpanded() ? view() : "compact";
+    // The list starts again each time that it opens.
+    if (mode !== this.state.mode)
+      this.state.update(cx, { mode, settled: false, model: null, listed: null, ...STALE, ...RELEASED, ...ASKED });
   }
 
-  // Keep a dragged height for this window shape, and give the board the height of
+  // Keep a dragged height for this window shape, and give the widget the height of
   // the new shape when the window turns.
   keepShare(cx) {
     const shape = windowShape(), share = heightShare(layout(), block());
@@ -77,7 +88,7 @@ export class BlockSize {
       setShared(SHARES, { ...shared(SHARES), [shape]: share });
   }
 
-  // The compact block fits its rows; a long pull of its border opens the board.
+  // The compact block fits its rows; a long pull of its border expands it.
   keepFit(cx) {
     const { px, settled } = this.state, now = blockPx();
     if (px === null || now === undefined) return;

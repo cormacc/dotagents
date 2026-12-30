@@ -67,6 +67,7 @@ export function statusColor(t, status) {
 const ACTIONS = [
   ["org-tasks.select", "select"],
   ["org-tasks.pin", "pin"],
+  ["org-tasks.tree", "list"],
   ["org-tasks.board", "board"],
   ["layout.toggle:org-tasks", "show/hide"],
 ];
