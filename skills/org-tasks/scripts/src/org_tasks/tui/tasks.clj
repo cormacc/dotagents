@@ -9,15 +9,16 @@
      success envelope is `output/emit-result`'s return value and the
      error envelope arrives through `output/*exit-fn*` — nothing is
      re-parsed from printed JSON.
-  2. Tree/state model — pure functions over the wire-shaped task rows
+  2. State model — with `org-tasks.browser`, pure functions over the wire-shaped task rows
      returned by `ot list --full --format json` (camelCase keys such as
      `:parentId`; contrast with `org-tasks.task`, which operates on the
-     internal kebab-case tree). Includes visibility under the
-     `:expanded` set, cursor addressing, and post-mutation reload.
+     internal kebab-case tree). Includes pane geometry and
+     post-mutation reload.
 
   Charm-free and nexus-free: safe to require from tests and from the
   dispatch layer without dragging in the terminal stack."
-  (:require [org-tasks.commands.list-show :as list-show]
+  (:require [org-tasks.browser :as browser]
+            [org-tasks.commands.list-show :as list-show]
             [org-tasks.output :as out]))
 
 ;; ── Command bridge ─────────────────────────────────────────────────
@@ -95,19 +96,6 @@
 
 ;; ── Tree / state model ─────────────────────────────────────────────
 
-(defn- tasks-by-id [tasks]
-  (into {} (map (juxt :id identity) tasks)))
-
-(defn task-index-by-id [tasks id]
-  (first (keep-indexed #(when (= id (:id %2)) %1) tasks)))
-
-(defn ancestor-ids [tasks id]
-  (let [by-id (tasks-by-id tasks)]
-    (loop [acc #{} pid (:parentId (get by-id id))]
-      (if pid
-        (recur (conj acc pid) (:parentId (get by-id pid)))
-        acc))))
-
 (def move-relations
   [{:label "Last child of task" :mode :parent}
    {:label "Existing section" :mode :section}
@@ -122,7 +110,7 @@
              (and (:sourcePath source)
                   (= (:sourcePath source) (:sourcePath candidate))
                   (not= (:id source) (:id candidate))
-                  (not (contains? (ancestor-ids tasks (:id candidate)) (:id source)))))
+                  (not (contains? (browser/ancestor-ids tasks (:id candidate)) (:id source)))))
            tasks))
 
 (defn task-depths
@@ -131,7 +119,7 @@
   (they keep their plan-file level, which is shallower than their parent), but
   `:parentId` always reflects true nesting."
   [tasks]
-  (let [by-id (tasks-by-id tasks)]
+  (let [by-id (into {} (map (juxt :id identity)) tasks)]
     (reduce (fn [m task]
               (assoc m (:id task)
                      (loop [d 0 pid (:parentId task)]
@@ -140,55 +128,23 @@
                          d))))
             {} tasks)))
 
-(defn visible-tasks
-  "Compute the tasks visible under the current `:expanded` set, in render
-  order. The result is cached in state under `:visible-tasks` (see
-  `with-visible-tasks` and the `:tree/refresh` action); consumers destructure
-  the cache from state rather than recomputing."
-  [{:keys [tasks expanded]}]
-  (let [by-id (tasks-by-id tasks)
-        parent-ids (fn [task]
-                     (->> (:parentId task)
-                          (iterate #(some-> (get by-id %) :parentId))
-                          (take-while some?)))
-        hidden-parent? (fn [task visible-ids]
-                         (some #(and (not (contains? expanded %))
-                                     (contains? visible-ids %))
-                               (parent-ids task)))]
-    (loop [remaining tasks visible [] visible-ids #{}]
-      (if-let [task (first remaining)]
-        (if (hidden-parent? task visible-ids)
-          (recur (rest remaining) visible visible-ids)
-          (recur (rest remaining) (conj visible task) (conj visible-ids (:id task))))
-        visible))))
-
-(defn with-visible-tasks [state]
-  (assoc state :visible-tasks (visible-tasks state)))
-
 (defn initial-state [list-result]
-  (let [tasks (:rows list-result)
-        selected-id (:selectedId list-result)
-        state (with-visible-tasks
-                {:tasks tasks
-                 :task-tree (:tree list-result)
-                 :task-memory-path (get-in list-result [:files :tasks])
-                 :depths (task-depths tasks)
-                 :selected-id selected-id
-                 :expanded (ancestor-ids tasks selected-id)
-                 :details-scroll 0
-                 :message nil
-                 :width 100
-                 :height 30
-                 :tree-scroll 0
-                 :board? false
-                 :color? true
-                 :new-task nil
-                 :move-task nil
-                 :remove-confirmation nil})]
-    ;; The cursor indexes *visible* tasks; the selected task is always visible
-    ;; because its ancestors start expanded.
-    (assoc state :cursor
-           (max 0 (or (task-index-by-id (:visible-tasks state) selected-id) 0)))))
+  (let [tasks (:rows list-result)]
+    (browser/open-tasks
+     {:task-tree (:tree list-result)
+      :task-memory-path (get-in list-result [:files :tasks])
+      :depths (task-depths tasks)
+      :details-scroll 0
+      :message nil
+      :width 100
+      :height 30
+      :tree-scroll 0
+      :board? false
+      :color? true
+      :new-task nil
+      :move-task nil
+      :remove-confirmation nil}
+     tasks (:selectedId list-result))))
 
 (def footer-hints
   "Key hints for the expanded view's footer, most used first."
@@ -261,12 +217,6 @@
       (max 3 (quot vh 2))
       vh)))
 
-(defn cursor-task [{:keys [cursor visible-tasks]}]
-  (nth visible-tasks (or cursor 0) nil))
-
-(defn cursor-id [state]
-  (:id (cursor-task state)))
-
 ;; ── Board geometry ─────────────────────────────────────────────────
 
 ;; The board has no cursor of its own: its current card is the cursor task,
@@ -318,31 +268,18 @@
 
 (defn reload-state
   "Reload tasks from disk, preserving the operator's view.
-  Collapse state, details scroll, message, and dimensions carry over;
-  `:visible-tasks` is recomputed; and the cursor is re-anchored to the task it
-  was on, falling back to the previous cursor index when that task no longer
-  exists (e.g. after archive). The cursor is an index into *visible* tasks, so
-  it must never snap to the freshly loaded selection's index in the full list.
-  Cursor and tree scroll are clamped here so external refreshes are safe
-  without a following navigation action."
+  Collapse state, details scroll, message, and dimensions carry over. Cursor
+  and tree scroll are clamped here so external refreshes are safe without a
+  following navigation action."
   [opts state]
-  (let [prev-id (:id (cursor-task state))
-        result (load-tasks opts)
+  (let [result (load-tasks opts)
         tasks (:rows result)
         state (-> state
-                  (assoc :tasks tasks
-                         :task-tree (:tree result)
+                  (assoc :task-tree (:tree result)
                          :task-memory-path (get-in result [:files :tasks])
-                         :depths (task-depths tasks)
-                         :selected-id (:selectedId result)
-                         :remove-confirmation nil)
-                  with-visible-tasks)
-        idx (when prev-id (task-index-by-id (:visible-tasks state) prev-id))
-        cursor (max 0 (min (dec (count (:visible-tasks state)))
-                           (or idx (:cursor state 0))))
-        cursor (if (:board? state)
-                 (top-level-cursor (assoc state :cursor cursor))
-                 cursor)
+                         :depths (task-depths tasks))
+                  (browser/reload-tasks tasks (:selectedId result)))
+        cursor (if (:board? state) (top-level-cursor state) (:cursor state))
         body-h (max 1 (- (tree-pane-height state) 2))
         scroll (min cursor (:tree-scroll state 0))]
     (assoc state :cursor cursor :tree-scroll

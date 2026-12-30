@@ -16,6 +16,7 @@
             [charm.terminal :as term]
             [clojure.string :as str]
             [org-tasks.board :as board]
+            [org-tasks.browser :as browser]
             [org-tasks.compact :as compact]
             [org-tasks.styling :as styling]
             [org-tasks.task :as task]
@@ -254,7 +255,7 @@
   "Every wrapped, styled details line for the cursor task; one column is
   left for the scrollbar."
   [state detail-w]
-  (->> (detail-lines (tasks/cursor-task state))
+  (->> (detail-lines (browser/cursor-task state))
        (wrap-lines (max 1 (dec detail-w)))
        (detail-lines-styled state)))
 
@@ -501,7 +502,7 @@
                                  (tasks/view-footer-lines state)))))))
 
 (defn- small-view [state]
-  (let [cursor (tasks/cursor-task state)
+  (let [cursor (browser/cursor-task state)
         picker (:move-task state)
         option (when picker (nth (:options picker) (:cursor picker) nil))]
     (str/join "\n"
@@ -562,31 +563,9 @@
       :else [])))
 
 (defn- list-key->actions [m]
-  (cond
-    (or (msg/key-match? m :escape) (msg/key-match? m "alt+t") (msg/key-match? m "ctrl+c")) [[:tui/quit]]
-    (or (msg/key-match? m "j") (msg/key-match? m :down)) [[:tree/move-cursor 1]]
-    (or (msg/key-match? m "k") (msg/key-match? m :up)) [[:tree/move-cursor -1]]
-    (or (msg/key-match? m :tab) (msg/key-match? m :enter) (msg/key-match? m " ")) [[:tree/toggle-expansion]]
-    (msg/key-match? m "ctrl+d") [[:task-details/scroll 5]]
-    (msg/key-match? m "ctrl+u") [[:task-details/scroll -5]]
-    (msg/key-match? m "shift+right") [[:task/cycle-priority 1]]
-    (msg/key-match? m "shift+left") [[:task/cycle-priority -1]]
-    (or (msg/key-match? m "l") (msg/key-match? m :right)) [[:task/cycle-status 1]]
-    (or (msg/key-match? m "h") (msg/key-match? m :left)) [[:task/cycle-status -1]]
-    (msg/key-match? m "s") [[:task/select]]
-    (msg/key-match? m "m") [[:move-task/start]]
-    (msg/key-match? m "D") [[:task/remove]]
-    (msg/key-match? m "A") [[:task/archive]]
-    (msg/key-match? m "P") [[:task/publish]]
-    (msg/key-match? m "U") [[:task/unpublish]]
-    (msg/key-match? m "n") [[:new-task/start :sibling]]
-    (msg/key-match? m "N") [[:new-task/start :child]]
-    (msg/key-match? m "r") [[:retitle-task/start]]
-    (msg/key-match? m "e") [[:task/edit]]
-    (msg/key-match? m "p") [[:task/plan]]
-    (msg/key-match? m "J") [[:task/open-issues]]
-    (msg/key-match? m "b") [[:board/toggle]]
-    :else []))
+  (if (some #(msg/key-match? m %) [:escape "alt+t" "ctrl+c"])
+    [[:tui/quit]]
+    (or (browser/actions-for-key #(msg/key-match? m %)) [])))
 
 (defn- board-key->actions
   "Keys that differ on the board; the rest keep their list meaning."

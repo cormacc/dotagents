@@ -10,9 +10,9 @@
   `org-tasks.tui.tasks/initial-state` from `ot list --full` rows."
   (:require [babashka.fs :as fs]
             [clojure.string :as str]
+            [org-tasks.browser :as browser]
             [org-tasks.lifecycle :as lifecycle]
-            [org-tasks.task :as task]
-            [org-tasks.tui.tasks :as tasks]))
+            [org-tasks.task :as task]))
 
 (defn home-shortened [path]
   (when path
@@ -36,7 +36,7 @@
         ;; A task without :CUSTOM_ID: has a nil id; it must not match an
         ;; absent selection.
         selected (when-let [id (:selected-id state)] (first (filter #(= id (:id %)) rows)))
-        ancestors (tasks/ancestor-ids rows (:selected-id state))
+        ancestors (browser/ancestor-ids rows (:selected-id state))
         by-id (into {} (map (juxt :id identity)) rows)
         plan-owner (first (filter :importPath (take-while some?
                                                           (iterate #(get by-id (:parentId %)) selected))))]
@@ -44,7 +44,7 @@
      :parent (first (filter #(and (contains? ancestors (:id %))
                                   (not (contains? ancestors (:parentId %)))) rows))
      :plan (:importPath plan-owner)
-     :descendants (filter #(contains? (tasks/ancestor-ids rows (:id %))
+     :descendants (filter #(contains? (browser/ancestor-ids rows (:id %))
                                       (:selected-id state)) rows)}))
 
 (def ^:private completed? #(contains? lifecycle/closed-statuses (:status %)))

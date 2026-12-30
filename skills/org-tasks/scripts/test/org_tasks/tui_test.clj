@@ -4,6 +4,7 @@
             [charm.program :as program]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
+            [org-tasks.browser :as browser]
             [org-tasks.commands.test-util :as test-util]
             [org-tasks.styling :as styling]
             [org-tasks.tui :as tui]
@@ -264,7 +265,7 @@
                 by-id (into {} (map (juxt :id identity)) rows)]
             (is (nil? (:move-task result)))
             (is (= "Task moved." (:message result)))
-            (is (= removal-child-id (tasks/cursor-id result)))
+            (is (= removal-child-id (browser/cursor-id result)))
             (if (= mode :parent)
               (is (= removal-parent-id (:parentId (get by-id removal-child-id))))
               (is (nil? (:parentId (get by-id removal-child-id)))))
@@ -311,13 +312,13 @@
   (let [state (tasks/initial-state sample-result)]
     (is (= "b" (:selected-id state)))
     (is (contains? (:expanded state) "a"))
-    (is (= "b" (:id (tasks/cursor-task state))))))
+    (is (= "b" (:id (browser/cursor-task state))))))
 
 (deftest navigation-collapse-and-scroll-are-pure
   (let [state (tasks/initial-state sample-result)
         update (fn [s key] (first (tui/update-fn {} s (msg/key-press key))))]
-    (is (= "c" (:id (tasks/cursor-task (update state :down)))))
-    (is (= "a" (:id (tasks/cursor-task (update state :up)))))
+    (is (= "c" (:id (browser/cursor-task (update state :down)))))
+    (is (= "a" (:id (browser/cursor-task (update state :up)))))
     (is (not (contains? (:expanded (update (assoc state :cursor 0) :enter)) "a")))
     (let [ctrl-d #(first (tui/update-fn {} % {:type :key-press :key "d" :ctrl true}))
           ctrl-u #(first (tui/update-fn {} % {:type :key-press :key "u" :ctrl true}))
@@ -334,7 +335,7 @@
 
 (deftest rendering-shows-overlay-affordances
   (let [state (assoc (tasks/initial-state sample-result) :cursor 2)
-        line (tui/task-line state (tasks/cursor-task state) 2)]
+        line (tui/task-line state (browser/cursor-task state) 2)]
     (is (str/includes? line ">"))
     (is (str/includes? line "⊠"))
     (is (str/includes? line "J1")))
@@ -353,7 +354,7 @@
           state (assoc (tasks/initial-state {:selectedId nil :rows rows})
                        :color? false :expanded #{"p" "c"})
           indent-of (fn [id]
-                      (let [vis (tasks/visible-tasks state)
+                      (let [vis (browser/visible-tasks state)
                             idx (first (keep-indexed #(when (= id (:id %2)) %1) vis))
                             line (tui/task-line state (nth vis idx) idx)]
                         ;; leading spaces after the 1-char cursor marker column
@@ -387,7 +388,7 @@
         lines (fn [selected-id]
                 (let [state (assoc (tasks/initial-state {:selectedId selected-id :rows rows})
                                    :color? true :cursor 99 :expanded #{"a" "b"})
-                      visible (tasks/visible-tasks state)]
+                      visible (browser/visible-tasks state)]
                   (into {} (map-indexed (fn [i t] [(:id t) (tui/task-line state t i)]) visible))))
         muted? (fn [line text] (str/includes? line (str muted text)))]
     (testing "with a selection"
@@ -518,7 +519,7 @@
           (fs/set-posix-file-permissions editor-script "rwxr-xr-x")
           (let [opts {:root dir :editor editor-script}
                 state (tasks/initial-state (tasks/load-tasks opts))]
-            (is (= "Parent with linked plan" (:summary (tasks/cursor-task state)))
+            (is (= "Parent with linked plan" (:summary (browser/cursor-task state)))
                 "precondition: cursor on the task carrying the plan: import")
             (let [[after _] (tui/update-fn opts state (msg/key-press "p"))
                   invocations (if (fs/exists? log) (slurp log) "")]
@@ -562,7 +563,7 @@
     (testing "navigation flows through nexus dispatch into new state"
       (let [[next-state cmd] (tui/update-fn {} state (msg/key-press :down))]
         (is (nil? cmd))
-        (is (= "c" (:id (tasks/cursor-task next-state))))))
+        (is (= "c" (:id (browser/cursor-task next-state))))))
     (testing "quit returns the program quit command and strips the internal marker"
       (let [[next-state cmd] (tui/update-fn {} state (msg/key-press :escape))]
         (is (= program/quit-cmd cmd))
@@ -595,13 +596,13 @@
 
 (deftest create-opts-delegate-placement-to-ot
   (testing "no cursor row creates a top-level task"
-    (is (= {:summary "Root"} (dispatch/create-opts :sibling nil "Root"))))
+    (is (= {:summary "Root"} (browser/create-opts :sibling nil "Root"))))
   (testing "child hands ot --relative-to/--as child"
     (is (= {:summary "Kid" :relative-to "p1" :as :child}
-           (dispatch/create-opts :child {:id "p1" :local true} "Kid"))))
+           (browser/create-opts :child {:id "p1" :local true} "Kid"))))
   (testing "sibling hands ot --relative-to/--as sibling (ot derives parent/after/source)"
     (is (= {:summary "Sib" :relative-to "c1" :as :sibling}
-           (dispatch/create-opts :sibling {:id "c1" :parentId "p1" :sourcePath "/x/plan.org"} "Sib")))))
+           (browser/create-opts :sibling {:id "c1" :parentId "p1" :sourcePath "/x/plan.org"} "Sib")))))
 
 (defn- feed-keys [opts state msgs]
   (reduce (fn [s m] (first (tui/update-fn opts s m))) state msgs))
@@ -704,9 +705,9 @@
               state (first (tui/update-fn opts
                                           (tasks/initial-state (tasks/load-tasks opts))
                                           (msg/key-press :down)))]
-          (is (= "Beta" (:summary (tasks/cursor-task state))) "precondition: cursor on Beta")
+          (is (= "Beta" (:summary (browser/cursor-task state))) "precondition: cursor on Beta")
           (let [[after _] (tui/update-fn opts state (msg/key-press "s"))]
-            (is (= "Beta" (:summary (tasks/cursor-task after))) "cursor stays on Beta after select")
+            (is (= "Beta" (:summary (browser/cursor-task after))) "cursor stays on Beta after select")
             (is (= "bbbbbbbb-1111-4111-8111-111111111111" (:selected-id after)))))
         (finally (fs/delete-tree dir))))))
 
@@ -740,8 +741,8 @@
         (is (not (str/includes? source removal-child-id)))
         (is (not (str/includes? source (str "task:" removal-child-id))))
         (is (nil? (:remove-confirmation after)))
-        (is (some? (tasks/cursor-task after)) "cursor remains valid after reload")
-        (is (not= removal-child-id (tasks/cursor-id after)))
+        (is (some? (browser/cursor-task after)) "cursor remains valid after reload")
+        (is (not= removal-child-id (browser/cursor-id after)))
         (is (<= 0 (:cursor after) (dec (count (:visible-tasks after)))))
         (is (<= 0 (:tree-scroll after) (:cursor after)) "tree scroll remains valid"))
       (finally (fs/delete-tree dir)))))
@@ -833,7 +834,7 @@
   (feed-keys opts state (map msg/key-press keys)))
 
 (defn- on [state]
-  (:summary (tasks/cursor-task state)))
+  (:summary (browser/cursor-task state)))
 
 (deftest board-toggle-keeps-the-task-and-goes-to-its-top-level-ancestor
   (with-board
@@ -900,7 +901,7 @@
         (is (= (if (= "Delta" first-done) "Epsilon" "Delta") (on after)))
         (let [alone (press opts after "A")]
           (is (= "Archived." (:message alone)))
-          (is (tasks/cursor-task alone) "an emptied column leaves a valid cursor")
+          (is (browser/cursor-task alone) "an emptied column leaves a valid cursor")
           (is (= (:cursor alone) (tasks/top-level-cursor alone))))
         (let [refused (press opts (press opts state "b") "A")]
           (is (not= "Archived." (:message refused)))

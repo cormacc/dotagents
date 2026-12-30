@@ -1,0 +1,41 @@
+{
+  "tasks": [
+    {"id": "a", "summary": "Alpha"},
+    {"id": "b", "parentId": "a", "summary": "Beta"},
+    {"id": "c", "parentId": "b", "summary": "Gamma"},
+    {"id": "d", "parentId": "a", "summary": "Delta"},
+    {"id": "e", "summary": "Epsilon"},
+    {"id": "f", "parentId": "gone", "summary": "Orphan"}
+  ],
+  "scenarios": [
+    {"name": "only what hides the selected task starts expanded", "selected": "c", "keys": [],
+     "visible": ["a", "b", "c", "d", "e", "f"], "cursor": "c", "run": []},
+    {"name": "a list without a selection starts closed, on its first row", "selected": null, "keys": [],
+     "visible": ["a", "e", "f"], "cursor": "a", "run": []},
+    {"name": "the cursor stops at both ends", "selected": null, "keys": ["k", "j", "down", "j", "j", "up"],
+     "visible": ["a", "e", "f"], "cursor": "e", "run": []},
+    {"name": "a parent that closes hides all below it and keeps their state", "selected": "c", "keys": ["k", "k", "enter", " ", "enter"],
+     "visible": ["a", "e", "f"], "cursor": "a", "run": []},
+    {"name": "steps and select are commands for the cursor's task", "selected": "a", "keys": ["l", "h", "shift+right", "s", "j", "s"],
+     "visible": ["a", "e", "f"], "cursor": "e",
+     "run": [["status", {"id": "a", "cycle": "forward"}], ["status", {"id": "a", "cycle": "back"}],
+             ["priority", {"id": "a", "cycle": "forward"}], ["select", {"clear": true}], ["select", {"id": "e"}]]},
+    {"name": "a second D removes, but not after a move of the cursor", "selected": null, "keys": ["D", "j", "D", "D"],
+     "visible": ["a", "e", "f"], "cursor": "e", "previews": ["a", "e"],
+     "run": [["remove", {"id": "e", "yes": true, "prune-blockers": true}]]},
+    {"name": "a new task relates to the cursor's task, and its title is trimmed", "selected": null, "keys": ["N"], "text": " Kid ",
+     "visible": ["a", "e", "f"], "cursor": "a", "run": [["create", {"summary": "Kid", "relative-to": "a", "as": "child"}]]},
+    {"name": "an empty list takes a top-level task", "tasks": [], "selected": null, "keys": ["j", "l", "s", "D", "n"], "text": "First",
+     "visible": [], "cursor": null, "run": [["create", {"summary": "First"}]]},
+    {"name": "an unchanged title is no change", "selected": null, "keys": ["r"], "text": "Alpha",
+     "visible": ["a", "e", "f"], "cursor": "a", "run": []},
+    {"name": "a reveal opens the parents", "selected": null, "keys": ["j"], "reveal": "c",
+     "visible": ["a", "b", "c", "d", "e", "f"], "cursor": "c", "run": []},
+    {"name": "a read keeps the cursor on its task", "selected": null, "keys": ["j", "j"], "without": "e",
+     "visible": ["a", "f"], "cursor": "f", "run": []},
+    {"name": "the cursor of a task that is gone keeps its place", "selected": null, "keys": ["j"], "without": "e",
+     "visible": ["a", "f"], "cursor": "f", "run": []},
+    {"name": "a place past the new end is the last row", "selected": null, "keys": ["j", "j"], "without": "f",
+     "visible": ["a", "e"], "cursor": "e", "run": []}
+  ]
+}

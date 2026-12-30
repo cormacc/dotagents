@@ -5,6 +5,7 @@
             [charm.program :as program]
             [clojure.string :as str]
             [clojure.test :refer [deftest is]]
+            [org-tasks.browser :as browser]
             [org-tasks.loader :as loader]
             [org-tasks.root :as root]
             [org-tasks.tui :as tui]
@@ -355,7 +356,7 @@
         (let [s (assoc (initial opts) :width width :height height)
               moved (keypress opts s :down)
               rendered (tui/view moved)]
-          (is (= other-id (tasks/cursor-id moved)))
+          (is (= other-id (browser/cursor-id moved)))
           (is (not (str/blank? rendered)))
           (is (<= (count (str/split-lines rendered)) height))
           (is (every? #(<= (count %) width) (str/split-lines rendered)))

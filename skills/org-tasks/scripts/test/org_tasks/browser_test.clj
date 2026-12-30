@@ -1,0 +1,46 @@
+(ns org-tasks.browser-test
+  "Runs the scenarios that `herdr-app/tests/org-tasks-browser.test.mjs` runs on the
+  Squint output, so both hosts have the same browser."
+  (:require [cheshire.core :as json]
+            [clojure.java.io :as io]
+            [clojure.test :refer [deftest is testing]]
+            [clojure.walk :as walk]
+            [nexus.core :as nexus]
+            [org-tasks.browser :as browser]))
+
+(def ^:private effects
+  {:state/assoc (fn [_ {:keys [!state]} & kvs] (swap! !state merge (apply hash-map kvs)))
+   :tree/scroll-to-cursor (fn [& _])
+   :command/run (fn [_ {:keys [!run]} cmd opts _] (swap! !run conj [cmd opts]))
+   :remove/preview (fn [_ {:keys [!state !previews]} id]
+                     (swap! !previews conj id)
+                     (swap! !state assoc :remove-confirmation {:task-id id}))})
+
+(defn- run [{:keys [tasks selected text reveal without] ks :keys}]
+  (let [system {:!state (atom (browser/open-tasks {} tasks selected)) :!run (atom []) :!previews (atom [])}
+        dispatch! #(nexus/dispatch {:nexus/system->state (comp deref :!state)
+                                    :nexus/effects effects
+                                    :nexus/actions browser/actions}
+                                   system {} %)]
+    (doseq [k ks] (dispatch! (browser/actions-for-key #(= k %))))
+    (when text
+      (dispatch! [[:state/assoc :new-task (assoc (:new-task @(:!state system)) :input text)]
+                  [:new-task/submit]]))
+    (when reveal (dispatch! (browser/reveal-task @(:!state system) reveal)))
+    (when without
+      (swap! (:!state system) browser/reload-tasks (vec (remove #(= without (:id %)) tasks)) nil))
+    (let [state @(:!state system)]
+      {:visible (mapv :id (:visible-tasks state))
+       :cursor (browser/cursor-id state)
+       :previews @(:!previews system)
+       :run (walk/postwalk #(if (keyword? %) (name %) %) @(:!run system))})))
+
+(deftest scenarios
+  (let [{:keys [tasks scenarios]} (json/parse-stream (io/reader "skills/org-tasks/scripts/test/fixtures/browser/scenarios.json") true)]
+    (is (seq scenarios))
+    (doseq [scenario scenarios]
+      (testing (:name scenario)
+        (is (= (-> {:previews []}
+                   (merge (select-keys scenario [:visible :cursor :previews]))
+                   (assoc :run (walk/stringify-keys (:run scenario))))
+               (run (merge {:tasks tasks} scenario))))))))
