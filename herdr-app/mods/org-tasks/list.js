@@ -9,7 +9,7 @@ import { runOt } from "./ot.js";
 import { closePopover } from "./popover.js";
 import { parse } from "./state.js";
 import { ASKED } from "./store.js";
-import { adoptRows, keyName, linkTarget, removalText, reveal, visibleRows } from "./tree-state.js";
+import { adoptRows, keyName, removalText, reveal, visibleRows } from "./tree-state.js";
 
 // The keys of `ot tui`.
 const KEYS = {
@@ -263,13 +263,9 @@ export class List {
     });
   }
 
-  openLink(cx, url) {
-    this.open(cx, url.startsWith("file:") ? linkTarget(url) : url);
-  }
-
   open(cx, url) {
     const [, scheme, rest] = /^(task|file):(.*)$/s.exec(url) ?? [];
-    if (scheme === "file") return this.edit(cx, ["--file", rest]);
+    if (scheme === "file") return this.edit(cx, ["--file", decodeURIComponent(rest)]);
     if (scheme === "task") {
       const row = this.state.model?.rows.find(r => r.id === rest);
       if (row) return this.goTo(cx, row.key);

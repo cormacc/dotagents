@@ -51,6 +51,3 @@ export function removalText({ subtree, uncheckedCriteria, inboundBlockers }) {
           inboundBlockers.length && count(inboundBlockers.length, "blocker of another task", "blockers of other tasks")]
     .filter(Boolean).join(", ");
 }
-
-// A path or URL of a Markdown link as it was before `ot` wrote it between `<` and `>`.
-export const linkTarget = url => url.replace(/%(?:20|09|0A|0D|3C|3E)/g, decodeURIComponent);

@@ -66,7 +66,7 @@ function detailsView(t, state, list) {
     .when(row.markdown !== "", el => el.child(div().flex_none().w_full().pt(8).border_t(1).border_color(t.border).text_size(12.5).text_color(t.foreground)
       .on_mouse_up("left", (_e, cx) => list.endRead(cx))
       .child(TextView.markdown(`body-${row.key}`, row.markdown).selectable(true).raw_html(false)
-        .on_selection_change(s => list.markText(s)).on_link_click((url, cx) => list.openLink(cx, url)))));
+        .on_selection_change(s => list.markText(s)).on_link_click((url, cx) => list.open(cx, url)))));
 }
 
 function footView(t, { prompt, confirm, moving }, list) {
