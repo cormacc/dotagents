@@ -49,6 +49,8 @@ The details show, in one scrolling area: the title at 15 px, which wraps; the st
 - Every change goes through the queue of the board: one =ot= at a time for each project, with =--root=, and a notification when =ot= refuses. A change of a row with an unfinished command does nothing, except that status and priority steps queue. All copies of the mod share the queue and the unfinished commands, and a change outlives the popover that made it.
 - A click or a key acts on the project and the task that the view shows, not on what a reload has just brought. What follows a command, such as the editor after a new plan, stays on the command's project.
 - The confirmation of a removal belongs to one task and its present subtree. The cursor's move, a collapse, another view or project, and a reload that changes the subtree cancel it. A reload without a change does not, because a remote project reloads every 5 seconds.
+- A prompt and a move keep the task that they were opened for. While the last read of the project failed, no command runs. When following changes the project, what the foot row asks ends, and the keyboard stays with the terminal.
+- When an outside change puts the cursor's task under a collapsed one, its parents expand.
 - A command on a task without an id, or with the id of another task, gives a notification.
 - A held key repeats only a move or a scroll.
 - A click in the body leaves the keyboard with the list, unless it selects text, which the copy key needs.
