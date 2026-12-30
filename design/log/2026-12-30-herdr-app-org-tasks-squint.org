@@ -55,7 +55,8 @@ Squint compiles `herdr-app/src` to one tracked module. Replicant reconciles the 
 - The app gives a task, a timer, an `exec` or a new `View` to the `View` whose code runs, not to the `cx` that makes it, and ends it with that `View`. Work that a card's event starts directly is lost when the card goes. `herdr.clj.core` queues it for a timer of the mod's own `View`, and the tests' app has the same ownership.
 - Compare an absent value with care: Squint keeps `undefined` and nil apart in `=`, so the `(or x nil)` forms are needed.
 - The app sends a mod command only to copies whose block shows, so the button opens a hidden widget.
-- Nexus looks for placeholders in all action data. `:project/loaded` marks the model with `:nexus/skip-interpolation`.
+- Nexus looks for placeholders in all action data, and a task tag such as `hasOwnProperty` can look like one. `:project/loaded` marks the model with `:nexus/skip-interpolation`, and a card event carries only the id, summary and project.
+- What `render` saw can be old when its update runs. `Mod.refresh` therefore reads the environment again before the `:sync` actions; without that, a hide and a show between the two left the board empty.
 
 ** Risks
 - Replicant and Nexus releases can use Clojure features that Squint lacks. Mitigation: the versions are pinned, and the behaviour tests run on the compiled module.
@@ -67,13 +68,14 @@ Squint compiles `herdr-app/src` to one tracked module. Replicant reconciles the 
 - The tests load the compiled `main.js`. It exports `model` for them; the app uses only the default export.
 
 * Validation
-- Script time for each pointer move over the board, in Herdr app 0.1.21 under Xvfb on `strix`. The rows for 32 and 108 cards are one round of the final code; the row for 308 cards is the mean of two rounds before the updates moved to a timer of the mod's own `View`, which adds about 1 ms:
+- Script time for each pointer move over the board, in Herdr app 0.1.21 under Xvfb on `strix`. Medians of three alternated rounds, after two rounds of review:
   | Cards | JavaScript, hover | JavaScript, drag | ClojureScript, hover | ClojureScript, drag |
   |---|---|---|---|---|
-  | 32 | 1.4 ms | 1.9 ms | 8.4 ms | 9.7 ms |
-  | 108 | 3.3 ms | 4.5 ms | 12.5 ms | 15.0 ms |
-  | 308 | 8.2 ms | 10.9 ms | 21.6 ms | 24.6 ms |
-  - Almost all of the ClojureScript time finds what changed: the hiccup, the diff and the layout check.
+  | 32 | 1.6 ms | 1.8 ms | 6.5 ms | 6.0 ms |
+  | 108 | 3.5 ms | 4.0 ms | 7.8 ms | 7.3 ms |
+  | 308 | 8.4 ms | 9.5 ms | 11.6 ms | 9.6 ms |
+  - Before the reviews, the ClojureScript took 8.4 and 9.7 ms, 12.5 and 15.0 ms, and 21.6 and 24.6 ms. The savings are one environment object while the app says the same, which each `memo` compares at once; layout actions that run only when their inputs changed; and one read of the environment for a `render` and its update.
+- Random sequences of drags, writes, hides, focus changes and outside edits, with timers and results in any order, ended in the state of a fake `ot`. The exception is an outside edit between a read and the start of its watch, which shows after the 30-second fallback.
 - 1500 random sequences of states drew the same as a full draw, and left no nested `View` behind.
 - The JavaScript and the compiled mod ran in turn in Herdr app 0.1.21 under Xvfb. After the timer fix, both showed the new view within the first half second for most of 8 toggles, and within a second for all.
 - The app also ran with the widget hidden and with a raised priority, after the review fixes.
