@@ -192,6 +192,25 @@ gitlab-cli-skills: these examples fail on glab 1.138.0, and upstream =main= at 2
 
 convert-documents-to-markdown (firecrawl/anydoc): the skill tells the agent to rerun with =--ocr hosted=, which uploads the document to Firecrawl, without a consent step. Ask for: "Ask the user before you use it."
 
+** STARTED Add kanban board to org-tasks :org_tasks:herdr_app:
+:PROPERTIES:
+:CUSTOM_ID: 9cdc958c-de2c-400a-9a07-5fde4ecf1468
+:CREATED: [2026-12-30 Wed 11:42]
+:STARTED: [2026-12-30 Wed 11:53]
+:END:
+:LOGBOOK:
+- Created [2026-12-30 Wed 11:42]
+- State "STARTED" from "TODO" [2026-12-30 Wed 11:53]
+:END:
+#+IMPORT: [[plan:2026-12-30-org-tasks-kanban-board.org]]
+Show the task graph as a kanban board, in the terminal and in the Herdr app. The `ot` CLI owns the board logic; the herdr-app mod is a thin UI layer on it, as the `org-tasks` widget is on `ot compact --format json`.
+
+Scope:
+- `ot` board model :: columns, their order, card content, filtering and permitted moves live in the CLI, with a machine-readable form (`--format json`) documented in [[file:skills/org-tasks/scripts/docs/contract.md]]. Status changes go through the existing `ot status` path.
+- `ot` kanban view :: an interactive board in the CLI, built on the same model.
+- `ot` dependency update :: update the CLI dependencies as part of this work: charm.clj (pinned at 0.2.71; Clojars had 0.2.126 on 2026-12-30), bling and nexus. Each version is pinned in `skills/org-tasks/scripts/ot` and in the root `bb.edn` and `deps.edn`; keep the three equal.
+- herdr-app kanban widget :: a board that can be pinned at the top right of the tab bar, with Files and Changes. It renders the `ot` model and calls `ot` for each change, and holds no task logic. Reuse the project-following, pinning and remote-machine behaviour of `herdr-app/mods/org-tasks/`.
+
 * Fixes
 ** TODO Fix: /mcp login sign-in URL does not copy to the clipboard from herdr-app on macOS to xps15 :herdr:
 :PROPERTIES:

@@ -1,0 +1,157 @@
+#+TITLE: Add kanban board to org-tasks
+#+DATE: 2026-12-30 Wed
+#+PARENT: [[task:9cdc958c-de2c-400a-9a07-5fde4ecf1468][Add kanban board to org-tasks]]
+#+SETUPFILE: ../../TASKS.setup.org
+#+SESSION: pi:01a2c6bc-551d-73f0-860b-174923fc1ff7 strix [2026-12-30 Wed 11:36]
+#+STATUS: Active
+#+SPEC: [[proj:skills/org-tasks/scripts/docs/contract.md]]
+#+SPEC: [[proj:skills/org-tasks/scripts/docs/boundary.md]]
+#+SPEC: [[proj:skills/org-tasks/references/ot-cli.md]]
+#+SPEC: [[proj:herdr-app/README.md]]
+
+* Intent
+Show the top-level tasks of a project as a kanban board, in the terminal and in the Herdr app, so that the state of the work is visible at a glance and a task can change state or be archived in place. `ot` owns every board decision; the herdr-app mod only draws the board and sends `ot` commands.
+
+* Summary
+*Level:* production · *Tests:* thorough · *Docs:* README
+
+`ot board` emits one board model. `ot tui` renders it as a second view of the same task state, and the `org-tasks` mod draws it as a docked, drag-and-drop board that a button in the tab row opens.
+
+** Scope
+*** In scope
+- `ot board`: the board model, as JSON and text.
+- A board view in `ot tui`; the list stays the default.
+- A board and a tab-row button in the `org-tasks` herdr-app mod, with mouse drag and drop.
+- Change status and archive from both boards.
+- Update charm.clj and nexus. bling 0.10.0 is the latest release on Clojars at 2026-12-30.
+*** Out of scope
+- Archived tasks on the board.
+- Cards for subtasks and plan tasks.
+- Manual card order, WIP limits, swimlanes, filters and column configuration.
+- Mouse input in the terminal board.
+- A board in the Pi overlay: it adds no new mutation, so the parity rule in `skills/org-tasks/scripts/AGENTS.md` is met.
+
+** Acceptance
+*** Core functionality
+- [ ] `ot board --format json` returns the model in `** Board model`.
+- [ ] The columns are TODO, STARTED, WAITING, DONE and CANCELLED, in that order, also when empty.
+- [ ] Each top-level task is one card; no other task is a card.
+- [ ] A card with descendants shows `<done>/<total>`; a card without descendants shows no progress.
+- [ ] `ot tui` opens in the list view.
+- [ ] One key switches `ot tui` between list and board, and keeps the current task.
+- [ ] The terminal board moves a card to the adjacent column.
+- [ ] The terminal board archives a card.
+- [ ] A tab-row button to the right of Files and Changes shows and hides the herdr-app board.
+- [ ] Dragging a card to another column with the mouse runs `ot status <id> <STATUS>`.
+- [ ] An archivable card can be archived from the herdr-app board with the mouse.
+- [ ] charm.clj and nexus are at the same version in `bb.edn`, `deps.edn` and `skills/org-tasks/scripts/ot`.
+*** Edge cases
+- [ ] A drop on the card's own column runs no command.
+- [ ] A release outside every column cancels the drag.
+- [ ] A refused `ot` command shows its error, and the board returns to the state on disk.
+- [ ] The herdr-app board works for a project on another machine.
+- [ ] A hidden herdr-app board runs no `ot` command.
+*** Anti-criteria
+- [ ] Must not: hold a status list, card order, progress rule or archive rule in the mod.
+- [ ] Must not: add a second selection dialog when the board and the task widget are both shown.
+- [ ] Must not: copy or patch a shipped Herdr app mod.
+
+** Board model
+#+begin_src json
+{"title": "Board :: ~/project", "root": "/abs/project", "folder": "~/project", "memory": true,
+ "selectedId": "uuid or null", "total": 16,
+ "columns": [{"status": "TODO", "count": 15,
+              "cards": [{"id": "uuid", "idPrefix": "9cdc958c", "status": "TODO", "summary": "...",
+                         "priority": "A or null", "tags": ["herdr"],
+                         "progress": {"done": 3, "total": 15}, "progressText": "3/15",
+                         "selected": false, "local": false, "blocked": false, "archivable": false}]}],
+ "files": ["/abs/project/TASKS.org"]}
+#+end_src
+- `progress` and `progressText` are null without descendants. `total` counts all descendants, including plan tasks from the linked record, and `done` counts DONE and CANCELLED, as in `ot compact`.
+- `blocked` is true when an open task has an unresolved blocker, by `org-tasks.readiness`.
+- `archivable` is true when `ot archive` accepts the task: closed, and not local.
+- `root`, `folder`, `memory` and `files` have the meaning that they have in `ot compact`.
+
+** Decisions
+- Top-level tasks are the cards, DONE and CANCELLED are shown, archived tasks are not, and the terminal board is a mode of `ot tui` with the list as default. (settled: user-directed)
+- The herdr-app board is a docked block beside the panes, opened by its own button in the tab row :: The shipped `sheet-tabs` mod draws only the Files and Changes buttons, by name, and their panel opens 368 px wide, which is too narrow for five columns. A separate block needs no fork, resizes with the mouse and stays open beside a terminal. Mods support an in-app drag with `on_mouse_down`, `on_window_mouse_move` and `on_window_mouse_up` (app v0.1.21, `defaults/AGENTS.md`).
+  Rejected:
+  - A clone of `sheet-tabs` with a third button: it stops receiving app updates.
+  - A tab or a dialog: a tab hides the terminals, and a dialog blocks them.
+- The board and its button are parts of the `org-tasks` mod, chosen by the layout prop `part`, as in the shipped `sheet-side` :: They share the project-following, pin, watch and remote code. `herdr-app check` refuses a module outside the mod's folder, so a second mod would need copies and another Home Manager link.
+- Cards are ordered by priority, A first and unset last, then by file order. Closed columns show the most recently closed card first :: Open columns answer "what is next", closed columns answer "what just finished".
+- Each column header shows its card count. A card shows its title first, then priority, tags, progress and a blocked mark. A move is possible without a mouse, in the terminal board :: These follow the Kanban Guide, Azure Boards and WCAG guidance on movable items.
+- Archiving needs no confirmation in either board :: The list view already archives on one key, and `ot unarchive` reverses it.
+- In the terminal board, `h`/`l` move between columns and `H`/`L` move the card :: The same split as JosephFerano/kanban-tui. Status does not wrap from CANCELLED to TODO, because a board has edges.
+
+** Risks
+- On Linux and Windows with client-drawn window buttons, `sheet-tabs` draws them at its own right edge, so the board button is to the right of Close. Accepted: the alternative is a fork of `sheet-tabs`.
+- charm.clj jumps from 0.2.71 to 0.2.126, and `org-tasks.tui` redefines `charm.render.core/create-renderer`. Mitigation: check the TUI in a real terminal, not only in tests.
+- Offline mod tests use a fake UI. Mitigation: load the mod in the real app where the host allows it, and list what stays unchecked.
+
+* Plan
+** TODO Update charm.clj and nexus :org_tasks:
+:PROPERTIES:
+:CUSTOM_ID: 7f20b63b-aa95-4869-8433-6de7a90fbfbc
+:CREATED: [2026-12-30 Wed 11:53]
+:END:
+:LOGBOOK:
+- Created [2026-12-30 Wed 11:53]
+:END:
+Acceptance criteria:
+- charm.clj is 0.2.126 and nexus is 2026.08.1 in `bb.edn`, `deps.edn` and `skills/org-tasks/scripts/ot`.
+- `bb test-clojure` passes.
+- `ot tui` starts, redraws after a resize, and quits cleanly in a real terminal.
+
+** TODO Add the ot board model and command :org_tasks:
+:PROPERTIES:
+:CUSTOM_ID: 67798935-bf99-45e9-86b8-a8e34ef5ad79
+:CREATED: [2026-12-30 Wed 11:53]
+:BLOCKED-BY: task:7f20b63b-aa95-4869-8433-6de7a90fbfbc
+:END:
+:LOGBOOK:
+- Created [2026-12-30 Wed 11:53]
+:END:
+Acceptance criteria:
+- `ot board --format json` returns the model in the record section "Board model", with tests for column order, card order, progress, blocked and archivable.
+- `ot board` text output lists each column with its count and cards.
+- `skills/org-tasks/scripts/docs/contract.md`, `skills/org-tasks/scripts/docs/boundary.md` and `skills/org-tasks/references/ot-cli.md` describe it.
+
+Pattern: `skills/org-tasks/scripts/src/org_tasks/compact.clj` and `skills/org-tasks/scripts/src/org_tasks/commands/view.clj`.
+
+** TODO Add a board view to ot tui :org_tasks:
+:PROPERTIES:
+:CUSTOM_ID: 06f1854f-925b-4ad2-b369-1be516da7c0f
+:CREATED: [2026-12-30 Wed 11:53]
+:BLOCKED-BY: task:67798935-bf99-45e9-86b8-a8e34ef5ad79
+:END:
+:LOGBOOK:
+- Created [2026-12-30 Wed 11:53]
+:END:
+Acceptance criteria:
+- `b` switches between list and board, and keeps the current task; from a subtask, the board goes to its top-level task.
+- `h`/`l` and the arrows move between columns, `j`/`k` within a column, `H`/`L` move the card one column without wrapping, and `A` archives it.
+- The other task keys of the list view act on the current card.
+- Columns that do not fit scroll sideways, with a visible sign that more exist; a long column scrolls and keeps the current card visible.
+- Must not: change the list, compact or embedded views.
+
+** TODO Add the board and its button to the org-tasks mod :herdr_app:
+:PROPERTIES:
+:CUSTOM_ID: 1c71efee-ce0e-47c3-80ba-57f31baad56e
+:CREATED: [2026-12-30 Wed 11:53]
+:BLOCKED-BY: task:67798935-bf99-45e9-86b8-a8e34ef5ad79
+:END:
+:LOGBOOK:
+- Created [2026-12-30 Wed 11:53]
+:END:
+Acceptance criteria:
+- The layout prop `part` selects `board`, `button` or, by default, the present task widget.
+- `scripts/herdr-app-layout.bb` places the button at the right of the tab row and the hidden board between the panes and the Files/Changes panel.
+- A card can be dragged to another column, and an archivable card can be archived with the mouse.
+- The board follows, pins and watches a project as the task widget does, with one implementation of that logic.
+- The palette and both key tables can show and hide the board.
+- `bb scripts/test-herdr-app.bb` and `bb scripts/test-herdr-app-layout.bb` cover the drag, cancel, refused-command, remote and hidden cases.
+
+* Implementation
+
+* Open questions
