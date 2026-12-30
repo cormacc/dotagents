@@ -82,7 +82,7 @@
          :on {:mouse-down [[:event/stop]] :click [action]}}
    label])
 
-(defn- draw-card [{:keys [id summary priority tags] :as card} theme faded controls]
+(defn- draw-card [{:keys [id summary priority tags] :as card} theme project faded controls]
   ;; No `:replicant/key`: Replicant 2026.07.1 keeps the old content of a keyed
   ;; node that moves and changes in one update, as a card does that gets a
   ;; higher priority, and it does not end on a repeated key.
@@ -90,7 +90,7 @@
             :bg (:surface theme) :border 1
             :border-color (if (:selected card) (:accent theme) (:border theme))
             :opacity (when faded 0.5)
-            :on {:mouse-down [[:card/press card [:event/pointer]]]
+            :on {:mouse-down [[:card/press {:id id :summary summary :project project} [:event/pointer]]]
                  :hover [[:card/hover id [:event/value]]]}}
    [:div {:id (str "title-" id) :w-full true :line-height (str title-line "px")
           :max-h (* title-line title-lines) :overflow-hidden true
@@ -104,28 +104,28 @@
     (when (:blocked card) [:div {:flex-none true :text-color (:blocked theme)} "blocked"])
     (when controls [:div {:flex-1 true}])
     (when (and controls (not (:selected card)))
-      (control theme (str "select-" id) "Select" [:card/select card]))
+      (control theme (str "select-" id) "Select" [:card/select {:id id :summary summary :project project}]))
     (when (and controls (:archivable card))
-      (control theme (str "archive-" id) "Archive" [:card/archive card]))]])
+      (control theme (str "archive-" id) "Archive" [:card/archive {:id id :summary summary :project project}]))]])
 
 ;; A move of the pointer changes one or two cards, so the others keep their hiccup.
 (def ^:private card-hiccup (core/memo draw-card))
 
-(defn- card-view [theme {:keys [drag hovered] :as state} {:keys [id] :as card}]
+(defn- card-view [theme project {:keys [drag hovered] :as state} {:keys [id] :as card}]
   (let [busy (some? (m/write-of state id))
         dragging (some? (:at drag))]
-    (card-hiccup card theme
+    (card-hiccup card theme project
                  (or busy (and dragging (= id (:id drag))))
                  (boolean (and id (= id hovered) (not busy) (not dragging))))))
 
-(defn- column-view [theme {:keys [drag] :as state} width {:keys [status cards]}]
+(defn- column-view [theme project {:keys [drag] :as state} width {:keys [status cards]}]
   [:v-flex {:view true :id (str "column-" status) :flex-none true :w width :h-full true
             :bg (when (= status (:over drag)) (:selected theme))}
    [:h-flex {:flex-none true :h 28 :px 10 :gap 6 :items-center true :text-size 11.5 :font-medium true}
     [:div {:text-color (m/status-colour theme status)} status]
     [:div {:text-color (:muted theme)} (str (count cards))]]
    [:v-flex {:id (str "cards-" status) :flex-1 true :min-h 0 :px 6 :pb 8 :gap 6 :scroll-y {:mode "hover"}}
-    (map #(card-view theme state %) cards)]])
+    (map #(card-view theme project state %) cards)]])
 
 (defn- board-title [{:keys [theme] :as env} {:keys [model pin machine] :as state}]
   [:h-flex {:flex-none true :h m/title-height :px 10 :gap 8 :items-center true :text-size 11.5
@@ -172,7 +172,7 @@
        [:div {:px 10 :text-color (:muted theme)} message]
        [:div {:id "org-kanban-columns" :flex-1 true :min-h 0 :w-full true :scroll-x {:handle scroll}}
         [:h-flex {:h-full true :items-stretch true}
-         (map #(column-view theme state width %) columns)]])
+         (map #(column-view theme (m/project-id state) state width %) columns)]])
      (when archive
        [:h-flex {:id "org-kanban-archive" :flex-none true :h m/archive-height :w-full true
                  :items-center true :justify-center true :border-t 1 :border-color (:border theme)

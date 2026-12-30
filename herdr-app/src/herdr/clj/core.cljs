@@ -15,7 +15,8 @@
   - `:view`, a function of the environment, the state and the system to hiccup;
   - `:drawn-state`, a function that drops the state that the view does not use, so
     that a change of it draws nothing;
-  - `:sync`, actions that run before each update;
+  - `:sync`, `{:keys :actions}`: the actions run before an update when the environment
+    or one of these keys of the state has another value than after their last run;
   - `:timers`, pairs of ms and actions, and `:commands`, a map of command to actions.
 
   In the hiccup:
@@ -377,6 +378,8 @@
   (field system)
   (field tree)
   (field drawn)
+  (field synced)
+  (field seen)
   (field own-cx)
   (field wanted)
   (field scheduled)
@@ -442,14 +445,28 @@
   (environment [_]
     (merge (environment) (when-let [more (:environment mod-spec)] (more))))
 
+  ;; The app gives new objects at each call; the same one as before compares at once,
+  ;; also in each `memo` of the view.
+  (observe [this]
+    (let [env (.environment this)]
+      (if (= env (first drawn)) (first drawn) env)))
+
   ;; Never from `render`: the app refuses a new View there, and stops a `render`
   ;; after 50 ms, but other calls after 500 ms.
   (refresh [this cx]
-    (let [now (.environment this)
-          ;; The app gives new objects at each call; the same one as before
-          ;; compares at once in each `memo` of the view.
-          env (if (= now (first drawn)) (first drawn) now)]
-      (when-let [actions (:sync mod-spec)] (.run this cx actions))
+    (let [{:keys [keys actions]} (:sync mod-spec)
+          inputs (fn [env] [env (select-keys @(:state system) keys)])
+          before (or seen (.observe this))
+          sync? (and actions (not= (inputs before) synced))
+          ;; The actions read the app as it is at this moment, which can differ from
+          ;; what `render` saw.
+          env (if sync? (.observe this) before)]
+      (set! seen nil)
+      (when sync?
+        (.run this cx actions)
+        ;; What the actions left, so that a key that returns to its old value is a
+        ;; change.
+        (set! synced (inputs env)))
       (let [state ((or (:drawn-state mod-spec) identity) @(:state system))]
         (when (not= [env state] drawn)
           (set! drawn [env state])
@@ -465,6 +482,8 @@
 
   (render [this cx]
     ;; The app renders again only for what a render read, so read it all here.
-    (let [env (.environment this)]
-      (when (or wanted (not= env (first drawn))) (.schedule this cx)))
+    (let [env (.observe this)]
+      (when (or wanted (not (identical? env (first drawn))))
+        (set! seen env)
+        (.schedule this cx)))
     (element tree)))

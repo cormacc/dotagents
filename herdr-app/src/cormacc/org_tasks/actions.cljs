@@ -28,19 +28,24 @@
 ;; Project
 
 (defn when-awake
-  "ACTIONS if this copy may run a command, else a note for `catch-up`. The app keeps
-  a hidden copy running, so a copy that is not live also drops its watch."
+  "ACTIONS if this copy may read the tasks, else a note for `catch-up`; a run in
+  flight can be older than what this copy misses. The app keeps a hidden copy running
+  but gives it no pointer event, so a drag ends, and a copy that is not live also
+  drops its watch."
   [state & then]
   (if (shown? state)
     then
-    (actions [:state/merge {:missed true}]
+    (actions [:state/merge {:missed true :busy nil :drag nil :hovered nil}]
              (when-not (live? state) [:watch/stop]))))
 
 (defn catch-up [{:keys [missed] :as state}]
   (when (and missed (shown? state))
     [[:state/merge {:missed false}] [:project/follow] [:project/load-idle]]))
 
-(defn load-project [{:keys [dir machine pin request expanded]}]
+(defn load-project
+  "A run in flight cannot install after this: it can be older than what asks for the
+  load."
+  [{:keys [dir machine pin request expanded]}]
   (when dir
     (let [request (inc request)]
       [[:state/merge {:request request :busy request}]
@@ -49,13 +54,6 @@
 
 (defn load-idle [{:keys [busy]}]
   (when (nil? busy) [[:project/load]]))
-
-(defn reload
-  "A write ended. A run that started before it can have the old state, also when
-  this copy is hidden and loads only later."
-  [{:keys [request]}]
-  [[:state/merge {:request (inc request) :busy nil}]
-   [:project/when-awake [:project/load]]])
 
 (defn refresh-local
   "A fallback for edits that a watch misses, such as a replaced folder."
@@ -68,8 +66,8 @@
   [{:keys [machine]}]
   (when machine [[:project/load-idle]]))
 
-(defn loaded [{:keys [machine generation watched writes busy drag] :as state} {:keys [request pin result]}]
-  ;; Whatever supersedes a run also takes its place in `:busy`.
+(defn loaded [{:keys [machine watched writes busy drag] :as state} {:keys [request pin result]}]
+  ;; A later run, a focus change or a write supersedes this result.
   (when (= request busy)
     (let [{:keys [model reason]} (m/parse result pin)
           ;; `ot` resolves the project root upwards from the pane's folder.
@@ -85,10 +83,10 @@
                               :writes (into {} (remove (fn [[_ w]] (:done w)) writes))
                               ;; The same pane folder can resolve to another root,
                               ;; whose cards can have the same ids.
-                              :drag (when (= (:key drag) (m/write-key (assoc state :model model) (:id drag))) drag)}
+                              :drag (when (= (:project drag) (m/project-id (assoc state :model model))) drag)}
                        (not live) (assoc :missed true))]
        (when (and live (not machine) root (not= root watched))
-         [:watch/start root generation])))))
+         [:watch/start root])))))
 
 (defn follow
   "Read the focus again, only while it owns the project's identity."
@@ -99,11 +97,9 @@
       (actions [:state/merge memo]
                (when switch? [:project/switch p])))))
 
-(defn switch [{:keys [request generation]} {:keys [dir machine reason]}]
+(defn switch [_ {:keys [dir machine reason]}]
   (actions
-   ;; A new request number also invalidates a run when the new state has no
-   ;; folder and starts none.
-   [:state/merge {:request (inc request) :generation (inc generation) :busy nil
+   [:state/merge {:busy nil
                   :dir (or dir nil) :machine (or machine nil) :reason (or reason nil) :model nil
                   :drag nil :hovered nil}]
    [:watch/stop]
@@ -117,8 +113,8 @@
       [[:state/merge {:pin pin :candidate nil :source (m/focus-source (:focus host))}]
        [:project/switch (if pin {:dir (:root pin) :machine (:machine pin)} (focused-project state))]])))
 
-(defn start-watch [_ root generation]
-  [[:watch/stop] [:state/merge {:watched root}] [:watch/run root generation]])
+(defn start-watch [_ root]
+  [[:watch/stop] [:state/merge {:watched root}] [:watch/run root]])
 
 (defn stop-watch
   "The app has at most 64 folder watches for all mods."
@@ -138,25 +134,18 @@
   [dir machine pin]
   [[:tui/open (into ["tui"] (when pin ["--root" (:root pin)])) dir machine]])
 
-(defn select [{:keys [dir machine pin reason generation request selection-request]}]
+(defn select [{:keys [dir machine pin reason]}]
   (cond
     (nil? dir) [(toast "info" (or reason "No project"))]
-    ;; Pinned memory can disappear between refreshes, so check it again. The check
-    ;; notes the display's request number but does not supersede a run in flight.
-    pin (let [n (inc selection-request)]
-          [[:state/merge {:selection-request n}]
-           [:ot/check {:args compact-args :dir dir :machine machine :pin pin
-                       :generation generation :request request :selection n}]])
+    ;; Pinned memory can disappear between refreshes, so check it again.
+    pin [[:ot/check {:args compact-args :dir dir :machine machine :pin pin}]]
     :else (open-tui dir machine nil)))
 
-(defn selection-checked [state {:keys [dir machine pin generation request selection result]}]
-  (when (= generation (:generation state))
+(defn selection-checked [state {:keys [dir machine pin result]}]
+  (when (= pin (:pin state))
     (if-let [reason (:reason (m/parse result pin))]
-      (actions
-       ;; Newer display runs and checks own the later display state.
-       (when (and (= request (:request state)) (= selection (:selection-request state)))
-         [:state/merge {:model nil :reason reason}])
-       (toast "info" (str "Cannot select pinned tasks: " reason)))
+      [(toast "info" (str "Cannot select pinned tasks: " reason))
+       [:project/when-awake [:project/load]]]
       (open-tui dir machine pin))))
 
 ;; Block size and mode
@@ -207,7 +196,7 @@
 (defn adopt-size
   "Follow the size that the layout has for the block, which a click, a key, a drag of
   the border or a restart sets."
-  [{:keys [expanded px settled request host] :as state}]
+  [{:keys [expanded px settled host] :as state}]
   (let [{:keys [layout block]} host
         now (m/expanded? layout block)
         layout-px (-> (core/find-node layout block) :size :px)]
@@ -215,7 +204,7 @@
       (not= now expanded)
       ;; Each mode has its own `ot` command, so the model of the other one goes.
       [[:state/merge {:expanded now :settled false :drag nil :hovered nil
-                      :request (inc request) :busy nil :model nil :missed true}]]
+                      :busy nil :model nil :missed true}]]
 
       (or now (nil? px) (nil? layout-px)) nil
       ;; Until the layout has the last fit, another size is only an old one.
@@ -243,9 +232,18 @@
     over [[:state/merge {:hovered id}]]
     (= id hovered) [[:state/merge {:hovered nil}]]))
 
-(defn press-card [state {:keys [id summary]} {:keys [position]}]
-  (when (and id (not (m/write-of state id)))
-    [[:state/merge {:drag {:key (m/write-key state id) :id id :summary summary :from position :at nil :over nil}}]]))
+;; An event names its card as `{:id :summary :project}`, with no other data of the
+;; card, in which Nexus would look for placeholders.
+
+(defn- free?
+  "May an event of a card that was drawn for PROJECT still act? A reload can find
+  another project before the next draw."
+  [state {:keys [id project]}]
+  (and id (= project (m/project-id state)) (not (m/write-of state id))))
+
+(defn press-card [state card {:keys [position]}]
+  (when (free? state card)
+    [[:state/merge {:drag (assoc card :from position :at nil :over nil)}]]))
 
 (defn- target
   "The dragged card as the board draws it, `{:status :card}`, with what is under the
@@ -273,7 +271,8 @@
 (defn drop-card [{:keys [drag] :as state} pointer]
   (when drag
     ;; The card as it is at the release: a reload can land during the drag.
-    (let [{:keys [status card to]} (when (:at drag) (target state pointer))]
+    (let [{:keys [status card to]} (when (:at drag) (target state pointer))
+          card (when card {:id (:id card) :summary (:summary card) :project (:project drag)})]
       (actions
        [:state/merge {:drag nil}]
        (cond
@@ -288,28 +287,35 @@
 (defn archive-card [_ {:keys [id summary] :as card}]
   [[:card/write card (str "archive \"" summary "\"") ["archive" id] {:archive true}]])
 
+(defn- next-write [queue project]
+  (first (filter #(= project (:project %)) queue)))
+
 (defn write-card
   "Queue one `ot` write for a card, and draw CHANGE until a reload confirms it. One
-  runs at a time: two that change one file together can lose a change."
-  [{:keys [writes queue machine model] :as state} {:keys [id]} what args change]
-  (let [k (m/write-key state id)
-        root (:root model)
-        ;; Without `--root`, `ot` changes a parent project when this one is gone.
-        request {:key k :what what :args (into args ["--root" root "--format" "json"]) :dir root :machine machine}]
-    (when-not (get writes k)
+  runs at a time for a project: two that change one file together can lose a change.
+  Hiding the widget does not stop what the user asked for.
+  known-limit: the end of the mod's View, as at a quit, drops the writes that wait."
+  [{:keys [writes queue machine model] :as state} {:keys [id project] :as card} what args change]
+  (when (free? state card)
+    (let [k (m/write-key project id)
+          root (:root model)
+          ;; Without `--root`, `ot` changes a parent project when this one is gone.
+          request {:key k :project project :what what :args (into args ["--root" root "--format" "json"])
+                   :dir root :machine machine}]
       (actions
        [:state/merge {:writes (assoc writes k (assoc change :done false)) :queue (conj queue request)}]
-       (when (empty? queue) [:ot/write request])))))
+       (when-not (next-write queue project) [:ot/write request])))))
 
-(defn card-written [{:keys [writes queue]} {:keys [key what result]}]
+(defn card-written [{:keys [writes queue]} {:keys [key project what result]}]
   (let [reason (:reason (m/parse result nil))
-        waiting (subvec queue 1)]
+        queue (filterv #(not= key (:key %)) queue)
+        request (next-write queue project)]
     (actions
      [:state/merge {:writes (if reason (dissoc writes key) (assoc-in writes [key :done] true))
-                    :queue waiting}]
-     (when (seq waiting) [:ot/write (first waiting)])
+                    :queue queue}]
+     (when request [:ot/write request])
      (when reason (toast "error" (str "Cannot " what ": " reason)))
-     [:project/reload])))
+     [:project/when-awake [:project/load]])))
 
 (def registry
   {:project/when-awake when-awake
@@ -321,7 +327,6 @@
    :project/loaded loaded
    :project/follow follow
    :project/switch switch
-   :project/reload reload
    :project/toggle-pin toggle-pin
    :watch/start start-watch
    :watch/stop stop-watch

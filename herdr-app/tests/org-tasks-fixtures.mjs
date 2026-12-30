@@ -51,18 +51,19 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
   const flush = () => new Promise(r => setImmediate(r));
   // As in the app: a task, a timer and a new View belong to the View whose code
   // runs, and end with it. A View draws again only when it was notified.
-  let sink = [], rendering = false, afterRender = [];
+  let sink = [], rendering = false, afterRender = [], held = null;
   const outer = { dirty: true, owned: [] };
+  const entities = new Set();
   let current = outer;
   const within = (view, f) => { const before = current; current = view; try { return f(); } finally { current = before; } };
   const drawing = (view, f) => { rendering = true; try { return within(view, f); } finally { rendering = false; } };
   class Entity {
     constructor(Class, props) {
       assert.ok(!rendering, "a new View in a render");
-      this.dirty = true; this.owned = []; current.owned.push(this);
+      this.dirty = true; this.owned = []; current.owned.push(this); entities.add(this);
       this.view = new Class(props); within(this, () => this.view.init?.(props, cx));
     }
-    end() { this.released = true; for (const e of this.owned) if (!e.released) e.end(); }
+    end() { this.released = true; entities.delete(this); for (const e of this.owned) if (!e.released) e.end(); }
     release() { assert.ok(!this.released, "this Entity has been released"); this.end(); return true; }
     flat() {
       if (this.released) return [];
@@ -77,7 +78,7 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
     spawn: f => { f(makeCx(current)); },
     timer: {
       every: (ms, cb) => { const run = alive(current, cb); timers.push({ ms, cb: cx => { run(cx); frame(); } }); },
-      after: (_ms, cb) => { const run = alive(current, () => cb(cx)); if (rendering) afterRender.push(run); else run(); },
+      after: (_ms, cb) => { const run = alive(current, () => cb(cx)); if (held) held.push(run); else if (rendering) afterRender.push(run); else run(); },
     },
   });
   const cx = makeCx(null);
@@ -86,7 +87,7 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
   let said = null;
   const frame = () => {
     if (!props.part && hidden(layout)) { said = null; return; }
-    const now = JSON.stringify([layout, viewport, visible]);
+    const now = JSON.stringify([layout, viewport]);
     if (now === said && !outer.dirty) return;
     said = now;
     outer.dirty = false;
@@ -119,7 +120,7 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
       readTextFile: readText,
       hc: args => { hcCalls.push(args); return hc(args); },
       home: () => "/home/fixture", focused: () => focus(), panes: () => panes(), spaces: () => spaces,
-      theme: () => t, keys: () => bindings, props: () => props, layout: () => layout,
+      theme: () => t, keys: () => bindings, props: () => props, layout: () => { if (hidden(layout)) said = null; return layout; },
       shared: key => sharedState[key], setShared: (key, value) => { sharedState[key] = value; }, settings: () => ({ zoom }),
       run: (name, args) => { runs.push([name, args]); if (name.startsWith("org-tasks.")) dispatch(name.slice("org-tasks.".length)); },
       openOverlay: o => { overlays.push(o); return "o1"; }, notify: n => notes.push(n),
@@ -135,7 +136,7 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
       checking: () => checking, window: () => (checking ? null : { visible }),
     },
   };
-  const context = vm.createContext({ console, JSON, Promise, Set, String, performance, window: { viewport_size: () => viewport } });
+  const context = vm.createContext({ console, Promise, Set, String, performance, window: { viewport_size: () => viewport } });
   const mod = new vm.SourceTextModule(BUNDLE, { context });
   await mod.link(name => new vm.SyntheticModule(Object.keys(exports[name]), function () {
     for (const [key, value] of Object.entries(exports[name])) this.setExport(key, value);
@@ -164,10 +165,12 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
     assert.ok(handler, `click region ${id} has a handler`);
     handler({}, cx); await flush();
   };
-  const setVisible = v => { visible = v; };
+  const setVisible = v => { visible = v; outer.dirty = true; };
+  // Keep each `timer.after` until the returned function runs, as when the app is busy.
+  const hold = () => { held = []; return () => { const runs = held; held = null; for (const run of runs) run(); }; };
   const setScrolled = x => { scrolled = x; };
   const setViewport = v => { viewport = v; };
-  return { sharedState, setViewport, setScrolled, view, render, settle, tick, poll, refresh, command, click, flush, cx, overlays, notes, hcCalls, execCalls, runs, watched, watches, cancels, timers, setVisible, elements };
+  return { sharedState, setViewport, setScrolled, view, render, settle, tick, poll, refresh, command, click, flush, cx, overlays, notes, hcCalls, execCalls, runs, watched, watches, cancels, timers, entities, hold, setVisible, elements };
 }
 
 export const words = ops => ops.filter(o => o[0] === "child" && typeof o[1] === "string").map(o => o[1]);

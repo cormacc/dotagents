@@ -3,6 +3,7 @@
   `herdr.clj.core`, the system has `:scroll` (the board's ScrollHandle) and `:watch`
   (an atom with the pending folder watch)."
   (:require ["herdr" :refer [exec home layout notify props readTextFile setShared shared watchFolder]]
+            [clojure.string :as str]
             [cormacc.org-tasks.model :as m]
             [herdr.clj.core :as core]))
 
@@ -78,23 +79,25 @@
   (reset! watch nil))
 
 (defn- run-watch
-  "One loop for each project root; `:watch/stop` or another project ends it."
-  [ctx {:keys [state watch dispatch!]} root generation]
-  (let [current? #(and (= generation (:generation @state)) (= root (:watched @state)))]
-    (core/task! ctx
-      (^:async fn [cx]
-        (loop []
-          (when (current?)
-            (let [pending (watchFolder root)
-                  _ (reset! watch pending)
-                  changed (js-await (.catch pending (fn [_] nil)))]
-              (when (identical? pending @watch) (reset! watch nil))
-              (when (current?)
-                (if changed
-                  (do (dispatch! cx [[:project/when-awake [:watch/changed changed]]])
-                      (recur))
-                  ;; A refused watch: the next load of this root asks again.
-                  (dispatch! cx [[:watch/stop]]))))))))))
+  "One loop for each project root; `:watch/stop` or another watch ends it."
+  [ctx {:keys [state watch dispatch!]} root]
+  (core/task! ctx
+    (^:async fn [cx]
+      (loop []
+        (when (= root (:watched @state))
+          (let [pending (watchFolder root)
+                _ (reset! watch pending)
+                {:keys [changed error]} (js-await (.then pending
+                                                         (fn [changed] {:changed changed})
+                                                         (fn [e] {:error (str (or (some-> e .-message) e))})))]
+            (when (identical? pending @watch)
+              (reset! watch nil)
+              (cond
+                changed (do (dispatch! cx [[:project/when-awake [:watch/changed changed]]])
+                            (recur))
+                ;; The next load of this root asks again, but not for a folder that
+                ;; the app refuses, such as one that is too large.
+                (str/includes? error "stopped watching") (dispatch! cx [[:watch/stop]])))))))))
 
 (def registry
   {:host/share (fn [_ _ shape share]

@@ -228,11 +228,17 @@
                                   (:cards column)))})
           columns)))
 
-(defn write-key [{:keys [machine model]} id]
-  (js/JSON.stringify [machine (:root model) id]))
+(defn project-id
+  "Names the project of the model. Two projects can have cards with the same ids."
+  [{:keys [machine model]}]
+  (js/JSON.stringify [machine (:root model)]))
 
-(defn write-of [state id]
-  (get (:writes state) (write-key state id)))
+(defn write-key [project id]
+  (str project " " id))
+
+(defn write-of [{:keys [writes] :as state} id]
+  (when (seq writes)
+    (get writes (write-key (project-id state) id))))
 
 (defn columns [{:keys [model writes] :as state}]
   (cond

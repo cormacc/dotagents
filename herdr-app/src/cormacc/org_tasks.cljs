@@ -13,9 +13,9 @@
 (def ^:private initial-state
   {:dir nil :machine nil :reason nil :model nil :pin nil
    :source nil :candidate nil
-   ;; `:generation` counts projects. `:busy` is the number of the run in flight,
-   ;; whose result is the only one that installs.
-   :generation 0 :request 0 :busy nil :selection-request 0
+   ;; `:busy` is the number of the run in flight, whose result is the only one that
+   ;; installs, and `:request` the last number given.
+   :request 0 :busy nil
    :watched nil
    ;; A hidden copy has skipped a run.
    :missed true
@@ -33,9 +33,9 @@
    :placeholders effects/placeholders
    :host effects/host
    :environment effects/environment
-   :drawn-state #(dissoc % :source :candidate :busy :request :selection-request :generation :watched :missed :queue)
+   :drawn-state #(dissoc % :source :candidate :busy :request :watched :missed :queue)
    :view (fn [env state {:keys [scroll]}] (view/widget env state scroll))
-   :sync [[:layout/sync]]
+   :sync {:keys [:expanded :px :settled :share :shape :missed] :actions [[:layout/sync]]}
    ;; The first picks up focus changes without a command; file changes arrive
    ;; through a watch.
    :timers [[1000 [[:project/when-awake [:project/follow]]]]
