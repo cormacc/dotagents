@@ -2,7 +2,7 @@
 ;; Build herdr-app/layouts/herdr-orch.json from the shipped `main` layout.
 ;;
 ;; herdr-app takes no local block in a shipped layout, so the personal layout is
-;; shipped `main` plus three local blocks. Generating it, rather than editing a
+;; shipped `main` plus the local blocks below. Generating it, rather than editing a
 ;; copy, lets each app release be taken in by one rerun: the shipped mods keep
 ;; updating with the app, and only these insertions are local.
 ;;
@@ -26,16 +26,42 @@
 (def system {"id" "system" "type" "block" "size" {"px" 28} "content" {"mod" "system"}})
 (def quota {"id" "herdr-orch" "type" "block" "size" {"px" 28} "content" {"mod" "herdr-orch"}})
 
+(def org-kanban
+  ;; Five columns at the mod's least column width; the block's border resizes it.
+  {"id" "org-kanban" "type" "block" "hidden" true "size" {"px" 800} "min" 240
+   "background" "background"
+   "content" {"mod" "org-tasks" "props" {"part" "board"}}})
+;; It drags the window itself, like the tabs beside it: an app row that also did
+;; would answer one press twice.
+(def org-kanban-button
+  {"id" "org-kanban-button" "type" "block" "size" {"px" 92} "window_drag" true
+   "content" {"mod" "org-tasks" "props" {"part" "button"}}})
+
 ;; Container id -> [anchor id, nodes inserted before the anchor].
 (def insertions
   {"work" ["work-bottom" [org-tasks]]
-   "sidebar" ["sidebar-footer" [system quota]]})
+   "sidebar" ["sidebar-footer" [system quota]]
+   "sheet" ["panel" [org-kanban]]})
 
-(defn- insert-before [children container anchor nodes]
-  (let [[before from] (split-with #(not= anchor (get % "id")) children)]
-    (when (empty? from)
+;; Container id -> [child id, wrapper of that child].
+(def wraps
+  {"work" ["tabs" (fn [tabs]
+                    {"id" "tab-row" "type" "row" "size" (get tabs "size") "resizable" false
+                     "children" [(dissoc tabs "size") org-kanban-button]})]})
+
+(defn- edit-at
+  "CHILDREN with the ANCHOR child replaced by the nodes that F gives for it."
+  [children container anchor f]
+  (let [[before [node & after]] (split-with #(not= anchor (get % "id")) children)]
+    (when-not node
       (throw (ex-info (str "shipped main has no " anchor " in " container) {:container container})))
-    (vec (concat before nodes from))))
+    (vec (concat before (f node) after))))
+
+(defn- edit-children [children container]
+  (let [[anchor nodes] (insertions container)
+        [child wrap] (wraps container)]
+    (cond-> (edit-at children container anchor #(conj nodes %))
+      wrap (edit-at container child (comp vector wrap)))))
 
 (defn build
   "The personal layout: MAIN (parsed shipped layout) with the local blocks."
@@ -43,9 +69,9 @@
   (let [seen (atom #{})
         out (walk/prewalk
              (fn [n]
-               (if-let [[anchor nodes] (and (map? n) (insertions (get n "id")))]
+               (if (and (map? n) (insertions (get n "id")))
                  (do (swap! seen conj (get n "id"))
-                     (update n "children" insert-before (get n "id") anchor nodes))
+                     (update n "children" edit-children (get n "id")))
                  n))
              main)]
     (when-let [missing (seq (remove @seen (keys insertions)))]

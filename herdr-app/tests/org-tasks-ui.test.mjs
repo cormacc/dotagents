@@ -1,131 +1,10 @@
-// Builder-spy contracts are not native layout or rendering evidence. The model
-// comes from the real `ot compact`, so these tests also pin the ot/mod contract.
+// The model comes from the real `ot compact`, so these tests also pin the ot/mod contract.
 import test from "node:test";
 import assert from "node:assert/strict";
-import vm from "node:vm";
-import { readFile } from "node:fs/promises";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
-import { spawnSync } from "node:child_process";
-import { tmpdir, userInfo } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-
-const OT = resolve("skills/org-tasks/scripts/ot");
-const PARENT = "11111111-1111-4111-8111-111111111111";
-const ids = ["22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333",
-             "44444444-4444-4444-8444-444444444444", "55555555-5555-4555-8555-555555555555"];
-
-function heading(level, status, summary, id) {
-  return `${"*".repeat(level)} ${status} ${summary}\n:PROPERTIES:\n:CUSTOM_ID: ${id}\n:END:\n`;
-}
-
-// A project whose selected task has two STARTED children (parallel work), one
-// next TODO and one hidden TODO.
-function project(selected) {
-  const dir = mkdtempSync(resolve(".tmp/org-tasks-ui-"));
-  writeFileSync(join(dir, "TASKS.org"), "* Improvements\n" + heading(2, "STARTED", "Parent", PARENT)
-    + heading(3, "STARTED", "Alpha", ids[0]) + heading(3, "STARTED", "Beta", ids[1])
-    + heading(3, "TODO", "Gamma", ids[2]) + heading(3, "TODO", "Delta", ids[3]));
-  writeFileSync(join(dir, "TASKS.local.org"), `#+SELECTED: ${selected ?? ""}\n`);
-  return dir;
-}
-
-// Real deps live under the real home; the runner points HOME at a scratch folder
-// and puts a quota-fixture `bb` first on PATH, naming the real one ORCH_TEST_BB.
-function otCompact(cwd) {
-  const bin = process.env.ORCH_TEST_BB ? `${dirname(process.env.ORCH_TEST_BB)}:` : "";
-  const r = spawnSync(OT, ["compact", "--format", "json"], { cwd, encoding: "utf8",
-                       env: { ...process.env, HOME: userInfo().homedir, PATH: `${bin}${process.env.PATH}` } });
-  return { code: r.status, stdout: r.stdout, stderr: r.stderr };
-}
-
-async function app({ focus, panes, spaces = [{ id: "s1", machine: null }], bindings = [], zoom = 1, run: runOt = otCompact, readText = async () => "#!/usr/bin/env bash\n", checking = false }) {
-  const elements = [], timers = [], overlays = [], notes = [], hcCalls = [], execCalls = [], runs = [], watched = [], watches = [], cancels = [];
-  let visible = true;
-  let receiveCommand;
-  const dispatch = c => receiveCommand(c);
-  const flush = () => new Promise(r => setImmediate(r));
-  const cx = { notify() {}, spawn: f => { f(cx); }, timer: { every: (ms, cb) => timers.push({ ms, cb }) } };
-  function element() {
-    const record = { operations: [] };
-    const proxy = new Proxy(record, { get(target, name) {
-      if (name === "operations") return target.operations;
-      return (...args) => {
-        target.operations.push([name, ...args]);
-        if (name === "when" && args[0]) args[1](proxy);
-        return proxy;
-      };
-    } });
-    elements.push(record); return proxy;
-  }
-  const t = { foreground: "#000000", muted: "#777777", dim: "#999999", ansi3: "#aa8800",
-              ansi4: "#0055ff", blocked: "#ff8800", ansi2: "#00aa00" };
-  let pendingExec = [];
-  const exports = {
-    "gpui-kit": { View: class {}, div: element },
-    "gpui-base": { h_flex: element, v_flex: element },
-    herdr: {
-      exec: (cmd, args, opts) => { execCalls.push([cmd, args, opts]); let p; try { p = Promise.resolve(runOt(opts.cwd, cmd, args, opts)); } catch (e) { p = Promise.reject(e); } pendingExec.push(p.catch(() => {})); return p; },
-      readTextFile: readText,
-      hc: async args => { hcCalls.push(args); return { code: 0, stdout: JSON.stringify({ address: "t42" }), stderr: "" }; },
-      home: () => "/home/fixture", focused: () => focus(), panes: () => panes(), spaces: () => spaces,
-      theme: () => t, keys: () => bindings, props: () => ({}), settings: () => ({ zoom }),
-      run: (name, args) => { runs.push([name, args]); if (name.startsWith("org-tasks.")) dispatch(name.slice("org-tasks.".length)); },
-      openOverlay: o => { overlays.push(o); return "o1"; }, notify: n => notes.push(n),
-      nextCommand: () => new Promise(r => { receiveCommand = r; }),
-      watchFolder: dir => {
-        watched.push(dir);
-        let resolve;
-        const p = new Promise(r => { resolve = r; });
-        p.cancel = () => { cancels.push(dir); resolve([]); };
-        watches.push({ dir, resolve });
-        return p;
-      },
-      checking: () => checking, window: () => (checking ? null : { visible }),
-    },
-  };
-  const context = vm.createContext({ console, JSON, Promise, Set, String });
-  const cache = new Map();
-  async function load(specifier, parent) {
-    const key = exports[specifier] ? specifier : new URL(specifier, parent).href;
-    if (cache.has(key)) return cache.get(key);
-    const mod = exports[key]
-      ? new vm.SyntheticModule(Object.keys(exports[key]), function () {
-          for (const [name, value] of Object.entries(exports[key])) this.setExport(name, value);
-        }, { context })
-      : new vm.SourceTextModule(await readFile(fileURLToPath(key), "utf8"), { context, identifier: key });
-    cache.set(key, mod);
-    await mod.link((name, referring) => load(name, referring.identifier));
-    return mod;
-  }
-  const mod = await load(new URL("../mods/org-tasks/main.js", import.meta.url).href);
-  await mod.evaluate();
-  const view = new mod.namespace.default();
-  view.init({}, cx);
-  const settle = async () => { await Promise.all(pendingExec); pendingExec = []; await new Promise(r => setImmediate(r)); };
-  const render = () => { elements.length = 0; view.render(cx); return elements.flatMap(e => e.operations); };
-  const tick = () => timers.find(x => x.ms === 1000).cb(cx);
-  const poll = () => timers.find(x => x.ms === 5000).cb(cx);
-  const refresh = () => timers.find(x => x.ms === 30000).cb(cx);
-  const command = async c => { dispatch(c); await flush(); };
-  const click = async id => {
-    render();
-    const el = elements.find(e => e.operations.some(o => o[0] === "id" && o[1] === id));
-    assert.ok(el, `click region ${id} exists`);
-    const handler = el.operations.find(o => o[0] === "on_click")?.[1];
-    assert.ok(handler, `click region ${id} has a handler`);
-    handler(); await flush();
-  };
-  const setVisible = v => { visible = v; };
-  return { view, render, settle, tick, poll, refresh, command, click, flush, cx, overlays, notes, hcCalls, execCalls, runs, watched, watches, cancels, timers, setVisible, elements };
-}
-
-const words = ops => ops.filter(o => o[0] === "child" && typeof o[1] === "string").map(o => o[1]);
-// The colour set immediately before a text child.
-const colourOf = (ops, text) => {
-  const i = ops.findIndex(o => o[0] === "child" && o[1] === text);
-  return ops.slice(0, i).reverse().find(o => o[0] === "text_color")?.[1];
-};
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PARENT, ids, app, colourOf, compact, heading, otRun, project, remoteSpaces, words } from "./org-tasks-fixtures.mjs";
 
 test("selected task renders every STARTED child, then the next one", async () => {
   const dir = project(PARENT);
@@ -229,9 +108,6 @@ test("a shell pane shows its folder's tasks; a mod pane shows none", async () =>
     assert.ok(w.some(x => /Focus a terminal/.test(x)));
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
-
-// The fixture runs the real ot locally on the folder; the call records where it would run.
-const remoteSpaces = [{ id: "s1", machine: null }, { id: "vps/s2", machine: "vps" }];
 
 test("a remote space runs its own ot on that machine and polls instead of watching", async () => {
   const dir = project(PARENT);
@@ -397,9 +273,6 @@ test("focusing another terminal loads its project on the first poll; a folder ch
   } finally { for (const d of dirs) rmSync(d, { recursive: true, force: true }); }
 });
 
-const compact = (root, extra = {}) => ({ code: 0, stdout: JSON.stringify({ ok: true,
-  result: { root, folder: root, memory: true, title: root, files: [`${root}/TASKS.org`], counts: [], total: 1, ...extra } }), stderr: "" });
-
 const fixture = (options = {}) => app({ focus: () => ({ space: "s1", pane: "p1" }),
   panes: () => [{ pane: "p1", cwd: "/project/src" }], run: () => compact("/project"), ...options });
 
@@ -546,7 +419,7 @@ test("pinned memory disappearing refuses ancestor models in display and selectio
     await a.settle(); await a.command("pin"); await a.settle();
     assert.equal(a.view.model.root, child, "control: the child root resolves before deletion");
     rmSync(join(child, "TASKS.org"));
-    assert.equal(JSON.parse(otCompact(child).stdout).result.root, ancestor, "control: ot would substitute ancestor memory");
+    assert.equal(JSON.parse(otRun(child, ["compact", "--format", "json"]).stdout).result.root, ancestor, "control: ot would substitute ancestor memory");
     await a.view.select();
     assert.equal(a.hcCalls.length, 0, "selection rechecks even before display refresh");
     a.refresh(); await a.settle();

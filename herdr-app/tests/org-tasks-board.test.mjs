@@ -1,0 +1,275 @@
+// The board and its button. The columns come from the real `ot board`, and most
+// writes go through the real `ot` too, so these tests pin the ot/mod contract.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { app, colourOf, heading, ids, otRun, remoteSpaces, words } from "./org-tasks-fixtures.mjs";
+import { ARCHIVE, arrange, columnWidth, dropTarget, nodeShown } from "../mods/org-tasks/board-state.js";
+
+const [ONE, TWO, WORK, CLOSED] = ids;
+const STATUSES = ["TODO", "STARTED", "WAITING", "DONE", "CANCELLED"];
+const [SIZE, COLUMN] = [{ width: 1000, height: 600 }, 200];
+const TASKS = "* Improvements\n" + heading(2, "TODO", "[#A] One", ONE).replace("One", "One :herdr:")
+  + heading(3, "DONE", "Child", "66666666-6666-4666-8666-666666666666") + heading(3, "TODO", "Next", "77777777-7777-4777-8777-777777777777")
+  + heading(2, "TODO", "Two", TWO).replace(":END:", `:BLOCKED-BY: task:${ONE}\n:END:`)
+  + heading(2, "STARTED", "Work", WORK) + heading(2, "DONE", "Closed", CLOSED);
+
+const layoutWith = hidden => ({ id: "root", children: [{ id: "sheet", children: [{ id: "org-kanban", hidden }] }] });
+
+// Run `f` with a board on a scratch project, on `machine` or this computer.
+async function board(f, { machine = null, ...opts } = {}) {
+  const dir = mkdtempSync(resolve(".tmp/org-tasks-board-"));
+  writeFileSync(join(dir, "TASKS.org"), TASKS);
+  writeFileSync(join(dir, "TASKS.local.org"), "#+SELECTED: \n");
+  try {
+    const layout = layoutWith(false);
+    const a = await app({ props: { part: "board" }, layout, spaces: remoteSpaces,
+                          focus: () => ({ space: machine ? `${machine}/s2` : "s1", pane: "p1", cwd: dir }),
+                          panes: () => [{ pane: "p1", status: "idle", cwd: dir }], ...opts });
+    const zoom = opts.zoom ?? 1;
+    const handler = (id, op) => {
+      a.render();
+      const el = a.elements.find(e => e.operations.some(o => o[0] === "id" && o[1] === id));
+      assert.ok(el, `${id} exists`);
+      return el.operations.find(o => o[0] === op).at(-1);
+    };
+    // A point in the board, px at zoom 1; the board starts at (100, 50) in the window.
+    const event = (x, y, button = "left") => ({ pressed_button: button, position: { x: 100 + x * zoom, y: 50 + y * zoom },
+      local_position: { x: x * zoom, y: y * zoom }, bounds: { x: 100, y: 50, width: SIZE.width * zoom, height: SIZE.height * zoom } });
+    const b = {
+      ...a, dir, layout,
+      settle: async () => { for (let i = 0; i < 6; i++) await a.settle(); },
+      press: (id, x = 20, y = 60) => handler(`card-${id}`, "on_mouse_down")(event(x, y), a.cx),
+      move: (x, y, button) => handler("org-kanban", "on_window_mouse_move")(event(x, y, button), a.cx),
+      release: (x, y) => handler("org-kanban", "on_window_mouse_up")(event(x, y), a.cx),
+      hover: (id, on = true) => handler(`card-${id}`, "on_hover")(on, a.cx),
+      ids: () => a.render().filter(o => o[0] === "id").map(o => o[1]),
+      // The card titles in each column that render draws.
+      drawn: () => Object.fromEntries([...a.view.board.columns()].map(c => [c.status, Array.from(c.cards, x => x.summary)])),
+      highlighted: () => (a.render(), a.elements.filter(e => e.operations.some(o => o[0] === "bg" && o[1] === "#dddddd"))
+        .map(e => e.operations.find(o => o[0] === "id")?.[1])),
+      calls: () => a.execCalls.map(c => (c[0] === "sh" ? c[1].slice(3) : c[1]).join(" ").replace(" --format json", "")),
+      file: () => readFileSync(join(dir, "TASKS.org"), "utf8"),
+    };
+    await b.settle();
+    handler("org-kanban", "on_size_change")({ width: SIZE.width * zoom, height: SIZE.height * zoom }, a.cx);
+    await f(b);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+// Pointer x at the middle of a column.
+const over = status => (STATUSES.indexOf(status) + 0.5) * COLUMN;
+
+test("the board draws the columns, counts and cards that ot gives", () => board(async b => {
+  assert.deepEqual(b.calls(), ["board"]);
+  const ops = b.render(), w = words(ops);
+  assert.deepEqual(b.ids().filter(x => /^column-/.test(x)), STATUSES.map(s => `column-${s}`), "empty columns show too");
+  for (const [status, count] of [["TODO", "2"], ["STARTED", "1"], ["WAITING", "0"], ["DONE", "1"], ["CANCELLED", "0"]])
+    assert.equal(w[w.indexOf(status) + 1], count, status);
+  assert.equal(colourOf(ops, "STARTED"), "#0055ff");
+  for (const text of ["One", "A", "herdr", "1/2", "blocked"]) assert.ok(w.includes(text), `${text} in ${JSON.stringify(w)}`);
+  assert.ok(!w.includes("Child"), "a subtask is no card");
+}));
+
+test("a drop on another column shows the card there at once, runs ot status, then reloads", () => board(async b => {
+  b.press(ONE);
+  b.move(over("WAITING"), 200);
+  assert.deepEqual(b.highlighted(), ["column-WAITING"]);
+  assert.ok(b.ids().includes("org-kanban-ghost"));
+  b.release(over("WAITING"), 200);
+  assert.deepEqual(b.drawn().WAITING, ["One"], "before ot answers");
+  assert.deepEqual(b.drawn().TODO, ["Two"]);
+  assert.equal(b.view.model.columns[0].cards.length, 2, "control: ot has not confirmed it");
+  await b.settle();
+  assert.deepEqual(b.calls(), ["board", `status ${ONE} WAITING`, "board"]);
+  assert.equal(b.execCalls[1][2].cwd, b.dir, "the board's root");
+  assert.match(b.file(), /\*\* WAITING \[#A\] One/);
+  assert.deepEqual(Array.from(b.view.model.columns[2].cards, c => c.summary), ["One"]);
+  assert.deepEqual(b.highlighted(), []);
+}));
+
+test("zoom and sideways scroll do not move the drop column", () => board(async b => {
+  b.setScrolled(COLUMN);
+  b.press(ONE);
+  // The scroll offset is px at zoom 1 and the pointer is window px; mixed units
+  // give WAITING here.
+  b.move(410, 200);
+  assert.deepEqual(b.highlighted(), ["column-DONE"]);
+}, { zoom: 1.3 }));
+
+test("a click, a drop on the own column, a release outside and a lost button run nothing", () => board(async b => {
+  const before = b.file();
+  b.press(ONE); b.move(22, 61); assert.ok(!b.ids().includes("org-kanban-ghost"), "under the threshold"); b.release(22, 61);
+  b.press(ONE); b.move(60, 300); assert.ok(b.ids().includes("org-kanban-ghost"), "control: a drag"); b.release(60, 300);
+  for (const [x, y] of [[-20, 200], [SIZE.width + 5, 200], [over("DONE"), 10], [over("DONE"), SIZE.height + 5]]) {
+    b.press(ONE); b.move(over("DONE"), 200); b.release(x, y);
+  }
+  b.press(ONE); b.move(over("DONE"), 200); b.move(over("DONE"), 210, null);
+  assert.ok(!b.ids().includes("org-kanban-ghost"), "a move without the button cancels");
+  b.release(over("DONE"), 210);
+  await b.settle();
+  assert.deepEqual(b.calls(), ["board"]);
+  assert.equal(b.file(), before);
+}));
+
+test("a project change cancels the drag", () => board(async b => {
+  b.press(ONE); b.move(over("DONE"), 200);
+  assert.ok(b.ids().includes("org-kanban-ghost"), "control: a drag");
+  b.view.transition(b.cx, { dir: b.dir });
+  await b.settle();
+  assert.ok(!b.ids().includes("org-kanban-ghost"));
+  b.release(over("DONE"), 200);
+  await b.settle();
+  assert.deepEqual(b.calls(), ["board", "board"]);
+}));
+
+test("a refused move gives ot's message and the board returns to the disk's state", () => board(async b => {
+  b.press(TWO); b.move(over("DONE"), 200); b.release(over("DONE"), 200);
+  assert.deepEqual(b.drawn().DONE, ["Two", "Closed"]);
+  await b.settle();
+  assert.equal(b.notes.length, 1);
+  assert.equal(b.notes[0].level, "error");
+  assert.match(b.notes[0].body, /^Cannot move "Two" to DONE: ot failed: No task with :CUSTOM_ID: 99999999$/);
+  assert.deepEqual(b.drawn().DONE, ["Closed"]);
+  assert.deepEqual(b.drawn().TODO, ["One", "Two"]);
+  assert.equal(b.calls().at(-1), "board", "a reload follows");
+}, { run: (cwd, _command, args) => otRun(cwd, args[0] === "status" ? ["status", "99999999", ...args.slice(2)] : args) }));
+
+test("a reload during a drag keeps it, with the card's new state", () => board(async b => {
+  b.press(ONE); b.move(over("STARTED"), 200);
+  otRun(b.dir, ["status", ONE, "STARTED"]);
+  b.refresh(); await b.settle();
+  assert.deepEqual(b.drawn().STARTED.toSorted(), ["One", "Work"], "control: the reload landed");
+  assert.ok(b.ids().includes("org-kanban-ghost"));
+  b.release(over("STARTED"), 200);
+  await b.settle();
+  assert.ok(!b.calls().some(c => c.startsWith("status")), "it is in that column already");
+  b.press(ONE); b.move(over("DONE"), 200);
+  b.refresh(); await b.settle();
+  b.release(over("DONE"), 200); await b.settle();
+  assert.ok(b.calls().includes(`status ${ONE} DONE`));
+}));
+
+test("a card with a write in flight starts no second one, and a reload meanwhile keeps its place", async () => {
+  let finish;
+  const run = (cwd, command, args) => args[0] === "status"
+    ? new Promise(r => { finish = () => r(otRun(cwd, args)); }) : otRun(cwd, args);
+  await board(async b => {
+    const settle = () => new Promise(r => setTimeout(r, 20));
+    b.press(ONE); b.move(over("DONE"), 200); b.release(over("DONE"), 200);
+    b.refresh(); await settle();
+    assert.deepEqual(Array.from(b.view.model.columns[0].cards, c => c.summary), ["One", "Two"], "control: the old state reloaded");
+    assert.deepEqual(b.drawn().DONE, ["One", "Closed"]);
+    b.press(ONE); b.move(over("WAITING"), 200); b.release(over("WAITING"), 200);
+    b.hover(ONE);
+    assert.ok(!b.ids().includes(`select-${ONE}`));
+    assert.equal(b.calls().filter(c => c.startsWith("status")).length, 1);
+    finish(); await settle();
+    assert.equal(b.view.board.writes.size, 0);
+    assert.match(b.file(), /\*\* DONE \[#A\] One/);
+  }, { run });
+});
+
+test("the board of another machine writes there", () => board(async b => {
+  b.press(ONE); b.move(over("DONE"), 200); b.release(over("DONE"), 200);
+  await b.settle();
+  const [cmd, args, opts] = b.execCalls[1];
+  assert.equal(cmd, "sh");
+  assert.equal(JSON.stringify(args.slice(3)), JSON.stringify(["status", ONE, "DONE", "--format", "json"]));
+  assert.equal(JSON.stringify(opts), JSON.stringify({ cwd: b.dir, on: "vps" }));
+  assert.deepEqual(b.watched, []);
+  assert.deepEqual(b.drawn().DONE.toSorted(), ["Closed", "One"]);
+}, { machine: "vps" }));
+
+test("Archive shows for a closed card only, as a control and as a drop zone", () => board(async b => {
+  const foot = SIZE.height - 10;
+  b.press(ONE); b.move(over("TODO"), foot);
+  assert.ok(!b.ids().includes("org-kanban-archive"));
+  assert.deepEqual(b.highlighted(), ["column-TODO"]);
+  b.release(over("TODO"), foot);
+  b.hover(ONE);
+  assert.ok(b.ids().includes(`select-${ONE}`) && !b.ids().includes(`archive-${ONE}`));
+  b.hover(ONE, false);
+  assert.ok(!b.ids().includes(`select-${ONE}`));
+  b.press(CLOSED); b.move(over("TODO"), foot);
+  assert.deepEqual(b.highlighted(), ["org-kanban-archive"]);
+  b.release(over("TODO"), foot);
+  assert.deepEqual(b.drawn().DONE, []);
+  await b.settle();
+  assert.ok(b.calls().includes(`archive ${CLOSED}`));
+  assert.ok(!b.file().includes("Closed"));
+}));
+
+test("the hover controls select and archive", () => board(async b => {
+  b.hover(CLOSED);
+  await b.click(`select-${CLOSED}`); await b.settle();
+  assert.ok(b.calls().includes(`select ${CLOSED}`));
+  assert.ok(!b.ids().includes(`select-${CLOSED}`), "it is selected");
+  await b.click(`archive-${CLOSED}`); await b.settle();
+  assert.ok(b.calls().includes(`archive ${CLOSED}`));
+}));
+
+test("a hidden board runs nothing, drops its watch, and refreshes when it shows", () => board(async b => {
+  assert.deepEqual(b.watched, [b.dir]);
+  b.layout.children[0].hidden = true;
+  b.tick(); b.refresh(); b.poll(); await b.settle();
+  assert.deepEqual(b.calls(), ["board"]);
+  assert.deepEqual(b.cancels, [b.dir]);
+  b.layout.children[0].hidden = false;
+  b.render(); await b.settle();
+  assert.deepEqual(b.calls(), ["board", "board"]);
+  assert.deepEqual(b.watched, [b.dir, b.dir]);
+}));
+
+test("a board that starts hidden loads only when it shows", async () => {
+  const layout = layoutWith(true);
+  const a = await app({ props: { part: "board" }, layout, focus: () => ({ space: "s1", pane: "p1", cwd: "/work" }),
+                        panes: () => [{ pane: "p1", status: "idle", cwd: "/work" }], run: () => ({ code: 1, stdout: "", stderr: "x" }) });
+  a.tick(); a.refresh(); await a.settle();
+  assert.equal(a.execCalls.length, 0);
+  layout.children[0].children[0].hidden = false;
+  a.render(); await a.settle();
+  assert.equal(a.execCalls.length, 1);
+});
+
+test("only the widget answers the org-tasks commands; the board pins by click", async () => {
+  await board(async b => {
+    assert.equal(b.listening(), 0);
+    await b.click("org-kanban-pin"); await b.settle();
+    assert.ok(words(b.render()).includes("Pinned"));
+    assert.equal(b.view.pin.root, b.dir);
+    assert.deepEqual(b.runs, []);
+  });
+  const none = { focus: () => null, panes: () => [], layout: layoutWith(true) };
+  assert.equal((await app({ ...none, props: { part: "button" } })).listening(), 0);
+  assert.equal((await app(none)).listening(), 1, "control: the widget listens");
+});
+
+test("the button toggles the block and is highlighted while the board shows", async () => {
+  const layout = layoutWith(true);
+  const a = await app({ props: { part: "button" }, layout, focus: () => null, panes: () => [] });
+  const lit = () => a.render().some(o => o[0] === "bg" && o[1] === "#dddddd");
+  assert.equal(lit(), false);
+  await a.click("org-kanban-button");
+  assert.equal(JSON.stringify(a.runs), JSON.stringify([["layout.toggle", { id: "org-kanban" }]]));
+  layout.children[0].children[0].hidden = false;
+  assert.equal(lit(), true);
+  assert.equal(a.timers.length + a.execCalls.length, 0);
+});
+
+test("board geometry: least column width, the Archive zone, and nested hidden nodes", () => {
+  assert.equal(columnWidth(1000, 5), 200);
+  assert.equal(columnWidth(400, 5), 160);
+  const columns = STATUSES.map(status => ({ status }));
+  const at = (x, y, opts) => dropTarget({ x, y }, { width: 400, height: 600 }, { columns, scrolled: 0, archive: false, ...opts });
+  assert.equal(at(170, 100), "STARTED");
+  assert.equal(at(170, 100, { scrolled: 400 }), "DONE");
+  assert.equal(at(170, 590), "STARTED");
+  assert.equal(at(170, 590, { archive: true }), ARCHIVE);
+  assert.equal(nodeShown(layoutWith(false), "org-kanban"), true);
+  assert.equal(nodeShown({ id: "r", hidden: true, children: [{ id: "x" }] }, "x"), false);
+  assert.equal(nodeShown(layoutWith(false), "gone"), null);
+  const own = [{ status: "TODO", cards: [{ id: "a", status: "TODO" }] }, { status: "DONE", cards: [] }];
+  assert.deepEqual(arrange(own, () => ({ archive: true })).map(c => c.cards.length), [0, 0]);
+});
