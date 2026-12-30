@@ -154,6 +154,17 @@ Runs `skills/skill-creator/validate-skill.bb` over every `skills/*/SKILL.md` in 
 
 The Agent Skills specification defines exactly six frontmatter fields -- `name`, `description`, `license`, `compatibility`, `metadata` and `allowed-tools` -- and nominates `metadata` as the extension slot for client-specific data. Upstream `gitlab-cli-skills` adds top-level `openclaw:` and `requirements:` keys, so it warns on every run; that is upstream's non-conformance to fix, and the warning is the record of it. A hard error is the wrong severity for keys we do not own: Anthropic's own validator rejects the extension fields Claude Code documents (see anthropics/skills issue #394).
 
+## herdr-app org-tasks mod build
+
+Compile the ClojureScript of the `org-tasks` mod into its tracked module:
+
+```sh
+bb scripts/herdr-app-build.bb          # write herdr-app/mods/org-tasks/main.js
+bb scripts/herdr-app-build.bb check    # exit 1 when the tracked file differs from its sources
+```
+
+It needs `npm ci --ignore-scripts` in the repository root, and exits 2 when a tool is absent or a source does not compile. `bb test` runs the check. [herdr-app/README.md#Sources of the org-tasks mod](../herdr-app/README.md#sources-of-the-org-tasks-mod) describes the sources.
+
 ## herdr-app layout generation
 
 Build the personal herdr-app layout from the shipped `main` layout:

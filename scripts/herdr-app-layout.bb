@@ -32,35 +32,26 @@
   {"id" "org-kanban-button" "type" "block" "size" {"px" 92} "window_drag" true
    "content" {"mod" "org-tasks" "props" {"part" "button"}}})
 
-;; Container id -> [anchor id, nodes inserted before the anchor].
-(def insertions
-  {"work" ["work-bottom" []]
-   "sidebar" ["sidebar-footer" [system quota]]})
-
-;; Container id -> child id -> wrapper of that child.
-(def wraps
+;; Container id -> child id -> the nodes that take the place of that child.
+(def edits
   {"work" {"tabs" (fn [tabs]
-                    {"id" "tab-row" "type" "row" "size" (get tabs "size") "resizable" false
-                     "children" [(dissoc tabs "size") org-kanban-button]})
+                    [{"id" "tab-row" "type" "row" "size" (get tabs "size") "resizable" false
+                      "children" [(dissoc tabs "size") org-kanban-button]}])
            ;; `work` is not resizable, so only the border between these two drags.
            "work-body" (fn [body]
-                         {"id" "work-split" "type" "column"
-                          "divider" {"width" 1 "color" "#00000000" "hover" "accent"}
-                          "children" [body org-tasks]})}})
-
-(defn- edit-at
-  "CHILDREN with the ANCHOR child replaced by the nodes that F gives for it."
-  [children container anchor f]
-  (let [[before [node & after]] (split-with #(not= anchor (get % "id")) children)]
-    (when-not node
-      (throw (ex-info (str "shipped main has no " anchor " in " container) {:container container})))
-    (vec (concat before (f node) after))))
+                         [{"id" "work-split" "type" "column"
+                           "divider" {"width" 1 "color" "#00000000" "hover" "accent"}
+                           "children" [body org-tasks]}])}
+   "sidebar" {"sidebar-footer" (fn [footer] [system quota footer])}})
 
 (defn- edit-children [children container]
-  (let [[anchor nodes] (insertions container)]
-    (reduce-kv (fn [children child wrap] (edit-at children container child (comp vector wrap)))
-               (edit-at children container anchor #(conj nodes %))
-               (wraps container))))
+  (reduce-kv (fn [children child nodes]
+               (let [[before [node & after]] (split-with #(not= child (get % "id")) children)]
+                 (when-not node
+                   (throw (ex-info (str "shipped main has no " child " in " container) {:container container})))
+                 (vec (concat before (nodes node) after))))
+             children
+             (edits container)))
 
 (defn build
   "The personal layout: MAIN (parsed shipped layout) with the local blocks."
@@ -68,12 +59,12 @@
   (let [seen (atom #{})
         out (walk/prewalk
              (fn [n]
-               (if (and (map? n) (insertions (get n "id")))
+               (if (and (map? n) (edits (get n "id")))
                  (do (swap! seen conj (get n "id"))
                      (update n "children" edit-children (get n "id")))
                  n))
              main)]
-    (when-let [missing (seq (remove @seen (keys insertions)))]
+    (when-let [missing (seq (remove @seen (keys edits)))]
       (throw (ex-info (str "shipped main has no container " (str/join ", " missing)) {})))
     (assoc out "title" "Herdr orch" "cloned_from" {"name" "main" "version" version})))
 

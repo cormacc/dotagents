@@ -250,7 +250,7 @@ test("a board that starts hidden loads only when it shows", async () => {
   assert.equal(a.execCalls.length, 1);
 });
 
-test("the board and the rows share one pin, and the button copy takes no command", async () => {
+test("the board and the rows share one pin", async () => {
   await board(async b => {
     await b.click("org-kanban-pin"); await b.settle();
     assert.ok(words(b.render()).includes("Pinned"));
@@ -260,9 +260,6 @@ test("the board and the rows share one pin, and the button copy takes no command
     assert.ok(w.includes("Pinned") && w.includes(b.dir) && !w.includes("WAITING"), JSON.stringify(w));
     assert.deepEqual(b.calls().filter((c, i, all) => c !== all[i - 1]), ["board", "compact"]);
   });
-  const none = { focus: () => null, panes: () => [], layout: layoutWith(false) };
-  assert.equal((await app({ ...none, props: { part: "button" } })).listening(), 0);
-  assert.equal((await app(none)).listening(), 1, "control: the widget listens");
 });
 
 test("the button expands the widget and is highlighted while the board shows", async () => {
@@ -288,10 +285,57 @@ test("org-tasks.board expands, collapses, and shows a hidden widget expanded", (
   await press();
   assert.equal(size(), '{"weight":1}');
   assert.ok(words(b.render()).includes("Collapse") && b.ids().includes(`card-${ONE}`));
-  block(b.layout).hidden = true;
-  await press();
-  assert.deepEqual([size(), block(b.layout).hidden], ['{"weight":1}', false]);
 }));
+
+test("the button copy opens a hidden widget, which gets no command, and else leaves the command to it", async () => {
+  for (const size of [{ px: 64 }, { weight: 1 }]) {
+    const layout = layoutWith(true, size);
+    const a = await app({ props: { part: "button" }, layout, focus: () => null, panes: () => [] });
+    await a.command("board");
+    apply(layout, a.runs);
+    assert.deepEqual([JSON.stringify(block(layout).size), block(layout).hidden], ['{"weight":1}', false]);
+    await a.command("board");
+    assert.deepEqual(a.runs, []);
+  }
+});
+
+// The texts of the TODO column, in order.
+const todo = b => {
+  const ops = b.render(), from = ops.findIndex(o => o[1] === "column-TODO"), to = ops.findIndex(o => o[1] === "column-STARTED");
+  return ops.slice(from, to).filter(o => o[0] === "child" && typeof o[1] === "string").map(o => o[1]).slice(2);
+};
+
+test("a card that moves and changes in one update keeps its own content", () => board(async b => {
+  const write = async text => { writeFileSync(join(b.dir, "TASKS.org"), text); b.refresh(); await b.settle(); };
+  const cards = "* Improvements\n" + heading(2, "TODO", "One", ONE) + heading(2, "TODO", "Two", TWO) + heading(2, "TODO", "Three", WORK);
+  await write(cards);
+  assert.deepEqual(todo(b), ["One", "Two", "Three"], "control");
+  await write(cards.replace("Two", "[#A] Two"));
+  b.hover(TWO);
+  assert.deepEqual(todo(b), ["Two", "A", "Select", "One", "Three"]);
+  b.hover(TWO, false);
+  assert.deepEqual(todo(b), ["Two", "A", "One", "Three"]);
+  await write(cards);
+  assert.deepEqual(todo(b), ["One", "Two", "Three"]);
+}));
+
+test("two cards with one id both show", () => board(async b => {
+  writeFileSync(join(b.dir, "TASKS.org"), "* Improvements\n" + heading(2, "TODO", "One", ONE) + heading(2, "TODO", "Copy", ONE) + heading(2, "TODO", "Two", TWO));
+  b.refresh(); await b.settle();
+  assert.deepEqual(todo(b), ["One", "Copy", "Two"]);
+}));
+
+test("a view that fails says so, and the next good state draws again", async () => {
+  const model = tags => ({ code: 0, stderr: "", stdout: JSON.stringify({ ok: true, result: { root: "/w", memory: true, title: "Board", files: [],
+    columns: [{ status: "TODO", cards: [{ id: ONE, summary: "One", tags }] }] } }) });
+  let tags = 5;
+  const a = await app({ layout: layoutWith(false), focus: () => ({ space: "s1", pane: "p1" }), panes: () => [{ pane: "p1", cwd: "/w" }], run: () => model(tags) });
+  await a.settle();
+  assert.ok(words(a.render()).some(w => w.startsWith("The tasks view failed")), JSON.stringify(words(a.render())));
+  tags = ["ok"];
+  a.refresh(); await a.settle();
+  assert.ok(words(a.render()).includes("One"));
+});
 
 test("a dragged height is kept for each window shape and through a collapse", () => board(async b => {
   const step = async () => { b.render(); await b.flush(); apply(b.layout, b.runs); b.render(); await b.flush(); };

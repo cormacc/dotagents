@@ -22,6 +22,9 @@
    "pin" [[:project/toggle-pin]]
    "board" [[:board/toggle]]})
 
+(def ^:private button-commands
+  {"board" [[:board/open-hidden]]})
+
 (def ^:private nexus-map
   {:nexus/system->state (fn [{:keys [state]}] (assoc @state :host (effects/snapshot)))
    :nexus/expansions actions/registry
@@ -44,7 +47,7 @@
    ;; `:writes` holds the changes that no reload has confirmed, by `write-key`.
    :size nil :hovered nil :drag nil :writes {}})
 
-;; This copy draws the tab-row button and runs nothing.
+;; This copy draws the tab-row button and runs no `ot`.
 (defn- button? [] (= "button" (:part (props))))
 
 (gpui/set-dispatch!
@@ -69,11 +72,12 @@
     (when-not (or (checking) (button?))
       (.every (.-timer cx) focus-ms (fn [cx] (.dispatch this cx [[:project/when-awake [:project/follow]]])))
       (.every (.-timer cx) refresh-ms (fn [cx] (.dispatch this cx [[:project/when-awake [:project/refresh-local]]])))
-      (.every (.-timer cx) remote-ms (fn [cx] (.dispatch this cx [[:project/when-awake [:project/poll-remote]]])))
+      (.every (.-timer cx) remote-ms (fn [cx] (.dispatch this cx [[:project/when-awake [:project/poll-remote]]]))))
+    (when-not (checking)
       (.spawn cx (^:async fn [cx]
                    (while true
                      (let [command (js-await (nextCommand))]
-                       (when-let [actions (get commands command)]
+                       (when-let [actions (get (if (button?) button-commands commands) command)]
                          (.dispatch this cx actions)))))))
     (.refresh this cx))
 
@@ -95,7 +99,12 @@
       (let [state (when-not button (dissoc @(:state system) :source :candidate :seen :busy :request :watched :missed))]
         (when (not= [env state] drawn)
           (set! drawn [env state])
-          (gpui/render! root (if button (view/button env) (view/widget env state (:scroll system))))
+          (try
+            (gpui/render! root (if button (view/button env) (view/widget env state (:scroll system))))
+            (catch :default e
+              (js/console.error (str "org-tasks: the view failed: " (or (.-stack e) e)))
+              (set! root (gpui/root))
+              (gpui/render! root (view/failure env e))))
           (.notify cx)))))
 
   (render [this cx]

@@ -62,7 +62,7 @@ The mod runs `~/.agents/skills/org-tasks/scripts/ot` by absolute path, not `ot` 
 
 The board shows each top-level task of the project as a card, in one column for each status. The columns, cards, order, counts, progress and what can be archived come from `ot board --format json` ([contract](../skills/org-tasks/scripts/docs/contract.md)). It is the expanded view of the task widget, so it has the same project, pin, refresh, other machines and `ot` path. The Board button is a second copy of the mod, with the layout prop `part` set to `button`.
 
-- Expand and collapse :: Expand or Collapse in the widget's title row, the Board button, `org-tasks.board`, or the palette. The button is highlighted while the board shows. `org-tasks.board` also shows a hidden widget. A pull of more than 48 px on the compact widget's top border expands it too. A hidden board runs no `ot` command and holds no folder watch; it reloads when it shows.
+- Expand and collapse :: Expand or Collapse in the widget's title row, the Board button, `org-tasks.board`, or the palette. The button is highlighted while the board shows. `org-tasks.board` also shows a hidden widget, through the button's copy, because the app sends no command to a hidden one; `org-tasks.select` and `org-tasks.pin` do nothing then. A pull of more than 48 px on the compact widget's top border expands it too. A hidden widget runs no `ot` command and holds no folder watch; it reloads when it shows.
 - Height :: drag the board's top border. The height is a share of the space that the panes and the board have together, half at first. The mod keeps one share for a portrait window and one for a landscape window, in the app's `shared.json` under `org-tasks.board-shares`, so it survives a collapse, a turn of the window and an app restart. A board that you dragged almost shut opens again at 15%.
 - Overflow :: each column scrolls. The board scrolls sideways when it is narrower than five columns of 160 px.
 - Move :: drag a card to another column. The board runs `ot status <id> <STATUS>`. A release outside a column, or on the card's own column, changes nothing. A card with an unfinished command cannot be dragged.
@@ -73,7 +73,7 @@ Known limit: on Linux and Windows with client-drawn window buttons, the shipped 
 
 ## Sources of the org-tasks mod
 
-`mods/org-tasks/main.js` is generated: do not edit it. Its sources are ClojureScript in [src](src/), which Squint compiles and esbuild bundles into that one tracked file, so a computer that only runs the app needs no build tools.
+`mods/org-tasks/main.js` is generated: do not edit it. Its sources are ClojureScript in [src](src/), which Squint compiles and esbuild bundles into that one tracked file, so a computer that only runs the app needs no build tools. The licences of the bundled libraries are in [THIRD-PARTY.md](mods/org-tasks/THIRD-PARTY.md).
 
 1. Once, run `npm ci --ignore-scripts` in the repository root. The build also needs Java for the first download of the Clojure libraries that [deps.edn](deps.edn) pins.
 2. After you change a source, run `bb scripts/herdr-app-build.bb` and commit `main.js` with the source. `bb scripts/herdr-app-build.bb check` fails when they differ, and `bb test` runs it.
@@ -87,7 +87,7 @@ Known limit: on Linux and Windows with client-drawn window buttons, the shipped 
 | `org-tasks.model` | Pure rules that the others share |
 | `gpui.replicant` | A Replicant renderer for GPUI elements, with nothing about tasks |
 
-The app stops a View's `render` after 50 ms, and an event or a timer after 500 ms (v0.1.21). A first Replicant reconcile of a large board takes longer than 50 ms, so it runs in events and timers and updates a retained tree, and `render` only draws that tree. Do not call `gpui.replicant/render!` from `render`.
+The app stops a View's `render` after 50 ms, and an event or a timer after 500 ms (v0.1.21). A first Replicant reconcile of a large board takes longer than 50 ms, so it runs in events and timers and updates a retained tree, and `render` only draws that tree. Do not call `gpui.replicant/render!` from `render`. When a view fails, the mod logs the error, shows it in place of the view, and starts from an empty tree.
 
 In Squint a keyword is a string, so `[:tag "x"]` and `["tag" "x"]` are the same value, and a vector of strings can look like an element or an action.
 
@@ -127,7 +127,7 @@ When you save a linked mod's source, the app does not reload the mod. To load a 
 
 ## Provenance and updates
 
-The layout's `cloned_from` field records the app version of the shipped `main` that it was generated from. After an app upgrade, start the app once (it rewrites `~/.config/herdr-app/layouts/main.json`), then run `bb scripts/herdr-app-layout.bb check`. When it reports a difference, run `bb scripts/herdr-app-layout.bb write`, review the diff, and check the result in the app. The script exits 2 when the shipped layout no longer has a container or anchor that it inserts at (`work`/`work-bottom`, `work`/`tabs`, `sheet`/`panel`, `sidebar`/`sidebar-footer`); then choose new anchors in the script.
+The layout's `cloned_from` field records the app version of the shipped `main` that it was generated from. After an app upgrade, start the app once (it rewrites `~/.config/herdr-app/layouts/main.json`), then run `bb scripts/herdr-app-layout.bb check`. When it reports a difference, run `bb scripts/herdr-app-layout.bb write`, review the diff, and check the result in the app. The script exits 2 when the shipped layout no longer has a container or anchor that it inserts at (`work`/`tabs`, `work`/`work-body`, `sidebar`/`sidebar-footer`); then choose new anchors in the script.
 
 The quota UI is adapted from [Lakris2407/herdr-mods quota](https://github.com/Lakris2407/herdr-mods/tree/612d5e8fc8117db8a75f457b2f0ba48f50550626/quota/mods/quota), and the system companion is vendored from [the system mod](https://github.com/Lakris2407/herdr-mods/tree/612d5e8fc8117db8a75f457b2f0ba48f50550626/quota/mods/system), both at revision `612d5e8fc8117db8a75f457b2f0ba48f50550626` under MIT. Their notices are in [quota LICENSE](mods/herdr-orch/LICENSE) and [system LICENSE](mods/system/LICENSE); [system provenance](mods/system/UPSTREAM.md) records its local change.
 

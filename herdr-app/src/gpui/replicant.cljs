@@ -77,7 +77,8 @@
   #js {:el (node "root" nil) :vdom nil :unmounts (volatile! #{}) :hooks (volatile! (r/node-map))})
 
 (defn render!
-  "Make the retained tree of ROOT match HICCUP."
+  "Make the retained tree of ROOT match HICCUP. After a throw the tree can be partly
+  changed, so take a new root."
   [^js root hiccup]
   (set! (.-vdom root)
         (:vdom (r/reconcile renderer (.-el root) hiccup (.-vdom root)
@@ -87,10 +88,9 @@
   (let [method (str/replace k "-" "_")]
     (when-not (fn? (aget el method))
       (throw (js/Error. (str "GPUI elements have no ." method "()"))))
-    (cond
-      (true? v) (.call (aget el method) el)
-      (vector? v) (.apply (aget el method) el v)
-      :else (.call (aget el method) el v))))
+    (if (true? v)
+      (.call (aget el method) el)
+      (.call (aget el method) el v))))
 
 (defn- style [el attrs]
   (reduce (fn [el [k v]] (if (and (some? v) (not (false? v))) (call el k v) el)) el attrs))

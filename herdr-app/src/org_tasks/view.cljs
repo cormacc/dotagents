@@ -85,8 +85,10 @@
   (let [busy (some? (m/write-of state id))
         dragging (some? (:at drag))
         controls (and id (= id hovered) (not busy) (not dragging))]
-    [:v-flex {:replicant/key id
-              :id (str "card-" id) :flex-none true :w-full true :px 9 :py 7 :gap 4 :rounded 7
+    ;; No `:replicant/key`: Replicant 2026.07.1 keeps the old content of a keyed
+    ;; node that moves and changes in one update, as a card does that gets a
+    ;; higher priority, and it does not end on a repeated key.
+    [:v-flex {:id (str "card-" id) :flex-none true :w-full true :px 9 :py 7 :gap 4 :rounded 7
               :bg (:surface theme) :border 1
               :border-color (if (:selected card) (:accent theme) (:border theme))
               :opacity (when (or busy (and dragging (= id (:id drag)))) 0.5)
@@ -175,6 +177,10 @@
   (if (:expanded state)
     (board env state scroll)
     (compact env state)))
+
+(defn failure [{:keys [theme]} error]
+  [:div {:px 12 :py actions/pad-y :text-size 12 :text-color (:muted theme)}
+   (str "The tasks view failed: " (or (.-message error) error))])
 
 ;; Button
 

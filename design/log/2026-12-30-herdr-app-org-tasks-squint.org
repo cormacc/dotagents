@@ -36,7 +36,7 @@ Squint compiles `herdr-app/src` to one tracked module. Replicant reconciles the 
   | Runs in the app | yes | no: `'toString' is read-only` | not tried |
   | Size, minified | 58 kB (18 kB gzip) | 179 kB (42 kB gzip) | 988 kB, plus 61 kB for its Replicant plugin |
   | Build | 3 s, on Node | 38 s with the first downloads, of which 10 s compile; needs a JVM | none |
-  | Update in Node | 0.5 ms | 1.0 ms | 32 ms for the hiccup alone |
+  | Update in Node, medians of 4 alternated rounds | 0.5 ms | 0.3 ms | 32 ms for the hiccup alone, one run |
   - shadow-cljs has full ClojureScript semantics, a REPL and Closure optimisation. The app freezes the built-in prototypes, and the output assigns to `toString`, so the module does not load. A patch of the compiler's output is not worth its upkeep.
   - Scittle needs no build and runs the source directly. It exposes only `replicant.dom`, not the renderer protocol, and no Nexus, so it needs a custom SCI build.
   - The cost of Squint is its semantics: keywords are strings, and collections are JavaScript values.
@@ -48,6 +48,9 @@ Squint compiles `herdr-app/src` to one tracked module. Replicant reconciles the 
 
 ** Gotchas
 - A task that `render` spawns, and that then awaits a settled promise, continues only when something else wakes the app, up to a second later. Use `cx.timer.after(0, ...)`. `herdr-app check` and the fake UI of the tests do not show this: toggle the board repeatedly in the real app.
+- Do not key the cards with `:replicant/key`. In Replicant 2026.07.1, `move-nodes` drops the new content of a keyed node that moves to the front and changes in one update, and `update-children` does not end on a repeated key. Without keys, 900 random sequences of states gave the same tree as a fresh render.
+- Compare an absent value with care: Squint keeps `undefined` and nil apart in `=`, so the `(or x nil)` forms are needed.
+- The app sends a mod command only to copies whose block shows, so the button opens a hidden widget.
 - Nexus looks for placeholders in all action data. `:project/loaded` marks the model with `:nexus/skip-interpolation`.
 
 ** Risks
@@ -61,5 +64,6 @@ Squint compiles `herdr-app/src` to one tracked module. Replicant reconciles the 
 
 * Validation
 - The JavaScript and the compiled mod ran in turn in Herdr app 0.1.21 under Xvfb. After the timer fix, both showed the new view within the first half second for most of 8 toggles, and within a second for all.
+- The app also ran with the widget hidden and with a raised priority, after the review fixes.
 - With 304 top-level tasks, the slowest `render` was 23 ms for the JavaScript mod and 24 ms for the compiled mod. The slowest update outside `render` was 162 ms.
 - Not checked: macOS, and a project on another machine in the real app.

@@ -43,10 +43,12 @@ const otArgs = (cwd, command, args) => otRun(cwd, command === "sh" ? args.slice(
 
 export async function app({ props = {}, layout = null, focus, panes, spaces = [{ id: "s1", machine: null }], bindings = [], zoom = 1, run: runOt = otArgs, readText = async () => "#!/usr/bin/env bash\n", checking = false }) {
   const elements = [], timers = [], overlays = [], notes = [], hcCalls = [], execCalls = [], runs = [], watched = [], watches = [], cancels = [];
-  let visible = true, scrolled = 0, listening = 0, viewport = { width: 1600, height: 900 };
+  let visible = true, scrolled = 0, viewport = { width: 1600, height: 900 };
   const sharedState = {};
   let receiveCommand;
-  const dispatch = c => receiveCommand?.(c);
+  // The app sends a command only to a copy whose block shows.
+  const hidden = node => node?.id === "org-tasks" ? Boolean(node.hidden) : (node?.children ?? []).some(hidden);
+  const dispatch = c => { if (props.part || !hidden(layout)) receiveCommand?.(c); };
   const flush = () => new Promise(r => setImmediate(r));
   const cx = { notify() {}, spawn: f => { f(cx); }, stop_propagation() {}, timer: { every: (ms, cb) => timers.push({ ms, cb }), after: (_ms, cb) => cb(cx) } };
   function element() {
@@ -76,7 +78,7 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
       shared: key => sharedState[key], setShared: (key, value) => { sharedState[key] = value; }, settings: () => ({ zoom }),
       run: (name, args) => { runs.push([name, args]); if (name.startsWith("org-tasks.")) dispatch(name.slice("org-tasks.".length)); },
       openOverlay: o => { overlays.push(o); return "o1"; }, notify: n => notes.push(n),
-      nextCommand: () => ++listening && new Promise(r => { receiveCommand = r; }),
+      nextCommand: () => new Promise(r => { receiveCommand = r; }),
       watchFolder: dir => {
         watched.push(dir);
         let resolve;
@@ -132,7 +134,7 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
   const setVisible = v => { visible = v; };
   const setScrolled = x => { scrolled = x; };
   const setViewport = v => { viewport = v; };
-  return { sharedState, setViewport, setScrolled, listening: () => listening, view, render, settle, tick, poll, refresh, command, click, flush, cx, overlays, notes, hcCalls, execCalls, runs, watched, watches, cancels, timers, setVisible, elements };
+  return { sharedState, setViewport, setScrolled, view, render, settle, tick, poll, refresh, command, click, flush, cx, overlays, notes, hcCalls, execCalls, runs, watched, watches, cancels, timers, setVisible, elements };
 }
 
 export const words = ops => ops.filter(o => o[0] === "child" && typeof o[1] === "string").map(o => o[1]);

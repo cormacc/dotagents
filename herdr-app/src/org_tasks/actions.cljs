@@ -17,10 +17,10 @@
 (defn- toast [level body] [:host/notify {:title "Org tasks" :body body :level level}])
 
 (defn- live?
-  "False while this copy must run nothing although the window shows. The compact
-  widget follows the project while hidden, for `select`."
-  [{:keys [expanded host]}]
-  (or (not expanded) (not (false? (m/node-shown? (:layout host) (:block host))))))
+  "False while the widget's block is hidden, although the window shows. The app sends
+  no command to a hidden copy, so it runs nothing."
+  [{:keys [host]}]
+  (not (false? (m/node-shown? (:layout host) (:block host)))))
 
 (defn- shown? [state]
   (and (live? state) (-> state :host :visible)))
@@ -129,13 +129,7 @@
 
 ;; Task selection in `ot tui`
 
-(defn select [{:keys [pin] :as state}]
-  (actions
-   ;; A hidden board did not follow the focus.
-   (when (and (not (live? state)) (not pin)) [:project/switch (focused-project state)])
-   [:select/open]))
-
-(defn open-selection [{:keys [dir machine pin reason generation request selection-request]}]
+(defn select [{:keys [dir machine pin reason generation request selection-request]}]
   (cond
     (nil? dir) [(toast "info" (or reason "No project"))]
     ;; Pinned memory can disappear between refreshes, so check it again. The check
@@ -162,19 +156,23 @@
   [:host/run "layout.resize" (merge {:id (:block host)} size)])
 
 (defn toggle-board
-  "Expand to the board or collapse to the rows. A hidden widget always expands."
+  "Expand to the board or collapse to the rows."
   [{:keys [px host] :as state}]
-  (let [{:keys [layout block]} host
-        hidden (false? (m/node-shown? layout block))]
-    (actions
-     (when hidden [:host/run "layout.show" {:id block}])
-     (cond
-       (not (m/expanded? layout block)) [:share/apply]
-       ;; The compact rows then fit the block to their height.
-       (not hidden) (resize state {:px (or px 64)})))))
+  (if (m/expanded? (:layout host) (:block host))
+    ;; The compact rows then fit the block to their height.
+    [(resize state {:px (or px 64)})]
+    [[:share/apply]]))
 
-(defn apply-share [{:keys [shape host] :as state}]
-  (let [share (m/saved-share (:shares host) shape)]
+(defn open-hidden
+  "Show a hidden widget as the board. The button does this, because the app sends no
+  command to a hidden copy; a shown widget gets the same command itself."
+  [{:keys [host] :as state}]
+  (when-not (live? state)
+    (actions [:host/run "layout.show" {:id (:block host)}]
+             (when-not (m/expanded? (:layout host) (:block host)) [:share/apply]))))
+
+(defn apply-share [{:keys [host] :as state}]
+  (let [share (m/saved-share (:shares host) (:shape host))]
     [[:state/merge {:share share}]
      (resize state {:weight (m/share-weight (:layout host) share)})]))
 
@@ -314,7 +312,6 @@
    :watch/stop stop-watch
    :watch/changed watch-changed
    :select/start select
-   :select/open open-selection
    :select/checked selection-checked
    :layout/sync sync-layout
    :share/apply apply-share
@@ -322,6 +319,7 @@
    :size/adopt adopt-size
    :rows/fit fit-rows
    :board/toggle toggle-board
+   :board/open-hidden open-hidden
    :board/size board-size
    :board/move move-drag
    :board/release drop-card
