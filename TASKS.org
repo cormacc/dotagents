@@ -233,6 +233,20 @@ Scope:
 - `ot` dependency update :: update the CLI dependencies as part of this work: charm.clj (pinned at 0.2.71; Clojars had 0.2.126 on 2026-12-30), bling and nexus. Each version is pinned in `skills/org-tasks/scripts/ot` and in the root `bb.edn` and `deps.edn`; keep the three equal.
 - herdr-app kanban widget :: a board that can be pinned at the top right of the tab bar, with Files and Changes. It renders the `ot` model and calls `ot` for each change, and holds no task logic. Reuse the project-following, pinning and remote-machine behaviour of `herdr-app/mods/org-tasks/`.
 
+** STARTED Rewrite the herdr-app org-tasks widget with Squint and Replicant :org_tasks:herdr_app:
+:PROPERTIES:
+:CUSTOM_ID: 5e9ac985-7005-4869-bb27-52bb6c44d4a4
+:CREATED: [2026-12-30 Wed 14:08]
+:STARTED: [2026-12-30 Wed 14:08]
+:HANDOFF: Built on branch herdr-app-org-tasks-cljs. Next: the owner tries it on xps15, then decides on the merge.
+:END:
+:LOGBOOK:
+- Created [2026-12-30 Wed 14:08]
+- State "STARTED" from "TODO" [2026-12-30 Wed 14:08]
+:END:
+#+IMPORT: [[plan:2026-12-30-herdr-app-org-tasks-squint.org]]
+Rewrite `herdr-app/mods/org-tasks/` in ClojureScript that Squint compiles to one tracked module, with Replicant for the views and Nexus for the actions. The behaviour stays the same.
+
 * Fixes
 ** TODO Fix: /mcp login sign-in URL does not copy to the clipboard from herdr-app on macOS to xps15 :herdr:
 :PROPERTIES:

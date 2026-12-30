@@ -1,0 +1,5 @@
+;; The sources of the compiled Herdr app mods, for scripts/herdr-app-build.bb and
+;; editor tooling. Keep the nexus version equal to the root deps.edn.
+{:paths ["src"]
+ :deps {no.cjohansen/nexus {:mvn/version "2026.08.1"}
+        no.cjohansen/replicant {:mvn/version "2026.07.1"}}}

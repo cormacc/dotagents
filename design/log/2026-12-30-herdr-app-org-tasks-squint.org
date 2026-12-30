@@ -1,0 +1,65 @@
+#+TITLE: Rewrite the herdr-app org-tasks widget with Squint and Replicant
+#+DATE: 2026-12-30 Wed
+#+PARENT: [[task:5e9ac985-7005-4869-bb27-52bb6c44d4a4][Rewrite the herdr-app org-tasks widget with Squint and Replicant]]
+#+SETUPFILE: ../../TASKS.setup.org
+#+SESSION: pi:01a2c6bc-551d-73f0-860b-174923fc1ff7 strix [2026-12-30 Wed 11:36]
+#+STATUS: Active
+#+SPEC: [[proj:herdr-app/README.md]]
+
+* Intent
+Write the org-tasks mod of the Herdr app in ClojureScript, with data for its views and actions, so that it uses the same language and libraries as `ot tui`. The behaviour does not change.
+
+* Summary
+*Level:* production · *Tests:* thorough · *Docs:* README
+
+Squint compiles `herdr-app/src` to one tracked module. Replicant reconciles the hiccup into a retained tree through its renderer protocol, and the mod draws that tree with the app's element builders. Nexus dispatches the actions.
+
+** Scope
+*** In scope
+- The `org-tasks` mod: the compact widget, the board and the button.
+- A build script with a drift check.
+*** Out of scope
+- The other local mods, and the behaviour of the widget and the board.
+
+** Acceptance
+- [X] The behaviour tests of the JavaScript mod pass against the compiled module.
+- [X] `herdr-app check herdr-app/mods/org-tasks` passes.
+- [X] In the real app, the mod works in portrait and landscape as before.
+- [X] A board of 300 top-level tasks draws, and the app interrupts no script.
+- [X] `bb scripts/herdr-app-build.bb check` fails when `main.js` differs from its sources.
+- [X] A computer that runs the app needs no build step.
+
+** Decisions
+- Squint is the compiler. Compared on one workload, a 60-card board with Replicant and Nexus, with herdr-app 0.1.21 as the host:
+  | | Squint 0.16.220 | shadow-cljs 3.7.1, release | Scittle 0.8.34 |
+  |---|---|---|---|
+  | Runs in the app | yes | no: `'toString' is read-only` | not tried |
+  | Size, minified | 58 kB (18 kB gzip) | 179 kB (42 kB gzip) | 988 kB, plus 61 kB for its Replicant plugin |
+  | Build | 3 s, on Node | 38 s with the first downloads, of which 10 s compile; needs a JVM | none |
+  | Update in Node | 0.5 ms | 1.0 ms | 32 ms for the hiccup alone |
+  - shadow-cljs has full ClojureScript semantics, a REPL and Closure optimisation. The app freezes the built-in prototypes, and the output assigns to `toString`, so the module does not load. A patch of the compiler's output is not worth its upkeep.
+  - Scittle needs no build and runs the source directly. It exposes only `replicant.dom`, not the renderer protocol, and no Nexus, so it needs a custom SCI build.
+  - The cost of Squint is its semantics: keywords are strings, and collections are JavaScript values.
+- Replicant is the view library :: `replicant.protocols/IRender` is a protocol for any host. Reagami calls DOM methods directly, so it needs an imitation of the DOM. (settled: user-directed, Replicant preferred when all else is equal)
+- `render!` runs in events and timers, and `render` only draws the retained tree :: The app stops `render` after 50 ms and other calls after 500 ms. In the app, a first reconcile of 616 nodes took 25 to 60 ms, and an update 2 to 6 ms.
+- Nexus dispatches the actions :: `nexus.core` compiles under Squint without a change. A probe of expansions, effects, placeholders, interceptors, asynchronous dispatch and errors gave the expected results. Its sources do not mention Squint.
+- The state that an action gets has a snapshot of what the app says, under `:host` :: The actions stay pure, and a test can give any layout or focus.
+- `main.js` is tracked, not built on activation :: The mod folder is linked live, and a host that runs the app has no build tools.
+
+** Gotchas
+- A task that `render` spawns, and that then awaits a settled promise, continues only when something else wakes the app, up to a second later. Use `cx.timer.after(0, ...)`. `herdr-app check` and the fake UI of the tests do not show this: toggle the board repeatedly in the real app.
+- Nexus looks for placeholders in all action data. `:project/loaded` marks the model with `:nexus/skip-interpolation`.
+
+** Risks
+- Replicant and Nexus releases can use Clojure features that Squint lacks. Mitigation: the versions are pinned, and the behaviour tests run on the compiled module.
+
+* Plan
+
+* Implementation
+- The pointer handlers of the board exist only during a drag, so an idle board does no work when the pointer moves.
+- The tests load the compiled `main.js`. It exports `model` for them; the app uses only the default export.
+
+* Validation
+- The JavaScript and the compiled mod ran in turn in Herdr app 0.1.21 under Xvfb. After the timer fix, both showed the new view within the first half second for most of 8 toggles, and within a second for all.
+- With 304 top-level tasks, the slowest `render` was 23 ms for the JavaScript mod and 24 ms for the compiled mod. The slowest update outside `render` was 162 ms.
+- Not checked: macOS, and a project on another machine in the real app.

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { request, answer, localId, qualify, EMACS_TAB } from "../mods/emacs-magit/state.js";
-import { project as orgTasksProject } from "../mods/org-tasks/state.js";
+import { model } from "./org-tasks-fixtures.mjs";
 
 const mods = fileURLToPath(new URL("../mods/", import.meta.url));
 const local = { id: "s1", machine: null };
@@ -52,7 +52,7 @@ test("project matches the org-tasks widget's rule", () => {
   ];
   for (const [focus, panes, spaces] of cases) {
     const mine = request("magit", focus, panes, spaces);
-    const theirs = orgTasksProject(focus, panes, spaces);
+    const theirs = model.project(focus, panes, spaces);
     assert.equal(mine.options?.cwd ?? null, theirs.dir ?? null);
     assert.equal(mine.options?.on ?? null, theirs.machine ?? null);
   }

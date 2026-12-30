@@ -71,6 +71,26 @@ The board shows each top-level task of the project as a card, in one column for 
 
 Known limit: on Linux and Windows with client-drawn window buttons, the shipped `sheet-tabs` mod draws them at its own right edge, so the Board button is to the right of Close.
 
+## Sources of the org-tasks mod
+
+`mods/org-tasks/main.js` is generated: do not edit it. Its sources are ClojureScript in [src](src/), which Squint compiles and esbuild bundles into that one tracked file, so a computer that only runs the app needs no build tools.
+
+1. Once, run `npm ci --ignore-scripts` in the repository root. The build also needs Java for the first download of the Clojure libraries that [deps.edn](deps.edn) pins.
+2. After you change a source, run `bb scripts/herdr-app-build.bb` and commit `main.js` with the source. `bb scripts/herdr-app-build.bb check` fails when they differ, and `bb test` runs it.
+
+| Namespace | Contents |
+|---|---|
+| `org-tasks.main` | The View class: timers, commands, and when to update the tree |
+| `org-tasks.actions` | Pure Nexus actions: state to more actions |
+| `org-tasks.effects` | The calls to the app and to `ot` |
+| `org-tasks.view` | Pure functions from the state to hiccup |
+| `org-tasks.model` | Pure rules that the others share |
+| `gpui.replicant` | A Replicant renderer for GPUI elements, with nothing about tasks |
+
+The app stops a View's `render` after 50 ms, and an event or a timer after 500 ms (v0.1.21). A first Replicant reconcile of a large board takes longer than 50 ms, so it runs in events and timers and updates a retained tree, and `render` only draws that tree. Do not call `gpui.replicant/render!` from `render`.
+
+In Squint a keyword is a string, so `[:tag "x"]` and `["tag" "x"]` are the same value, and a vector of strings can look like an element or an action.
+
 ## Key bindings
 
 Activation links the platform's key table as `keys.json`. It binds `org-tasks.pin`, `org-tasks.select`, `layout.toggle:org-tasks` and `org-tasks.board`; `org-tasks.select` and `layout.toggle:org-tasks` match `prefix+t` and `prefix+ctrl+o` in the terminal Herdr plugin:

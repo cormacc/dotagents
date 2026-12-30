@@ -43,6 +43,8 @@
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "1.12.0",
     "@types/node": "22.19.19",
+    "esbuild": "0.28.2",
+    "squint-cljs": "0.16.220",
     "tsx": "4.23.15",
     "typescript": "7.0.2"
   },

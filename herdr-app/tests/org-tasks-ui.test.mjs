@@ -208,9 +208,9 @@ test("the block fits the rows column and resizes only when it changes", async ()
   const ops = a.render();
   const handler = ops.slice(ops.findIndex(o => o[0] === "id" && o[1] === "org-tasks-rows")).find(o => o[0] === "on_size_change")?.[1];
   assert.ok(handler, "the rows column reports its size");
-  handler({ width: 500, height: 81 });
-  handler({ width: 600, height: 81 });
-  handler({ width: 500, height: 41 });
+  handler({ width: 500, height: 81 }, a.cx);
+  handler({ width: 600, height: 81 }, a.cx);
+  handler({ width: 500, height: 41 }, a.cx);
   assert.equal(JSON.stringify(a.runs), JSON.stringify([["layout.resize", { id: "org-tasks", px: 53 }],
                                                        ["layout.resize", { id: "org-tasks", px: 33 }]]),
                "81 logical px at zoom 2 is 41 px at zoom 1, plus 6 px padding above and below");

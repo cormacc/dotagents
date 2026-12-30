@@ -4,7 +4,18 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { project, settle, statusColor, hint, touches, parse, fitHeight, remoteOt, missingRemote } from "../mods/org-tasks/state.js";
+import { model } from "./org-tasks-fixtures.mjs";
+
+const { project, fit_height: fitHeight, remote_ot: remoteOt, status_colour: statusColor, touches_QMARK_: touches } = model;
+const parse = (result, pin = null) => model.parse(result, pin);
+const hint = bindings => model.hint(bindings) ?? null;
+const missingRemote = result => model.missing_remote(result) ?? null;
+// The mod merges the memo into its state.
+const settle = (memo, p, polls, source = null) => {
+  const r = model.settle(memo, p, polls, source);
+  Object.assign(memo, r.memo);
+  return r["switch?"];
+};
 
 const agentPane = { pane: "p1", status: "idle", cwd: "/work/a" };
 const shellPane = { pane: "p2", status: null, cwd: "/work/b" };

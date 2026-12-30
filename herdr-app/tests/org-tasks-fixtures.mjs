@@ -48,7 +48,7 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
   let receiveCommand;
   const dispatch = c => receiveCommand?.(c);
   const flush = () => new Promise(r => setImmediate(r));
-  const cx = { notify() {}, spawn: f => { f(cx); }, stop_propagation() {}, timer: { every: (ms, cb) => timers.push({ ms, cb }) } };
+  const cx = { notify() {}, spawn: f => { f(cx); }, stop_propagation() {}, timer: { every: (ms, cb) => timers.push({ ms, cb }), after: (_ms, cb) => cb(cx) } };
   function element() {
     const record = { operations: [] };
     const proxy = new Proxy(record, { get(target, name) {
@@ -88,7 +88,7 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
       checking: () => checking, window: () => (checking ? null : { visible }),
     },
   };
-  const context = vm.createContext({ console, JSON, Promise, Set, String, window: { viewport_size: () => viewport } });
+  const context = vm.createContext({ console, JSON, Promise, Set, String, performance, window: { viewport_size: () => viewport } });
   const cache = new Map();
   async function load(specifier, parent) {
     const key = exports[specifier] ? specifier : new URL(specifier, parent).href;
@@ -106,10 +106,17 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
   // over the modules that two others share.
   await mod.link((name, referring) => load(name, referring.identifier));
   await mod.evaluate();
-  const view = new mod.namespace.default();
-  view.init({}, cx);
+  const instance = new mod.namespace.default();
+  instance.init({}, cx);
+  // The tests read the state by name, and drive the rest through the app.
+  const view = new Proxy({}, { get: (_, name) => ({
+    select: async () => { dispatch("select"); for (let i = 0; i < 5; i++) await flush(); },
+    switchTo: p => instance.dispatch(cx, [["project/switch", p]]),
+    load: () => instance.dispatch(cx, [["project/load"]]),
+  })[name] ?? instance.state[name] ?? null });
   const settle = async () => { await Promise.all(pendingExec); pendingExec = []; await new Promise(r => setImmediate(r)); };
-  const render = () => { elements.length = 0; view.render(cx); return elements.flatMap(e => e.operations); };
+  // The app gives a render's deferred refresh its turn before the next frame.
+  const render = () => { instance.refresh(cx); elements.length = 0; instance.render(cx); return elements.flatMap(e => e.operations); };
   const tick = () => timers.find(x => x.ms === 1000).cb(cx);
   const poll = () => timers.find(x => x.ms === 5000).cb(cx);
   const refresh = () => timers.find(x => x.ms === 30000).cb(cx);
@@ -140,3 +147,16 @@ export const remoteSpaces = [{ id: "s1", machine: null }, { id: "vps/s2", machin
 
 export const compact = (root, extra = {}) => ({ code: 0, stdout: JSON.stringify({ ok: true,
   result: { root, folder: root, memory: true, title: root, files: [`${root}/TASKS.org`], counts: [], total: 1, ...extra } }), stderr: "" });
+
+// The mod's pure functions, loaded in this realm so that `deepEqual` accepts
+// their values. Their imports from the app are never called.
+export const model = await (async () => {
+  const stubs = { "gpui-kit": ["View", "div", "svg"], "gpui-base": ["ScrollHandle", "h_flex", "v_flex"] };
+  const mod = new vm.SourceTextModule(await readFile("herdr-app/mods/org-tasks/main.js", "utf8"));
+  await mod.link(name => {
+    const names = stubs[name] ?? ["checking", "exec", "focused", "hc", "home", "keys", "layout", "nextCommand", "notify", "openOverlay", "panes", "props", "readTextFile", "run", "settings", "setShared", "shared", "spaces", "theme", "watchFolder", "window"];
+    return new vm.SyntheticModule(names, function () { for (const n of names) this.setExport(n, class {}); });
+  });
+  await mod.evaluate();
+  return mod.namespace.model;
+})();

@@ -4,8 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { app, colourOf, heading, ids, otRun, remoteSpaces, words } from "./org-tasks-fixtures.mjs";
-import { ARCHIVE, arrange, columnWidth, dropTarget, nodeShown, savedShare } from "../mods/org-tasks/board-state.js";
+import { app, colourOf, model, heading, ids, otRun, remoteSpaces, words } from "./org-tasks-fixtures.mjs";
 
 const [ONE, TWO, WORK, CLOSED] = ids;
 const STATUSES = ["TODO", "STARTED", "WAITING", "DONE", "CANCELLED"];
@@ -41,7 +40,8 @@ async function board(f, { machine = null, ...opts } = {}) {
       a.render();
       const el = a.elements.find(e => e.operations.some(o => o[0] === "id" && o[1] === id));
       assert.ok(el, `${id} exists`);
-      return el.operations.find(o => o[0] === op).at(-1);
+      // The board listens to the pointer only during a drag.
+      return el.operations.find(o => o[0] === op)?.at(-1) ?? (() => assert.match(op, /^on_window_mouse/));
     };
     // A point in the board, px at zoom 1; the board starts at (100, 50) in the window.
     const event = (x, y, button = "left") => ({ pressed_button: button, position: { x: 100 + x * zoom, y: 50 + y * zoom },
@@ -55,7 +55,15 @@ async function board(f, { machine = null, ...opts } = {}) {
       hover: (id, on = true) => handler(`card-${id}`, "on_hover")(on, a.cx),
       ids: () => a.render().filter(o => o[0] === "id").map(o => o[1]),
       // The card titles in each column that render draws.
-      drawn: () => Object.fromEntries([...a.view.board.columns()].map(c => [c.status, Array.from(c.cards, x => x.summary)])),
+      drawn: () => {
+        const out = {}, ops = a.render();
+        let column = null, title = false;
+        for (const [op, x] of ops) {
+          if (op === "id") { column = /^column-(.*)/.exec(x)?.[1] ?? column; title = x.startsWith("title-"); if (/^column-/.test(x)) out[column] = []; }
+          else if (title && op === "child") { out[column].push(x); title = false; }
+        }
+        return out;
+      },
       highlighted: () => (a.render(), a.elements.filter(e => e.operations.some(o => o[0] === "bg" && o[1] === "#dddddd"))
         .map(e => e.operations.find(o => o[0] === "id")?.[1])),
       calls: () => a.execCalls.map(c => (c[0] === "sh" ? c[1].slice(3) : c[1]).join(" ").replace(" --format json", "")),
@@ -125,7 +133,7 @@ test("a click, a drop on the own column, a release outside and a lost button run
 test("a project change cancels the drag", () => board(async b => {
   b.press(ONE); b.move(over("DONE"), 200);
   assert.ok(b.ids().includes("org-kanban-ghost"), "control: a drag");
-  b.view.transition(b.cx, { dir: b.dir });
+  b.view.switchTo({ dir: b.dir });
   await b.settle();
   assert.ok(!b.ids().includes("org-kanban-ghost"));
   b.release(over("DONE"), 200);
@@ -175,7 +183,7 @@ test("a card with a write in flight starts no second one, and a reload meanwhile
     assert.ok(!b.ids().includes(`select-${ONE}`));
     assert.equal(b.calls().filter(c => c.startsWith("status")).length, 1);
     finish(); await settle();
-    assert.equal(b.view.board.writes.size, 0);
+    assert.equal(Object.keys(b.view.writes).length, 0);
     assert.match(b.file(), /\*\* DONE \[#A\] One/);
   }, { run });
 });
@@ -309,7 +317,7 @@ test("a drag of the compact border opens the board past a threshold and else spr
   const layout = layoutWith(false, { px: 64 });
   const a = await app({ layout, focus: () => null, panes: () => [] });
   const step = async () => { a.render(); await a.flush(); apply(layout, a.runs); a.render(); await a.flush(); };
-  const fit = height => { const ops = a.render(); ops.slice(ops.findIndex(o => o[1] === "org-tasks-rows")).find(o => o[0] === "on_size_change")[1]({ height }); };
+  const fit = height => { const ops = a.render(); ops.slice(ops.findIndex(o => o[1] === "org-tasks-rows")).find(o => o[0] === "on_size_change")[1]({ height }, a.cx); };
   fit(120);
   a.render();
   assert.deepEqual(a.runs.map(r => r[1].px), [132], "the old size before the fit lands is no drag");
@@ -322,15 +330,17 @@ test("a drag of the compact border opens the board past a threshold and else spr
   assert.equal(JSON.stringify(block(layout).size), '{"weight":1}');
 });
 
+const { archive: ARCHIVE, arrange, column_width: columnWidth, drop_target: dropTarget, node_shown_QMARK_: nodeShown, saved_share: savedShare } = model;
+
 test("board geometry: least column width, the Archive zone, and nested hidden nodes", () => {
   assert.equal(columnWidth(1000, 5), 200);
   assert.equal(columnWidth(400, 5), 160);
   const columns = STATUSES.map(status => ({ status }));
-  const at = (x, y, opts) => dropTarget({ x, y }, { width: 400, height: 600 }, { columns, scrolled: 0, archive: false, ...opts });
+  const at = (x, y, opts) => dropTarget({ x, y }, { width: 400, height: 600 }, { columns, scrolled: 0, archivable: false, ...opts });
   assert.equal(at(170, 100), "STARTED");
   assert.equal(at(170, 100, { scrolled: 400 }), "DONE");
   assert.equal(at(170, 590), "STARTED");
-  assert.equal(at(170, 590, { archive: true }), ARCHIVE);
+  assert.equal(at(170, 590, { archivable: true }), ARCHIVE);
   assert.equal(nodeShown(layoutWith(false), "org-tasks"), true);
   assert.deepEqual([undefined, { portrait: 0.7 }, { portrait: 0.01 }].map(s => savedShare(s, "portrait")), [0.5, 0.7, 0.15]);
   assert.equal(nodeShown({ id: "r", hidden: true, children: [{ id: "x" }] }, "x"), false);
