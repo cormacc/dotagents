@@ -15,7 +15,7 @@ Two variants follow this design, for a comparison: JavaScript (branch =herdr-app
 - The mod :: owns collapse, cursor, prompts, layout and colours. It holds no rule about tasks.
 
 ** Where it shows
-- Popover :: a dialog of 80% of the window's width and height, which is a second copy of the mod with the prop =part: "popover"= and the project's =root= and =machine=. It stays on that project, as a pinned widget does. A click beside it closes it.
+- Popover :: a dialog of 80% of the window's width and height, with a layout of one block, because the app takes Esc from a dialog of a mod. The block is a second copy of the mod with the prop =part: "popover"= and the project's =root= and =machine=. It stays on that project, as a pinned widget does. A click beside it closes it.
 - Inline :: the expanded widget, in place of the board and with the same saved height. =shared= keeps which of the two views, List or Board, was last used.
 - The two are one view: the same drawing and behaviour, with other controls in the title row.
 
@@ -26,6 +26,7 @@ Two variants follow this design, for a comparison: JavaScript (branch =herdr-app
 | =org-tasks.tree= | ctrl-alt-shift-l | cmd-alt-l | Show the list in the widget, or collapse the widget when it shows the list. |
 | =org-tasks.board= | ctrl-alt-shift-k | cmd-alt-k | The same for the board. From the list, it changes to the board. |
 | =org-tasks.pin= | ctrl-alt-p | cmd-alt-t | No change. |
+- =org-tasks.select= also works while the widget is hidden: the button copy opens the popover on the project of the focused terminal. The widget stays hidden, and the changes that the popover makes still run.
 - =org-tasks.tree= shows a hidden widget, through the button copy, as =org-tasks.board= does.
 - A click on the compact rows opens the popover. Expand opens the last used view.
 - =org-tasks.select= without a project that has task memory gives a notification with the reason.
@@ -45,7 +46,12 @@ The details show, in one scrolling area: the title at 15 px, which wraps; the st
 - A click on a row moves the cursor. A click on the triangle expands or collapses.
 - A reload keeps the cursor on its task. When the task is gone, the cursor keeps its place in the list. The details go back to the top only when the cursor's task changes.
 - The view takes the keyboard when a command or a click opens it, and on a click in it. Close and Collapse give the keyboard back to the terminal.
-- Every change goes through the queue of the board: one =ot= at a time for each project, with =--root=, and a notification when =ot= refuses. A change of a row with an unfinished command does nothing, except that status and priority steps queue.
+- Every change goes through the queue of the board: one =ot= at a time for each project, with =--root=, and a notification when =ot= refuses. A change of a row with an unfinished command does nothing, except that status and priority steps queue. All copies of the mod share the queue and the unfinished commands, and a change outlives the popover that made it.
+- A click or a key acts on the project and the task that the view shows, not on what a reload has just brought. What follows a command, such as the editor after a new plan, stays on the command's project.
+- The confirmation of a removal belongs to one task and its present subtree. The cursor's move, a collapse, another view or project, and a reload that changes the subtree cancel it. A reload without a change does not, because a remote project reloads every 5 seconds.
+- A command on a task without an id, or with the id of another task, gives a notification.
+- A held key repeats only a move or a scroll.
+- A click in the body leaves the keyboard with the list, unless it selects text, which the copy key needs.
 
 ** Keys
 They are those of =ot tui=, while the view has the keyboard:
