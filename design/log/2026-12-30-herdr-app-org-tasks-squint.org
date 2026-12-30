@@ -41,7 +41,9 @@ Squint compiles `herdr-app/src` to one tracked module. Replicant reconciles the 
   - Scittle needs no build and runs the source directly. It exposes only `replicant.dom`, not the renderer protocol, and no Nexus, so it needs a custom SCI build.
   - The cost of Squint is its semantics: keywords are strings, and collections are JavaScript values.
 - Replicant is the view library :: `replicant.protocols/IRender` is a protocol for any host. Reagami calls DOM methods directly, so it needs an imitation of the DOM. (settled: user-directed, Replicant preferred when all else is equal)
-- `render!` runs in events and timers, and `render` only draws the retained tree :: The app stops `render` after 50 ms and other calls after 500 ms. In the app, a first reconcile of 616 nodes took 25 to 60 ms, and an update 2 to 6 ms.
+- Each card and column is a nested `View` of the app :: The app runs `render` only for a `View` that was notified. `render!` notifies those in which Replicant changed a node, so a changed card draws in 0.1 to 0.4 ms. One `View` for the whole mod builds every element again on each change, and Replicant's diff then saves nothing.
+- `render!` runs in events and timers, never in `render` :: The app refuses `cx.new` in a `render`, and stops it after 50 ms and other calls after 500 ms.
+- Rejected: hiccup to elements without Replicant :: It has 59 lines of adapter instead of about 165, but took 17 ms for each pointer move with 108 cards, and up to 45 ms for one `render` with 308 cards.
 - Nexus dispatches the actions :: `nexus.core` compiles under Squint without a change. A probe of expansions, effects, placeholders, interceptors, asynchronous dispatch and errors gave the expected results. Its sources do not mention Squint.
 - The state that an action gets has a snapshot of what the app says, under `:host` :: The actions stay pure, and a test can give any layout or focus.
 - `main.js` is tracked, not built on activation :: The mod folder is linked live, and a host that runs the app has no build tools.
@@ -63,6 +65,14 @@ Squint compiles `herdr-app/src` to one tracked module. Replicant reconciles the 
 - The tests load the compiled `main.js`. It exports `model` for them; the app uses only the default export.
 
 * Validation
+- Script time for each pointer move over the board, in Herdr app 0.1.21 under Xvfb on `strix`, means of two alternated rounds:
+  | Cards | JavaScript, hover | JavaScript, drag | ClojureScript, hover | ClojureScript, drag |
+  |---|---|---|---|---|
+  | 32 | 1.6 ms | 2.6 ms | 6.8 ms | 7.6 ms |
+  | 108 | 3.2 ms | 4.4 ms | 11.6 ms | 13.6 ms |
+  | 308 | 8.2 ms | 10.9 ms | 21.6 ms | 24.6 ms |
+  - Almost all of the ClojureScript time finds what changed: the hiccup, the diff and the layout check.
+- 1500 random sequences of states drew the same as a full draw, and left no nested `View` behind.
 - The JavaScript and the compiled mod ran in turn in Herdr app 0.1.21 under Xvfb. After the timer fix, both showed the new view within the first half second for most of 8 toggles, and within a second for all.
 - The app also ran with the widget hidden and with a raised priority, after the review fixes.
 - With 304 top-level tasks, the slowest `render` was 23 ms for the JavaScript mod and 24 ms for the compiled mod. The slowest update outside `render` was 162 ms.

@@ -61,7 +61,8 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
       return this.items.flatMap(x => x instanceof Entity ? x.flat() : [x]);
     }
   }
-  const cx = { notify(entity) { if (entity) { assert.ok(!entity.released); entity.dirty = true; } }, new: (Class, props) => new Entity(Class, props), spawn: f => { f(cx); }, stop_propagation() {}, timer: { every: (ms, cb) => timers.push({ ms, cb }), after: (_ms, cb) => cb(cx) } };
+  let outer = { dirty: true };
+  const cx = { notify(entity) { if (entity) assert.ok(!entity.released); (entity ?? outer).dirty = true; }, new: (Class, props) => new Entity(Class, props), spawn: f => { f(cx); }, stop_propagation() {}, timer: { every: (ms, cb) => timers.push({ ms, cb }), after: (_ms, cb) => cb(cx) } };
   function element() {
     const record = { operations: [] };
     const proxy = new Proxy(record, { get(target, name) {
@@ -130,7 +131,7 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
   })[name] ?? instance.state[name] ?? null });
   const settle = async () => { await Promise.all(pendingExec); pendingExec = []; await new Promise(r => setImmediate(r)); };
   // The app gives a render's deferred refresh its turn before the next frame.
-  const render = () => { instance.refresh(cx); elements.length = 0; elements.push(...instance.render(cx).flat()); return elements.flatMap(e => e.operations); };
+  const render = () => { instance.refresh(cx); if (outer.dirty) { outer.dirty = false; outer.shown = instance.render(cx); } elements.length = 0; elements.push(...outer.shown.flat()); return elements.flatMap(e => e.operations); };
   const tick = () => timers.find(x => x.ms === 1000).cb(cx);
   const poll = () => timers.find(x => x.ms === 5000).cb(cx);
   const refresh = () => timers.find(x => x.ms === 30000).cb(cx);

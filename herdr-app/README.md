@@ -87,7 +87,7 @@ Known limit: on Linux and Windows with client-drawn window buttons, the shipped 
 | `org-tasks.model` | Pure rules that the others share |
 | `gpui.replicant` | A Replicant renderer for GPUI elements, with nothing about tasks |
 
-The app stops a View's `render` after 50 ms, and an event or a timer after 500 ms (v0.1.21). A first Replicant reconcile of a large board takes longer than 50 ms, so it runs in events and timers and updates a retained tree, and `render` only draws that tree. Do not call `gpui.replicant/render!` from `render`. When a view fails, the mod logs the error, shows it in place of the view, and starts from an empty tree.
+The app draws a View again only when it is notified. In the hiccup, `:view true` makes a node a nested View of the app, and `gpui.replicant/render!` notifies only the Views in which Replicant changed a node: each card and column of the board is one. `render!` runs in events and timers, never in `render`, where the app refuses a new View and stops the script after 50 ms instead of 500 ms (v0.1.21). A task that must outlive a card belongs to the mod's own View, because the app ends a nested View's tasks with it. When a view fails, the mod logs the error, shows it in place of the view, and starts from an empty tree.
 
 In Squint a keyword is a string, so `[:tag "x"]` and `["tag" "x"]` are the same value, and a vector of strings can look like an element or an action.
 

@@ -111,8 +111,11 @@
             (gpui/render! root cx (if button (view/button env) (view/widget env state (:scroll system))))
             (catch :default e
               (js/console.error (str "org-tasks: the view failed: " (or (.-stack e) e)))
+              (gpui/release! root)
               (set! root (gpui/root cx this))
-              (gpui/render! root cx (view/failure env e))))))))
+              (gpui/render! root cx (view/failure env e))
+              ;; `render` must return the new root.
+              (.notify cx)))))))
 
   (render [this cx]
     (let [env (effects/environment)]

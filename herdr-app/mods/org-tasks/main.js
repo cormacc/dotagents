@@ -585,6 +585,9 @@ function dissoc(m, ...ks) {
   for (const k of ks) delete m2[k];
   return m2;
 }
+function inc(n) {
+  return n + 1;
+}
 function nth(coll, idx, orElse) {
   if (typeof idx !== "number") {
     throw new Error("Index argument to nth must be a number");
@@ -4725,6 +4728,7 @@ var memo = function(f) {
   })();
 };
 var mounting = /* @__PURE__ */ new Map();
+var mounts = atom(0);
 var NodeView$ = class extends View {
   node;
   owner;
@@ -4794,7 +4798,7 @@ var mount_BANG_ = function(n, cx, view) {
     return mount_BANG_(_PERCENT_1, cx, view);
   }), n.children);
   if (truth_(n.entity == null && n.attrs.get("view"))) {
-    const k_1 = `${Math.random() ?? ""}`;
+    const k_1 = `${swap_BANG_(mounts, inc) ?? ""}`;
     mounting.set(k_1, [n, view]);
     return n.entity = cx.new(NodeView, { "key": k_1 });
   }
@@ -4818,6 +4822,9 @@ var root = function(cx, view) {
 };
 var element = function(root2) {
   return root2.el.entity;
+};
+var release_BANG_ = function(root2) {
+  return unmount_BANG_(root2.el);
 };
 var render_BANG_ = function(root2, cx, hiccup) {
   touched.clear();
@@ -6881,8 +6888,10 @@ var OrgTasks$ = class extends View2 {
           }
           ;
         })() ?? ""}`);
+        release_BANG_(self__.root);
         self__.root = root(cx, this$);
-        return render_BANG_(self__.root, cx, failure(env_6, e_9));
+        render_BANG_(self__.root, cx, failure(env_6, e_9));
+        return cx.notify();
       }
       ;
     }

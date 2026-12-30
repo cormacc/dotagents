@@ -328,9 +328,12 @@ test("two cards with one id both show", () => board(async b => {
 test("a view that fails says so, and the next good state draws again", async () => {
   const model = tags => ({ code: 0, stderr: "", stdout: JSON.stringify({ ok: true, result: { root: "/w", memory: true, title: "Board", files: [],
     columns: [{ status: "TODO", cards: [{ id: ONE, summary: "One", tags }] }] } }) });
-  let tags = 5;
+  let tags = ["ok"];
   const a = await app({ layout: layoutWith(false), focus: () => ({ space: "s1", pane: "p1" }), panes: () => [{ pane: "p1", cwd: "/w" }], run: () => model(tags) });
   await a.settle();
+  assert.ok(words(a.render()).includes("One"), "control");
+  tags = 5;
+  a.refresh(); await a.settle();
   assert.ok(words(a.render()).some(w => w.startsWith("The tasks view failed")), JSON.stringify(words(a.render())));
   tags = ["ok"];
   a.refresh(); await a.settle();

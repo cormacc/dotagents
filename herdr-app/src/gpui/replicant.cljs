@@ -2,11 +2,14 @@
   "Replicant for Herdr app mods, which describe GPUI elements with chained
   builder calls and have no DOM.
 
-  `render!` reconciles hiccup into a retained tree of plain nodes, and `element`
-  turns that tree into builder calls. They are separate because the app stops a
-  View's `render` after 50 ms but an event or a task after 500 ms: a first
-  reconcile of a large view needs more than a `render` may take, so call
-  `render!` from events and tasks, and only `element` from `render`.
+  `render!` reconciles hiccup into a retained tree of plain nodes. The app draws
+  a View again only when it is notified, so a node with `:view true` becomes a
+  nested View, and `render!` notifies only the Views in which a node changed.
+  Give `:view true` to the parts that change on their own, such as a card.
+
+  Call `render!` from an event or a task, never from `render`: the app refuses a
+  new View in a `render`, and stops it after 50 ms instead of 500 ms. A mod's
+  `render` only returns `element`.
 
   In the hiccup:
   - tags are `:div`, `:h-flex`, `:v-flex` and `:svg` (with `:src`);
@@ -25,7 +28,7 @@
 (defn- node [tag text]
   #js {:tag tag :text text :attrs (js/Map.) :events (js/Map.) :children #js [] :parent nil :memory nil :entity nil})
 
-;; Nodes that the current `render!` touched.
+;; The nodes that the current `render!` changed, attached or detached.
 (def ^:private touched (js/Set.))
 (defn- touch! [el] (.add touched el))
 
@@ -141,8 +144,8 @@
         el))))
 
 (defn memo
-  "F of the object KEY and ARGS, or its last value for KEY when ARGS are the same.
-  Replicant skips hiccup that is the same value."
+  "A function that gives F of the object K and ARGS, or the last value for K while
+  ARGS stay equal. Replicant compares the same hiccup value at once, without a walk."
   [f]
   (let [cache (js/WeakMap.)]
     (fn [k & args]
@@ -153,9 +156,9 @@
             (.set cache k {:args args :value value})
             value))))))
 
-;; A node with `:view true` is a nested View of the app, which draws again only
-;; when `render!` touched a node in it.
+;; The app copies the props of a nested View, so its node waits here for `init`.
 (def ^:private mounting (js/Map.))
+(def ^:private mounts (atom 0))
 
 (defclass NodeView
   (extends View)
@@ -180,7 +183,7 @@
 (defn- mount! [^js n cx view]
   (run! #(mount! % cx view) (.-children n))
   (when (and (nil? (.-entity n)) (.get (.-attrs n) "view"))
-    (let [k (str (js/Math.random))]
+    (let [k (str (swap! mounts inc))]
       (.set mounting k [n view])
       (set! (.-entity n) (.new cx NodeView {:key k})))))
 
@@ -191,17 +194,26 @@
     (.release entity)))
 
 (defn root
-  "VIEW goes to the event handlers."
+  "An empty tree, for the mod's VIEW, which also goes to the event handlers."
   [cx view]
   (let [top (node "root" nil)]
     (.set (.-attrs top) "view" true)
     (mount! top cx view)
     #js {:el top :view view :vdom nil :unmounts (volatile! #{}) :hooks (volatile! (r/node-map))}))
 
-(defn element [^js root] (.-entity (.-el root)))
+(defn element
+  "What the mod's `render` returns."
+  [^js root]
+  (.-entity (.-el root)))
+
+(defn release!
+  "End the nested Views of ROOT, which the app otherwise keeps."
+  [^js root]
+  (unmount! (.-el root)))
 
 (defn render!
-  "Make the retained tree of ROOT match HICCUP, and draw the views that changed."
+  "Make the tree of ROOT match HICCUP, and draw the Views that changed. After a
+  throw the tree can be partly changed, so release it and take a new root."
   [^js root cx hiccup]
   (.clear touched)
   (set! (.-vdom root)
