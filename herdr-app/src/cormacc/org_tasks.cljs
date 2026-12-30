@@ -12,16 +12,17 @@
 
 (def ^:private initial-state
   {:dir nil :machine nil :reason nil :model nil :pin nil
-   :source nil :candidate nil :seen 0
-   ;; A result installs only if the generation, which counts projects, and the
-   ;; request are still the current ones. `:busy` is the request in flight.
+   :source nil :candidate nil
+   ;; `:generation` counts projects. `:busy` is the number of the run in flight,
+   ;; whose result is the only one that installs.
    :generation 0 :request 0 :busy nil :selection-request 0
    :watched nil
    ;; A hidden copy has skipped a run.
    :missed true
    :expanded false :px nil :settled false :shape nil :share nil
-   ;; `:writes` holds the changes that no reload has confirmed, by `write-key`.
-   :size nil :hovered nil :drag nil :writes {}})
+   ;; `:writes` holds the changes that no reload has confirmed, by `write-key`;
+   ;; `:queue` the `ot` commands of those that have not ended.
+   :size nil :hovered nil :drag nil :writes {} :queue []})
 
 (def ^:private widget
   {:name "org-tasks"
@@ -32,7 +33,7 @@
    :placeholders effects/placeholders
    :host effects/host
    :environment effects/environment
-   :drawn-state #(dissoc % :source :candidate :seen :busy :request :watched :missed)
+   :drawn-state #(dissoc % :source :candidate :busy :request :selection-request :generation :watched :missed :queue)
    :view (fn [env state {:keys [scroll]}] (view/widget env state scroll))
    :sync [[:layout/sync]]
    ;; The first picks up focus changes without a command; file changes arrive

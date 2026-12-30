@@ -300,10 +300,11 @@
   program did not start."
   [argv dir machine]
   (let [{:keys [code stdout stderr]}
-        (js-await (hc (into-array (concat ["run" "--json" "--bg" "--no-parent" "--rm"]
-                                          (when machine ["--on" machine])
-                                          ["--cwd" dir "--"]
-                                          argv))))
+        (js-await (-> (hc (into-array (concat ["run" "--json" "--bg" "--no-parent" "--rm"]
+                                              (when machine ["--on" machine])
+                                              ["--cwd" dir "--"]
+                                              argv)))
+                      (.catch (fn [e] {:code 127 :stdout "" :stderr (str (or (some-> e .-message) e))}))))
         address (try (:address (js/JSON.parse stdout)) (catch :default _ nil))]
     (if (and (= 0 code) address)
       (do (openOverlay {:kind "dialog" :modal true :width 0.8 :height 0.8
@@ -356,9 +357,8 @@
 
 ;; The mod
 
-(defn- nexus-map [{:keys [host] :as spec}]
-  {:nexus/system->state (fn [{:keys [state]}]
-                          (assoc @state :host (merge (snapshot) (when host (host)))))
+(defn- nexus-map [spec]
+  {:nexus/system->state (fn [{:keys [state host]}] (assoc @state :host host))
    :nexus/expansions (or (:actions spec) {})
    :nexus/effects (merge effects (:effects spec))
    :nexus/placeholders (merge placeholders (:placeholders spec))
@@ -417,8 +417,11 @@
     (set! wanted true)
     (.notify own-cx))
 
+  ;; Nexus reads the state again after each effect. What the app says is slow to
+  ;; read, so read it once: an effect that changes it shows in the next dispatch.
   (run [_ cx actions event]
-    (nexus/dispatch nexus system (assoc system :cx cx :event event) actions))
+    (let [host (merge (snapshot) (when-let [more (:host mod-spec)] (more)))]
+      (nexus/dispatch nexus (assoc system :host host) (assoc system :cx cx :event event) actions)))
 
   ;; Several events in one turn, such as a leave and an enter, need one update. A
   ;; timer also leaves the time limit of `render`. So does an `await` in a spawned

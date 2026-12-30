@@ -65,10 +65,10 @@
                  (let [result (js-await (run-ot args dir machine))]
                    (dispatch! cx [[action (assoc request :result result)]]))))))
 
-(defn- open-tui [ctx _ dir machine]
+(defn- open-tui [ctx _ args dir machine]
   (core/task! ctx
     (^:async fn [_]
-      (let [argv (if machine (flatten (m/remote-ot ["tui"])) [(local-ot) "tui"])]
+      (let [argv (if machine (flatten (m/remote-ot args)) (into [(local-ot)] args))]
         (when-some [error (js-await (core/open-terminal! argv dir machine))]
           (notify {:title "Org tasks" :level "error" :body (str "Could not start ot: " error)}))))))
 
@@ -89,9 +89,12 @@
                   _ (reset! watch pending)
                   changed (js-await (.catch pending (fn [_] nil)))]
               (when (identical? pending @watch) (reset! watch nil))
-              (when (and changed (current?))
-                (dispatch! cx [[:watch/changed changed]])
-                (recur)))))))))
+              (when (current?)
+                (if changed
+                  (do (dispatch! cx [[:project/when-awake [:watch/changed changed]]])
+                      (recur))
+                  ;; A refused watch: the next load of this root asks again.
+                  (dispatch! cx [[:watch/stop]]))))))))))
 
 (def registry
   {:host/share (fn [_ _ shape share]

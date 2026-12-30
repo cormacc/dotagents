@@ -2,14 +2,13 @@
 // native layout or rendering evidence. The models come from the real `ot`.
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { readFile } from "node:fs/promises";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 const OT = resolve("skills/org-tasks/scripts/ot");
+const BUNDLE = readFileSync("herdr-app/mods/org-tasks/main.js", "utf8");
 export const PARENT = "11111111-1111-4111-8111-111111111111";
 export const ids = ["22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333",
              "44444444-4444-4444-8444-444444444444", "55555555-5555-4555-8555-555555555555"];
@@ -41,7 +40,7 @@ export function otRun(cwd, args) {
 // A remote run's `ot` arguments follow `-c`, the script and its `$0`.
 const otArgs = (cwd, command, args) => otRun(cwd, command === "sh" ? args.slice(3) : args);
 
-export async function app({ props = {}, layout = null, focus, panes, spaces = [{ id: "s1", machine: null }], bindings = [], zoom = 1, run: runOt = otArgs, readText = async () => "#!/usr/bin/env bash\n", checking = false }) {
+export async function app({ props = {}, layout = null, focus, panes, spaces = [{ id: "s1", machine: null }], bindings = [], zoom = 1, run: runOt = otArgs, readText = async () => "#!/usr/bin/env bash\n", checking = false, hc = async () => ({ code: 0, stdout: JSON.stringify({ address: "t42" }), stderr: "" }) }) {
   const elements = [], timers = [], overlays = [], notes = [], hcCalls = [], execCalls = [], runs = [], watched = [], watches = [], cancels = [];
   let visible = true, scrolled = 0, viewport = { width: 1600, height: 900 };
   const sharedState = {};
@@ -77,13 +76,19 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
     new: (Class, props) => new Entity(Class, props), stop_propagation() {},
     spawn: f => { f(makeCx(current)); },
     timer: {
-      every: (ms, cb) => timers.push({ ms, cb: alive(current, cb) }),
+      every: (ms, cb) => { const run = alive(current, cb); timers.push({ ms, cb: cx => { run(cx); frame(); } }); },
       after: (_ms, cb) => { const run = alive(current, () => cb(cx)); if (rendering) afterRender.push(run); else run(); },
     },
   });
   const cx = makeCx(null);
+  // What the app says; a change of it draws the mod's own View again. The app draws
+  // no hidden copy, and draws it when it shows.
+  let said = null;
   const frame = () => {
-    if (!outer.dirty) return;
+    if (!props.part && hidden(layout)) { said = null; return; }
+    const now = JSON.stringify([layout, viewport, visible]);
+    if (now === said && !outer.dirty) return;
+    said = now;
     outer.dirty = false;
     outer.shown = drawing(outer, () => instance.render(cx));
     for (const run of afterRender.splice(0)) run();
@@ -112,7 +117,7 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
     herdr: {
       exec: (cmd, args, opts) => { execCalls.push([cmd, args, opts]); let p; try { p = Promise.resolve(runOt(opts.cwd, cmd, args, opts)); } catch (e) { p = Promise.reject(e); } pendingExec.push(p.catch(() => {})); const owner = current; const settled = f => v => { if (owner.released) return new Promise(() => {}); current = owner; return f(v); }; return p.then(settled(v => v), settled(e => { throw e; })); },
       readTextFile: readText,
-      hc: async args => { hcCalls.push(args); return { code: 0, stdout: JSON.stringify({ address: "t42" }), stderr: "" }; },
+      hc: args => { hcCalls.push(args); return hc(args); },
       home: () => "/home/fixture", focused: () => focus(), panes: () => panes(), spaces: () => spaces,
       theme: () => t, keys: () => bindings, props: () => props, layout: () => layout,
       shared: key => sharedState[key], setShared: (key, value) => { sharedState[key] = value; }, settings: () => ({ zoom }),
@@ -121,32 +126,20 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
       nextCommand: () => new Promise(r => { receiveCommand = r; }),
       watchFolder: dir => {
         watched.push(dir);
-        let resolve;
-        const p = new Promise(r => { resolve = r; });
+        let resolve, reject;
+        const p = new Promise((r, e) => { resolve = r; reject = e; });
         p.cancel = () => { cancels.push(dir); resolve([]); };
-        watches.push({ dir, resolve });
+        watches.push({ dir, resolve, reject });
         return p;
       },
       checking: () => checking, window: () => (checking ? null : { visible }),
     },
   };
   const context = vm.createContext({ console, JSON, Promise, Set, String, performance, window: { viewport_size: () => viewport } });
-  const cache = new Map();
-  async function load(specifier, parent) {
-    const key = exports[specifier] ? specifier : new URL(specifier, parent).href;
-    if (cache.has(key)) return cache.get(key);
-    const mod = exports[key]
-      ? new vm.SyntheticModule(Object.keys(exports[key]), function () {
-          for (const [name, value] of Object.entries(exports[key])) this.setExport(name, value);
-        }, { context })
-      : new vm.SourceTextModule(await readFile(fileURLToPath(key), "utf8"), { context, identifier: key });
-    cache.set(key, mod);
-    return mod;
-  }
-  const mod = await load(new URL("../mods/org-tasks/main.js", import.meta.url).href);
-  // Node links the whole graph from here; a link of each module on its own races
-  // over the modules that two others share.
-  await mod.link((name, referring) => load(name, referring.identifier));
+  const mod = new vm.SourceTextModule(BUNDLE, { context });
+  await mod.link(name => new vm.SyntheticModule(Object.keys(exports[name]), function () {
+    for (const [key, value] of Object.entries(exports[name])) this.setExport(key, value);
+  }, { context }));
   await mod.evaluate();
   instance = new mod.namespace.default();
   instance.init({}, cx);
@@ -156,9 +149,9 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
     switchTo: p => instance.dispatch(cx, [["project/switch", p]]),
     load: () => instance.dispatch(cx, [["project/load"]]),
   })[name] ?? instance.state[name] ?? null });
-  const settle = async () => { await Promise.all(pendingExec); pendingExec = []; await new Promise(r => setImmediate(r)); current = outer; };
+  const settle = async () => { await Promise.all(pendingExec); pendingExec = []; await flush(); current = outer; };
   // The app gives a render's deferred refresh its turn before the next frame.
-  const render = () => { current = outer; instance.update(cx); frame(); frame(); elements.length = 0; elements.push(...outer.shown.flat()); return elements.flatMap(e => e.operations); };
+  const render = () => { current = outer; frame(); frame(); elements.length = 0; elements.push(...outer.shown.flat()); return elements.flatMap(e => e.operations); };
   const tick = () => timers.find(x => x.ms === 1000).cb(cx);
   const poll = () => timers.find(x => x.ms === 5000).cb(cx);
   const refresh = () => timers.find(x => x.ms === 30000).cb(cx);
@@ -194,7 +187,7 @@ export const compact = (root, extra = {}) => ({ code: 0, stdout: JSON.stringify(
 // their values. Their imports from the app are never called.
 export const { model, core } = await (async () => {
   const stubs = { "gpui-kit": ["View", "div", "svg"], "gpui-base": ["ScrollHandle", "h_flex", "v_flex"] };
-  const mod = new vm.SourceTextModule(await readFile("herdr-app/mods/org-tasks/main.js", "utf8"));
+  const mod = new vm.SourceTextModule(BUNDLE);
   await mod.link(name => {
     const names = stubs[name] ?? ["checking", "exec", "focused", "hc", "home", "keys", "layout", "nextCommand", "notify", "openOverlay", "panes", "props", "readTextFile", "run", "settings", "setShared", "shared", "spaces", "theme", "watchFolder", "window"];
     return new vm.SyntheticModule(names, function () { for (const n of names) this.setExport(n, class {}); });

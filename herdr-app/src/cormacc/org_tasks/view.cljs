@@ -160,7 +160,7 @@
   (let [message (m/message state)
         columns (m/columns state)
         width (m/column-width (or (:width size) 0) (max 1 (count columns)))
-        archive (and (:at drag) (-> (m/find-card state (:id drag)) :card :archivable))
+        archive (and (:at drag) (-> (m/find-card columns (:id drag)) :card :archivable))
         over (= m/archive (:over drag))]
     [:v-flex {:id "org-kanban" :relative true :size-full true :overflow-hidden true :text-size 12.5
               :on (cond-> {:size-change [[:board/size [:event/size]]]}

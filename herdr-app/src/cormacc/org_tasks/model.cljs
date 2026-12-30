@@ -14,9 +14,13 @@
   another machine, where `ot` then runs. Else `{:reason}`: a mod pane never shows
   a different project's tasks."
   [focus panes spaces]
-  (let [machine (:machine (first (filter #(= (:id %) (:space focus)) spaces)))
-        ;; A focused layout terminal block has no pane; its `cwd` describes it.
-        pane (when (:pane focus) (first (filter #(= (:pane %) (:pane focus)) panes)))]
+  (let [pane (when (:pane focus) (first (filter #(= (:pane %) (:pane focus)) panes)))
+        ;; A focused layout terminal block or a terminal in a window has no pane:
+        ;; its `cwd` and address describe it, and its machine can differ from the
+        ;; space's.
+        machine (if pane
+                  (:machine (first (filter #(= (:id %) (:space focus)) spaces)))
+                  (second (re-find #"^(.*?)/" (str (:terminal focus)))))]
     (if (or (nil? focus) (if (:pane focus) (nil? pane) (not (:terminal focus))))
       {:reason "Focus a terminal to show its tasks"}
       (if-let [dir (or (:cwd pane) (:cwd focus))]
@@ -32,24 +36,22 @@
 
 (defn settle
   "Should the widget switch from SHOWN to project P? SHOWN has `:dir`, `:machine`
-  and `:reason`, the terminal last seen (`:source`) and a pending `:candidate`,
-  `:seen` for some polls. Returns `{:switch? :memo}`; merge the memo.
+  and `:reason`, the terminal last seen (`:source`) and a pending `:candidate`.
+  Returns `{:switch? :memo}`; merge the memo.
 
   The first project switches at once. So does a project in another terminal than
-  the last one seen: that is the user moving focus. Any other change holds for
-  POLLS polls, because a terminal's live folder is its foreground process's and a
+  the last one seen: that is the user moving focus. Any other change must hold for
+  two polls, because a terminal's live folder is its foreground process's and a
   tool command moves it for a moment; a reason, such as a mod pane, is held too."
-  [shown p polls source]
+  [shown p source]
   (let [k (project-key p)
         current (when (or (:dir shown) (some? (:reason shown))) (project-key shown))
         moved? (not= (or source nil) (or (:source shown) nil))
-        memo (fn [candidate seen] {:source (or source nil) :candidate candidate :seen seen})]
-    (cond
-      (= k current) {:switch? false :memo (memo nil 0)}
-      (or (nil? current) (and moved? (:dir p))) {:switch? true :memo (memo nil 0)}
-      :else (let [seen (if (= k (:candidate shown)) (inc (:seen shown)) 1)
-                  switch? (>= seen polls)]
-              {:switch? switch? :memo (if switch? (memo nil 0) (memo k seen))}))))
+        same? (= k current)
+        switch? (and (not same?)
+                     (or (nil? current) (boolean (and moved? (:dir p))) (= k (:candidate shown))))]
+    {:switch? switch?
+     :memo {:source (or source nil) :candidate (when-not (or same? switch?) k)}}))
 
 (defn where
   "The folder of a project, with its machine, or nil."
@@ -117,10 +119,10 @@
       parsed)))
 
 (defn touches?
-  "Did a watch report touch a file that the view reads? An empty report means that
-  the watch cannot say."
-  [changed files]
-  (or (empty? changed) (boolean (some (set files) changed))))
+  "Did a watch report touch a file that the view reads? A report of the ROOT itself,
+  or an empty one, means that anything can have changed."
+  [changed root files]
+  (or (empty? changed) (boolean (some (set (cons root files)) changed))))
 
 (defn message
   "Why there is no task model to draw, or nil."
@@ -232,15 +234,16 @@
 (defn write-of [state id]
   (get (:writes state) (write-key state id)))
 
-(defn columns [{:keys [model] :as state}]
-  (if (and (:memory model) (:columns model))
-    (arrange (:columns model) #(write-of state %))
-    []))
+(defn columns [{:keys [model writes] :as state}]
+  (cond
+    (not (and (:memory model) (:columns model))) []
+    (empty? writes) (:columns model)
+    :else (arrange (:columns model) #(write-of state %))))
 
 (defn find-card
-  "`{:status :card}` of the card ID as the board draws it, or nil."
-  [state id]
+  "`{:status :card}` of the first card ID in COLUMNS, or nil."
+  [columns id]
   (some (fn [{:keys [status cards]}]
           (when-let [card (first (filter #(= id (:id %)) cards))]
             {:status status :card card}))
-        (columns state)))
+        columns))

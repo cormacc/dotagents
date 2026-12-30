@@ -34,7 +34,7 @@ test("a missing ot shows as not installed, with its path; a present one that fai
     [async () => "#!/usr/bin/env bash\n", "ot failed: cannot start"]]) {
     const a = await app({ focus: () => ({ space: "s1", pane: "p1", cwd: "/work" }),
                           panes: () => [{ pane: "p1", status: "idle", cwd: "/work" }], run: fail, readText });
-    await a.settle(); await new Promise(r => setImmediate(r));
+    await a.settle(); await a.flush();
     assert.ok(words(a.render()).includes(expected), JSON.stringify(words(a.render())));
   }
 });
@@ -145,7 +145,7 @@ test("the remote poll skips while a run is in flight", async () => {
   a.poll(); a.poll();
   assert.equal(resolvers.length, 1, "no second run while the first is in flight");
   resolvers[0]({ code: 0, stdout: JSON.stringify({ ok: true, result: { title: "t", files: [] } }), stderr: "" });
-  await new Promise(r => setImmediate(r));
+  await a.flush();
   a.poll();
   assert.equal(resolvers.length, 2, "the next poll runs once the first has ended");
 });
@@ -245,10 +245,10 @@ test("a slower earlier run never replaces a later result", async () => {
   const result = title => ({ code: 0, stdout: JSON.stringify({ ok: true, result: { title, files: [] } }), stderr: "" });
   assert.equal(resolvers.length, 2, "the initial run and the reload are both in flight");
   resolvers[1](result("new"));
-  await new Promise(r => setImmediate(r));
+  await a.flush();
   assert.equal(a.view.model.title, "new", "control: the later run installs");
   resolvers[0](result("old"));
-  await new Promise(r => setImmediate(r));
+  await a.flush();
   assert.equal(a.view.model.title, "new");
 });
 
@@ -275,6 +275,17 @@ test("focusing another terminal loads its project on the first poll; a folder ch
 
 const fixture = (options = {}) => app({ focus: () => ({ space: "s1", pane: "p1" }),
   panes: () => [{ pane: "p1", cwd: "/project/src" }], run: () => compact("/project"), ...options });
+
+// A pinned project whose later `ot` runs wait in `pending` for their result.
+async function pendingPin(machine = null) {
+  const pending = [];
+  let wait = false;
+  const a = await fixture({ focus: () => ({ space: machine ? "vps/s2" : "s1", pane: "p1" }), spaces: remoteSpaces,
+    run: () => wait ? new Promise(r => pending.push(r)) : compact("/project") });
+  await a.settle(); await a.command("pin"); await a.settle();
+  wait = true;
+  return { a, pending };
+}
 
 test("pin command captures the displayed resolved root and click unpins without selection", async () => {
   const a = await fixture({ bindings: [{ keys: "custom-p", action: "org-tasks.pin" }] });
@@ -365,6 +376,7 @@ for (const machine of [null, "vps"]) {
     const call = a.hcCalls[0];
     assert.equal(call[call.indexOf("--cwd") + 1], "/project");
     assert.equal(call.includes("--on"), machine !== null);
+    assert.equal(call.slice(-3).join(" "), "tui --root /project", "never an ancestor");
     if (machine) assert.equal(call[call.indexOf("--on") + 1], machine);
     await a.command("pin"); await a.settle();
     assert.equal(a.view.pin, null);
@@ -402,7 +414,6 @@ test("unpin discards old stability candidates and immediately follows the curren
   await a.command("pin"); await a.settle();
   assert.equal(a.view.dir, "/current");
   assert.equal(a.view.candidate, null);
-  assert.equal(a.view.seen, 0);
   cwd = "/old-candidate";
   a.tick(); await a.settle();
   assert.equal(a.view.dir, "/current", "the old candidate does not get a head start");
@@ -491,12 +502,8 @@ for (const [name, result] of [
   ["successful", compact("/project")],
 ]) {
   test(`a late ${name} selection preflight preserves newer display and validates selection`, async () => {
-    let delay = false;
-    const pending = [];
-    const a = await fixture({ run: () => delay ? new Promise(r => pending.push(r)) : compact("/project") });
-    await a.settle(); await a.command("pin"); await a.settle();
+    const { a, pending } = await pendingPin();
     const generation = a.view.generation;
-    delay = true;
     await a.command("select");
     assert.equal(pending.length, 1, "selection preflight is pending");
     a.refresh();
@@ -523,15 +530,10 @@ for (const [name, result] of [
 }
 
 test("a successful remote selection survives the registered background poll", async () => {
-  let delay = false;
-  const pending = [];
-  const a = await fixture({ focus: () => ({ space: "vps/s2", pane: "p1" }), spaces: remoteSpaces,
-    run: () => delay ? new Promise(r => pending.push(r)) : compact("/project") });
-  await a.settle(); await a.command("pin"); await a.settle();
+  const { a, pending } = await pendingPin("vps");
   assert.equal(a.view.pin.machine, "vps");
   assert.equal(a.view.busy, null);
   const generation = a.view.generation, request = a.view.request;
-  delay = true;
   await a.command("select");
   assert.equal(pending.length, 1, "control: user selection started a preflight");
   assert.equal(a.view.busy, null, "preflight does not reserve the remote poll slot");
@@ -559,13 +561,8 @@ for (const machine of [null, "vps"]) {
     ["missing memory", compact("/project", { memory: false })],
   ]) {
     test(`an older ${machine ?? "local"} selection with ${failure} cannot erase a newer successful validation`, async () => {
-      let delay = false;
-      const pending = [];
-      const a = await fixture({ focus: () => ({ space: machine ? "vps/s2" : "s1", pane: "p1" }), spaces: remoteSpaces,
-        run: () => delay ? new Promise(r => pending.push(r)) : compact("/project") });
-      await a.settle(); await a.command("pin"); await a.settle();
+      const { a, pending } = await pendingPin(machine);
       const request = a.view.request, generation = a.view.generation;
-      delay = true;
       await a.command("select");
       await a.command("select");
       assert.equal(pending.length, 2, "control: both commands start preflights");
@@ -588,6 +585,28 @@ for (const machine of [null, "vps"]) {
   }
 }
 
+test("a report of the root reloads, and a refused watch is asked for again at the next load", async () => {
+  const a = await fixture();
+  await a.settle();
+  const calls = a.execCalls.length;
+  a.watches[0].resolve(["/project/src/main.clj"]); await a.settle();
+  assert.equal(a.execCalls.length, calls, "control: a file that the view does not read");
+  a.watches[1].resolve(["/project"]); await a.settle();
+  assert.equal(a.execCalls.length, calls + 1);
+  a.watches.at(-1).reject(new Error("stopped watching")); await a.settle();
+  const watched = a.watched.length;
+  a.refresh(); await a.settle(); await a.settle();
+  assert.equal(a.watched.length, watched + 1);
+});
+
+test("a terminal that does not start says so", async () => {
+  const a = await fixture({ hc: () => Promise.reject(new Error("hc timed out")) });
+  await a.settle();
+  await a.view.select();
+  assert.equal(a.overlays.length, 0);
+  assert.match(a.notes.at(-1)?.body ?? "no toast", /Could not start ot: hc timed out/);
+});
+
 test("under herdr-app check, init runs no ot and starts no timer", async () => {
   const a = await fixture({ checking: true });
   await a.settle();
@@ -607,6 +626,8 @@ test("a hidden window skips the timers and render catches up when it shows again
   a.setVisible(false);
   a.refresh(); a.tick(); await a.settle();
   assert.equal(a.execCalls.length, calls + 1, "no ot run while hidden");
+  a.watches.at(-1).resolve(["/project/TASKS.org"]); await a.settle();
+  assert.equal(a.execCalls.length, calls + 1, "nor for a file change");
   a.render(); await a.settle();
   assert.equal(a.execCalls.length, calls + 1, "render while hidden does not catch up");
   a.setVisible(true);
