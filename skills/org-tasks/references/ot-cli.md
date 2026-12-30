@@ -51,6 +51,8 @@ ot compact --format json   # compact selected-task view model for native widgets
                         # text prints the TUI compact lines (--width, default 80)
 ot board                   # top-level tasks by status column, with counts
 ot board --format json     # board view model for native hosts
+ot tree --format json      # task tree view model for native hosts, with bodies as Markdown
+ot edit <id> [--plan]      # open the task, or its change-record, in a terminal editor
 ot show <id-or-selected>  # text mode appends a non-empty task body after metadata
                         # JSON/EDN retain the Task.description payload
                         # strict: `show selected` exits 1 when nothing is selected

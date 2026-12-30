@@ -50,6 +50,16 @@
       ;; vim/nvim and most $EDITORs honour the `+LINE file` convention.
       [binary (str "+" line) path])))
 
+(defn terminal-argv
+  "The argv that edits PATH at LINE in the current terminal, until the user quits
+  it. Emacs starts its server when none runs."
+  [{:keys [binary kind] :as editor} path line]
+  (if (= :emacs kind)
+    (if (str/includes? (str/lower-case (str (last (str/split binary #"/")))) "client")
+      [binary "-t" "-a" "" (str "+" (or line 1)) path]
+      [binary "-nw" (str "+" (or line 1)) path])
+    (argv editor path line)))
+
 (defn- emacs-server-up? [client]
   (try
     (zero? (:exit (process/shell {:continue true :out :string :err :string}
