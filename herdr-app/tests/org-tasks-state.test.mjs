@@ -4,7 +4,14 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { project, settle, statusColor, hint, touches, parse, fitHeight, remoteOt, missingRemote } from "../mods/org-tasks/state.js";
+import { project, settle as decide, statusColor, hint, touches, parse, fitHeight, remoteOt, missingRemote } from "../mods/org-tasks/state.js";
+
+// The mod merges the memo into its state.
+const settle = (shown, p, source) => {
+  const { switched, memo } = decide(shown, p, source);
+  Object.assign(shown, memo);
+  return switched;
+};
 
 const agentPane = { pane: "p1", status: "idle", cwd: "/work/a" };
 const shellPane = { pane: "p2", status: null, cwd: "/work/b" };

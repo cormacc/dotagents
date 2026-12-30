@@ -23,22 +23,32 @@ export function project(focus, panes, spaces) {
 // The same folder on two machines is two projects.
 const projectKey = (dir, machine, reason) => dir ? JSON.stringify([machine ?? null, dir]) : `!${reason}`;
 
-// Should the widget switch to project `p`? `memo` keeps the shown project
-// (`dir`, `reason`), the terminal it last saw (`source`) and a pending
-// candidate between polls of the focus. The first project switches at once. So does a
+// The terminal that has the focus, or null.
+export const focusSource = focus => focus?.pane ?? focus?.terminal ?? null;
+
+// Should the widget switch from `shown` to project `p`? `shown` has the project
+// (`dir`, `machine`, `reason`), the terminal last seen (`source`) and a pending
+// `candidate`; merge `memo` into it. The first project switches at once. So does a
 // project in another terminal than the last one seen: that is the user moving
 // focus. Any other change must hold for two polls, because a terminal's live
 // folder is its foreground process's and a tool command moves it for a moment;
 // a reason, such as a mod pane, is held the same way.
-export function settle(memo, p, source = null) {
+export function settle(shown, p, source = null) {
   const key = projectKey(p.dir, p.machine, p.reason);
-  const shown = memo.dir || memo.reason != null ? projectKey(memo.dir, memo.machine, memo.reason) : null;
-  const moved = source !== (memo.source ?? null);
-  memo.source = source;
-  if (key === shown) { memo.candidate = null; return false; }
-  if (shown !== null && !(moved && p.dir) && memo.candidate !== key) { memo.candidate = key; return false; }
-  memo.candidate = null;
-  return true;
+  const current = shown.dir || shown.reason != null ? projectKey(shown.dir, shown.machine, shown.reason) : null;
+  const moved = source !== (shown.source ?? null);
+  const switched = key !== current && (current === null || Boolean(moved && p.dir) || shown.candidate === key);
+  return { switched, memo: { source, candidate: key === current || switched ? null : key } };
+}
+
+// The folder with its machine, or null without a project.
+export const where = ({ dir, machine }) => dir && machine ? `${machine}:${dir}` : dir;
+
+// Why there is no task model to draw, or null.
+export function message(state) {
+  const { reason, model, dir } = state;
+  if (reason || !model) return reason ?? (dir ? `Loading tasks in ${where(state)}…` : "Loading tasks…");
+  return model.memory ? null : `No TASKS.org in ${model.folder}`;
 }
 
 // Block px for a rows column `height` logical px tall: whole px at zoom 1,

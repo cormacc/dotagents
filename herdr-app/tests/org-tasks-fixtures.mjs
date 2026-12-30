@@ -50,9 +50,10 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
   const hidden = node => node?.id === "org-tasks" ? Boolean(node.hidden) : (node?.children ?? []).some(hidden);
   const dispatch = c => { if (props.part || !hidden(layout)) receiveCommand?.(c); };
   const flush = () => new Promise(r => setImmediate(r));
-  // As in the app: a spawned task starts at once, and a render refuses `notify`.
-  let rendering = false, afterRender = [];
-  const cx = { notify() { assert.ok(!rendering, "notify in a render"); }, spawn: f => { f(cx); }, stop_propagation() {},
+  // As in the app: a spawned task starts at once, a render refuses `notify`, and a
+  // draw follows a change.
+  let rendering = false, afterRender = [], dirty = false;
+  const cx = { notify() { assert.ok(!rendering, "notify in a render"); dirty = true; }, spawn: f => { f(cx); }, stop_propagation() {},
                timer: { every: (ms, cb) => timers.push({ ms, cb }), after: (_ms, cb) => { afterRender.push(cb); } } };
   function element() {
     const record = { operations: [] };
@@ -111,13 +112,27 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
   // over the modules that two others share.
   await mod.link((name, referring) => load(name, referring.identifier));
   await mod.evaluate();
-  const view = new mod.namespace.default();
-  view.init({}, cx);
+  const instance = new mod.namespace.default();
+  instance.init({}, cx);
+  // The tests read the state by name, and drive the rest through the app.
+  const view = new Proxy({}, { get: (_, name) => ({
+    select: async () => { dispatch("select"); for (let i = 0; i < 5; i++) await flush(); },
+    switchTo: p => instance.project.switchTo(cx, p),
+    load: () => instance.project.load(cx),
+  })[name] ?? instance.state[name] ?? null });
   const settle = async () => { await Promise.all(pendingExec); pendingExec = []; await flush(); };
+  // Keep what a render asks for until the returned function runs, as when the app is busy.
+  let held = false;
+  const sync = () => { for (const cb of afterRender.splice(0)) cb(cx); };
+  const hold = () => { held = true; return () => { held = false; sync(); }; };
   const render = () => {
-    elements.length = 0; rendering = true;
-    try { view.render(cx); } finally { rendering = false; }
-    for (const cb of afterRender.splice(0)) cb(cx);
+    let draws = 0;
+    do {
+      assert.ok(++draws < 10, "the draws end");
+      dirty = false; elements.length = 0; rendering = true;
+      try { instance.render(cx); } finally { rendering = false; }
+      if (!held) sync();
+    } while (dirty);
     return elements.flatMap(e => e.operations);
   };
   const tick = () => timers.find(x => x.ms === 1000).cb(cx);
@@ -135,7 +150,7 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
   const setVisible = v => { visible = v; };
   const setScrolled = x => { scrolled = x; };
   const setViewport = v => { viewport = v; };
-  return { sharedState, setViewport, setScrolled, view, render, settle, tick, poll, refresh, command, click, flush, cx, overlays, notes, hcCalls, execCalls, runs, watched, watches, cancels, timers, setVisible, elements };
+  return { sharedState, setViewport, setScrolled, view, render, settle, tick, poll, refresh, command, click, flush, cx, overlays, notes, hcCalls, execCalls, runs, watched, watches, cancels, timers, hold, setVisible, elements };
 }
 
 export const words = ops => ops.filter(o => o[0] === "child" && typeof o[1] === "string").map(o => o[1]);

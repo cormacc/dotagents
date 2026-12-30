@@ -90,6 +90,8 @@ Show the top-level tasks of a project as a kanban board, in the terminal and in 
 - In the terminal board, `h`/`l` move between columns and `H`/`L` move the card :: The same split as JosephFerano/kanban-tui. Status does not wrap from CANCELLED to TODO, because a board has edges.
 - The widget runs the writes of one project one after another, each with `--root`, and those of different projects side by side :: Two `ot` commands that change one file at the same time can lose a change, and `ot` has no lock. Without `--root`, `ot` changes a parent project when this one is gone. One queue for all projects let a machine that does not answer hold back local writes for up to a minute.
 - A card event names the project that drew the card :: A reload can find another project with the same task ids before the next draw, and the click then acted on the wrong one.
+- The widget's state is one object, `State` in `store.js`, which only `update` changes, and `update` draws again when a value is new :: The parts held state each and reset each other's, and every handler had to remember `cx.notify`.
+- `render` only draws. The layout work runs in `sync`, on a timer that each `render` starts :: The app refuses `cx.notify` in a `render`. `sync` runs after every draw instead of only after some, because a condition can miss a hide and a show between two draws.
 
 ** Shipped
 - ADDED :: `ot board`, in `skills/org-tasks/scripts/docs/contract.md`.
@@ -195,7 +197,7 @@ Acceptance criteria:
 * Implementation
 - The terminal board has no cursor of its own: it uses the list cursor, kept on a top-level task, so every task key works unchanged.
 - The app's layout holds the mode of the widget: its block has a weight while it is expanded, and px while it is compact.
-- The app gives a mod the new size of a dragged border at the release, not during the drag, so `main.js` treats a size that it did not set as a drag only after its own last size has landed.
+- The app gives a mod the new size of a dragged border at the release, not during the drag, so `block-size.js` treats a size that it did not set as a drag only after its own last size has landed.
 
 * Validation
 - The board ran in Herdr app 0.1.21 under Xvfb with real pointer events, on a scratch project and a separate herdr-core: drag, archive zone, hover controls, refusal, hide, scroll and zoom 1.3.

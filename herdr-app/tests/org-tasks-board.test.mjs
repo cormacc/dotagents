@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { app, colourOf, heading, ids, otRun, remoteSpaces, words } from "./org-tasks-fixtures.mjs";
-import { ARCHIVE, arrange, columnWidth, dropTarget, nodeShown, savedShare } from "../mods/org-tasks/board-state.js";
+import { ARCHIVE, arrange, boardColumns, columnWidth, dropTarget, nodeShown, savedShare } from "../mods/org-tasks/board-state.js";
 
 const [ONE, TWO, WORK, CLOSED] = ids;
 const STATUSES = ["TODO", "STARTED", "WAITING", "DONE", "CANCELLED"];
@@ -56,7 +56,7 @@ async function board(f, { machine = null, size = SIZE, dir = null, ...opts } = {
       hover: (id, on = true) => handler(`card-${id}`, "on_hover")(on, a.cx),
       ids: () => a.render().filter(o => o[0] === "id").map(o => o[1]),
       // The card titles in each column that render draws.
-      drawn: () => Object.fromEntries([...a.view.board.columns()].map(c => [c.status, Array.from(c.cards, x => x.summary)])),
+      drawn: () => Object.fromEntries(Array.from(boardColumns(a.view)).map(c => [c.status, Array.from(c.cards, x => x.summary)])),
       highlighted: () => (a.render(), a.elements.filter(e => e.operations.some(o => o[0] === "bg" && o[1] === "#dddddd"))
         .map(e => e.operations.find(o => o[0] === "id")?.[1])),
       calls: () => a.execCalls.map(c => (c[0] === "sh" ? c[1].slice(3) : c[1]).join(" ").replace(` --root ${dir}`, "").replace(" --format json", "")),
@@ -131,7 +131,7 @@ test("a click, a drop on the own column, a release outside and a lost button run
 test("a project change cancels the drag", () => board(async b => {
   b.press(ONE); b.move(over("DONE"), 200);
   assert.ok(b.ids().includes("org-kanban-ghost"), "control: a drag");
-  b.view.transition(b.cx, { dir: b.dir });
+  b.view.switchTo({ dir: b.dir });
   await b.settle();
   assert.ok(!b.ids().includes("org-kanban-ghost"));
   b.release(over("DONE"), 200);
@@ -181,7 +181,7 @@ test("a card with a write in flight starts no second one, and a reload meanwhile
     assert.ok(!b.ids().includes(`select-${ONE}`));
     assert.equal(b.calls().filter(c => c.startsWith("status")).length, 1);
     finish(); await settle();
-    assert.equal(b.view.board.writes.size, 0);
+    assert.equal(Object.keys(b.view.writes).length, 0);
     assert.match(b.file(), /\*\* DONE \[#A\] One/);
   }, { run });
 });
@@ -199,7 +199,7 @@ test("writes run one at a time, and a refused one does not stop the next", async
     for (const n of [2, 3, 3]) { waiting.at(-1)(); await settle(); assert.equal(waiting.length, n); }
     assert.equal(b.notes.length, 1);
     assert.match(b.file(), /TODO \[#A\] One[^]*WAITING Two[^]*WAITING Work/);
-    assert.equal(b.view.board.writes.size, 0);
+    assert.equal(Object.keys(b.view.writes).length, 0);
   }, { run });
 });
 
@@ -302,7 +302,7 @@ test("a card drawn for an earlier project starts nothing", async () => {
     b.refresh(); await b.settle();
     archive({}, b.cx); await b.settle();
     press({ position: { x: 0, y: 0 } }, b.cx);
-    assert.ok(!b.view.board.drag);
+    assert.ok(!b.view.drag);
     assert.deepEqual(b.calls().filter(c => c !== "board"), []);
     await b.click(`archive-${ONE}`);
     assert.equal(b.calls().filter(c => c.startsWith("archive")).length, 1, "control: the card as drawn now");
@@ -368,6 +368,25 @@ test("a hidden board runs nothing, drops its watch, and refreshes when it shows"
   b.render(); await b.settle();
   assert.deepEqual(b.calls(), ["board", "board"]);
   assert.deepEqual(b.watched, [b.dir, b.dir]);
+}));
+
+test("a board that hides and shows between two updates reads again", () => board(async b => {
+  const hide = hidden => { block(b.layout).hidden = hidden; };
+  // The second time, the read of the first is still in flight.
+  for (let i = 1; i <= 2; i++) {
+    hide(true); b.tick(); hide(false);
+    b.render();
+    assert.equal(b.calls().length, 1 + i);
+  }
+  await b.settle();
+  // An update that a draw of the shown board asked for runs while it is hidden.
+  hide(true); b.tick(); await b.settle();
+  const go = b.hold();
+  hide(false); b.render(); hide(true);
+  go();
+  assert.equal(b.calls().length, 3, "control: hidden");
+  hide(false); b.render(); b.tick(); await b.settle();
+  assert.equal(b.calls().length, 4);
 }));
 
 test("a board that starts hidden loads only when it shows", async () => {
@@ -457,7 +476,7 @@ test("a drag of the compact border opens the board past a threshold and else spr
   const layout = layoutWith(false, { px: 64 });
   const a = await app({ layout, focus: () => null, panes: () => [] });
   const step = async () => { a.render(); await a.flush(); apply(layout, a.runs); a.render(); await a.flush(); };
-  const fit = height => { const ops = a.render(); ops.slice(ops.findIndex(o => o[1] === "org-tasks-rows")).find(o => o[0] === "on_size_change")[1]({ height }); };
+  const fit = height => { const ops = a.render(); ops.slice(ops.findIndex(o => o[1] === "org-tasks-rows")).find(o => o[0] === "on_size_change")[1]({ height }, a.cx); };
   fit(120);
   a.render();
   assert.deepEqual(a.runs.map(r => r[1].px), [132], "the old size before the fit lands is no drag");

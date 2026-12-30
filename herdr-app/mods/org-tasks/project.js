@@ -1,179 +1,105 @@
-// The project that a copy of this mod shows: focus following, the pin, `ot` runs
-// here or on another machine, and reloads.
-import { View } from "gpui-kit";
-import { exec, home, focused, panes, spaces, props, notify, readTextFile, watchFolder, checking, window } from "herdr";
-import { project, settle, touches, parse, remoteOt, missingRemote } from "./state.js";
+// The project that the widget shows: focus following, the pin, reloads and the
+// folder watch.
+import { focused, notify, panes, spaces, watchFolder } from "herdr";
+import { live, shown } from "./host.js";
+import { BOARD, COMPACT, runOt } from "./ot.js";
+import { focusSource, parse, project, settle, touches } from "./state.js";
+import { projectId } from "./board-state.js";
+import { RELEASED } from "./store.js";
 
-// Layout props may name the local `ot` executable. The default is the
-// home-installed skill script by absolute path, like the quota mod's `oh`: a
-// desktop-started app's PATH can omit the user's shell PATH additions.
-// Another machine always runs its own home-installed `ot` (`remoteOt`).
-export const ot = () => props()?.ot ?? home() + "/.agents/skills/org-tasks/scripts/ot";
-// Picks up focus changes without an exec; file changes arrive through watchFolder.
-const FOCUS_MS = 1000;
-// A fallback for edits a watch misses, such as a replaced folder.
-const REFRESH_MS = 30000;
-// watchFolder sees only this computer, so a project on another machine is
-// polled instead. A run still in flight skips the poll, so a slow link never
-// stacks runs up to exec's 30 s limit.
-const REMOTE_MS = 5000;
-
-// A start failure is reported as not installed only when the file is absent;
-// a failed check is not proof of absence.
-async function runLocal(args, dir) {
-  const path = ot();
-  return exec(path, args, { cwd: dir })
-    .catch(async e => await readTextFile(path).then(text => text === null, () => false)
-      ? { missing: path }
-      : { code: 127, stdout: "", stderr: String(e?.message ?? e) });
-}
-
-// A rejection here means the machine or its folder could not be reached.
-async function runRemote(args, dir, machine) {
-  const [command, argv] = remoteOt(args);
-  const result = await exec(command, argv, { cwd: dir, on: machine })
-    .catch(e => ({ code: 127, stdout: "", stderr: `${machine}: ${String(e?.message ?? e)}` }));
-  const missing = missingRemote(result);
-  return missing ? { missing: `${machine}:${missing}` } : result;
-}
-
-// The result of `ot` with `args` in a project's folder; it never rejects.
-export const runOt = (args, dir, machine) => machine ? runRemote(args, dir, machine) : runLocal(args, dir);
-
-// The subclass has `args`, `live` and `board`.
-export class ProjectView extends View {
-  start(cx) {
-    // known-limit: pins are view-local; revisit if cross-widget synchronisation is required.
-    this.pin = null;
-    this.dir = null;
-    this.machine = null;
-    this.reason = null;
-    this.model = null;
-    // The run in flight, whose result is the only one that installs.
-    this.busy = null;
+export class Project {
+  constructor(state) {
+    this.state = state;
+    // The root that the watch loop reads, and its pending watch.
     this.watched = null;
     this.folderWatch = null;
-    // `herdr-app check` runs init too; following focus runs `ot`.
-    if (checking()) return;
-    if (this.live()) this.follow(cx);
-    else this.missed = true;
-    cx.timer.every(FOCUS_MS, cx => this.awake() && this.follow(cx));
-    cx.timer.every(REFRESH_MS, cx => this.awake() && this.dir && !this.machine && this.load(cx));
-    cx.timer.every(REMOTE_MS, cx => this.awake() && this.dir && this.machine && this.busy === null && this.load(cx));
-  }
-
-  shown() {
-    return this.live() && Boolean(window()?.visible);
   }
 
   // May this copy read the tasks now? If not, `catchUp` does so when it shows
   // again; a run in flight can be older than what this copy misses. The app keeps
   // a hidden copy running but gives it no pointer event, so a drag ends, and a
   // copy that is not live also drops its watch.
-  awake() {
-    if (this.shown()) return true;
-    if (!this.live()) this.unwatch();
-    this.board.reset();
-    this.busy = null;
-    this.missed = true;
+  awake(cx) {
+    if (shown()) return true;
+    if (!live()) this.unwatch();
+    this.state.update(cx, { missed: true, busy: null, ...RELEASED });
     return false;
   }
 
-  // Call from render, which runs when the copy shows again: the app draws again
-  // only for what the last render read, so read `shown` each time.
   catchUp(cx) {
-    if (!this.shown() || !this.missed) return;
-    this.missed = false;
-    // The app refuses `cx.notify` in a render, where a spawned task starts too.
-    cx.timer.after(0, cx => {
-      this.follow(cx);
-      if (this.dir && this.busy === null) this.load(cx);
-    });
-  }
-
-  // Load now or when this copy shows again. A run in flight cannot install after
-  // this: it can be older than what asks for the load.
-  reload(cx) {
-    if (this.awake() && this.dir) this.load(cx);
-  }
-
-  // The `ot` command changed: drop the model of the old one, and load.
-  restart(cx) {
-    this.busy = null;
-    this.model = null;
-    this.missed = true;
-    this.catchUp(cx);
-  }
-
-  // The folder with its machine, or null without a project.
-  where() {
-    return this.dir && this.machine ? `${this.machine}:${this.dir}` : this.dir;
-  }
-
-  // Why there is no task model to draw, or null.
-  message() {
-    if (this.reason || !this.model) return this.reason ?? (this.dir ? `Loading tasks in ${this.where()}…` : "Loading tasks…");
-    return this.model.memory ? null : `No TASKS.org in ${this.model.folder}`;
-  }
-
-  togglePin(cx) {
-    if (!this.pin && (this.reason || !this.model?.memory || !this.model?.root)) {
-      notify({ title: "Org tasks", body: "Cannot pin without resolved task memory", level: "info" });
-      return;
-    }
-    this.pin = this.pin ? null : { root: this.model.root, machine: this.machine };
-    // Focus can move arbitrarily while pinned; no earlier candidate is relevant.
-    this.candidate = null;
-    const focus = focused();
-    const p = this.pin ? { dir: this.pin.root, machine: this.pin.machine } : project(focus, panes(), spaces());
-    this.source = focus?.pane ?? focus?.terminal ?? null;
-    this.transition(cx, p);
+    if (!shown() || !this.state.missed) return;
+    this.state.update(cx, { missed: false });
+    this.follow(cx);
+    this.loadIdle(cx);
   }
 
   // Re-read focus only when it owns the project's identity.
   follow(cx) {
-    if (this.pin) return;
-    const focus = focused();
-    const p = project(focus, panes(), spaces());
-    const next = settle(this, p, focus?.pane ?? focus?.terminal ?? null);
-    if (!next) return;
-    this.transition(cx, p);
+    if (this.state.pin) return;
+    const focus = focused(), p = project(focus, panes(), spaces());
+    const { switched, memo } = settle(this.state, p, focusSource(focus));
+    this.state.update(cx, memo);
+    if (switched) this.switchTo(cx, p);
   }
 
-  transition(cx, p) {
-    this.busy = null;
-    this.dir = p.dir ?? null;
-    this.machine = p.machine ?? null;
-    this.reason = p.reason ?? null;
-    this.model = null;
+  togglePin(cx) {
+    const { pin, reason, model, machine } = this.state, focus = focused();
+    if (!pin && (reason || !model?.memory || !model.root)) {
+      notify({ title: "Org tasks", body: "Cannot pin without resolved task memory", level: "info" });
+      return;
+    }
+    // Focus can move arbitrarily while pinned; no earlier candidate is relevant.
+    const memo = { candidate: null, source: focusSource(focus) };
+    if (pin) {
+      this.state.update(cx, { pin: null, ...memo });
+      this.switchTo(cx, project(focus, panes(), spaces()));
+    } else {
+      this.state.update(cx, { pin: { root: model.root, machine }, ...memo });
+      this.switchTo(cx, { dir: model.root, machine });
+    }
+  }
+
+  switchTo(cx, { dir = null, machine = null, reason = null }) {
     this.unwatch();
-    this.board.reset();
-    if (this.dir) this.load(cx);
-    cx.notify();
+    this.state.update(cx, { dir, machine, reason, model: null, busy: null, ...RELEASED });
+    this.load(cx);
   }
 
+  // Load now or when this copy shows again.
+  reload(cx) {
+    if (this.awake(cx)) this.load(cx);
+  }
+
+  loadIdle(cx) {
+    if (this.state.busy === null) this.load(cx);
+  }
+
+  // A run in flight cannot install after this: it can be older than what asks for
+  // the load.
   load(cx) {
-    const dir = this.dir, machine = this.machine, pin = this.pin, run = this.busy = {};
+    const { dir, machine, pin, expanded } = this.state, run = {};
+    if (!dir) return;
+    this.state.update(cx, { busy: run });
     cx.spawn(async cx => {
-      const result = await runOt(this.args(), dir, machine);
+      const result = await runOt(expanded ? BOARD : COMPACT, dir, machine);
       // A later run, a focus change or a write supersedes this result.
-      if (run !== this.busy) return;
-      this.busy = null;
-      const parsed = parse(result, pin);
-      this.model = parsed.model ?? null;
-      this.reason = parsed.reason ?? null;
-      this.board.loaded();
-      // ot resolves the project root upwards from the pane's folder, so watch
-      // that root. A remote root is polled instead.
-      const root = pin?.root ?? this.model?.root;
-      if (!this.live()) this.missed = true;
-      else if (!machine && root && root !== this.watched) {
-        this.unwatch();
-        this.watched = root;
-        this.watch(cx, root);
-      }
-      cx.notify();
+      if (run === this.state.busy) this.install(cx, parse(result, pin));
     });
+  }
+
+  install(cx, { model = null, reason = null }) {
+    const { machine, pin, drag, writes, missed } = this.state;
+    this.state.update(cx, {
+      busy: null, model, reason, missed: missed || !live(),
+      // A finished write reloads, which supersedes each earlier run, so this model has it.
+      writes: Object.fromEntries(Object.entries(writes).filter(([, w]) => !w.done)),
+      // The same pane folder can resolve to another root, whose cards can have the same ids.
+      drag: drag?.project === projectId({ machine, model }) ? drag : null,
+    });
+    // ot resolves the project root upwards from the pane's folder, so watch that
+    // root. A watch sees only this computer: a remote root is polled instead.
+    const root = pin?.root ?? model?.root;
+    if (live() && !machine && root && root !== this.watched) this.watch(cx, root);
   }
 
   // Release the shown root's watch: the app has at most 64 folder watches for all mods.
@@ -183,9 +109,11 @@ export class ProjectView extends View {
     this.watched = null;
   }
 
-  // One watch loop per project root; `unwatch` ends it when the root is superseded.
-  // Without a model (a failed run) any change reloads, so a fix shows at once.
+  // One loop for each project root; `unwatch` or another watch ends it. Without a
+  // model (a failed run) any change reloads, so a fix shows at once.
   watch(cx, root) {
+    this.unwatch();
+    this.watched = root;
     cx.spawn(async cx => {
       while (root === this.watched) {
         const pending = this.folderWatch = watchFolder(root);
@@ -198,7 +126,8 @@ export class ProjectView extends View {
         if (this.folderWatch !== pending) return;
         this.folderWatch = null;
         if (changed === null) return;
-        if (this.awake() && (!this.model || touches(changed, root, this.model.files))) this.load(cx);
+        const { model } = this.state;
+        if (this.awake(cx) && (!model || touches(changed, root, model.files))) this.load(cx);
       }
     });
   }
