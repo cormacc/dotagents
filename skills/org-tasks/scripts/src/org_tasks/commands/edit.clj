@@ -32,8 +32,11 @@
   [{:keys [opts] :as result}]
   (let [[path line] (target! result)
         spec (editor/resolve-editor opts)
-        {:keys [exit]} (apply process/shell {:continue true :dir (str (fs/parent path))}
-                                      ;; One string can hold options, as in EDITOR="emacsclient -t".
-                                      (editor/terminal-argv spec path line))]
+        fail #(out/emit-error opts {:code "editor-failed" :message (str (:binary spec) %)})
+        exit (try
+               ;; One string can hold options, as in EDITOR="emacsclient -t".
+               (:exit (apply process/shell {:continue true :dir (str (fs/parent path))}
+                             (editor/terminal-argv spec path line)))
+               (catch java.io.IOException e (fail (str " did not start: " (ex-message e)))))]
     (when-not (zero? exit)
-      (out/emit-error opts {:code "editor-failed" :message (str (:binary spec) " exited with " exit)}))))
+      (fail (str " exited with " exit)))))
