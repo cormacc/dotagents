@@ -195,3 +195,36 @@
     (is (= [true] (archivable [(node "a")])))
     (is (= [false] (archivable [(node nil)])))
     (is (= [false false] (archivable [(node "a") (node "a")])))))
+
+(defn- tree-rows [root]
+  (let [{:keys [out exit]} (run-cli! "--root" root "--format" "json" "tree")]
+    (is (zero? exit))
+    (:rows (parse-json-result out))))
+
+(deftest tree-rows-and-details
+  (with-temp-dir
+    (fn [root]
+      (spit (str (fs/path root "TASKS.org"))
+            (str "#+LINK: jira https://jira.example/%s\n* Improvements\n"
+                 (board-task "1" "STARTED [#A] Parent :one:" :blocked-by (str "task:" (board-id "3")))
+                 "See [[jira:AB-1]], [[file:notes.org::*Part][the notes]] and [[file:gone.org]].\n"
+                 (board-task "2" "DONE Child" :level 3 :closed "2026-01-01 Thu 09:00")
+                 (board-task "3" "TODO Other")
+                 (board-task "4" "DONE Twin" :closed "2026-01-01 Thu 09:00")
+                 (board-task "4" "DONE Twin" :closed "2026-01-01 Thu 09:00")))
+      (spit (str (fs/path root "notes.org")) "* Part\n")
+      (spit (str (fs/path root "TASKS.local.org")) (str "#+SELECTED: " (board-id "1") "\n"))
+      (let [[parent child other & twins] (tree-rows root)]
+        (is (= [[0 nil true true] [1 (board-id "1") false true] [0 nil false false]]
+               (map (juxt :depth :parentKey :parent :emphasis) [parent child other]))
+            "the selected task's subtree has the emphasis")
+        (is (= [[false false] [false true] [false false]]
+               (map (juxt :archivable :removable) [parent child other]))
+            "a closed subtask can be removed, not archived")
+        (is (= {:label "Blocked by" :text "Other" :url (str "task:" (board-id "3"))}
+               (first (:facts parent))))
+        (is (= (str "See [jira:AB-1](<https://jira.example/AB-1>), [the notes](<file:"
+                    (fs/real-path (fs/path root "notes.org")) ">) and gone.org.")
+               (:markdown parent)))
+        (is (= [["2"] ["3"]] (map (juxt :key) twins)) "an ambiguous id is no key")
+        (is (= [false false] (map :archivable twins)))))))

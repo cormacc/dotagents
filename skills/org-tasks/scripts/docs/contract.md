@@ -417,6 +417,49 @@ The kanban board view model. Native hosts render the JSON and keep only presenta
 | `cards[].blocked` | True when an open task has an unresolved blocker, by the rule of `ot ready`. |
 | `cards[].archivable` | True when `ot archive` accepts the task: closed, not local, and with an id that no other task has. |
 
+### `ot tree`
+
+The task tree view model, for a task browser that a native host draws. The host owns which rows are collapsed, its cursor and the presentation. Text output is one line for each task, indented by its depth.
+
+```json
+{
+  "title": "Tasks :: ~/project",
+  "root": "/abs/project",
+  "folder": "~/project",
+  "memory": true,
+  "selectedId": null,
+  "total": 1,
+  "rows": [{"id": "…", "idPrefix": "9cdc958c", "status": "TODO", "summary": "…",
+            "priority": "A", "tags": ["herdr"],
+            "progress": {"done": 3, "total": 15}, "progressText": "3/15",
+            "selected": false, "local": false, "blocked": false, "archivable": false,
+            "key": "…", "parentKey": null, "depth": 0, "parent": true, "emphasis": false,
+            "removable": false, "plan": true, "issues": 0,
+            "facts": [{"label": "Blocked by", "text": "Another task", "url": "task:…"}],
+            "markdown": "Body with **strong** text."}],
+  "files": ["/abs/project/TASKS.org"]
+}
+```
+
+| Field | Contract |
+| --- | --- |
+| `title` / `root` / `folder` / `memory` / `selectedId` / `files` | As in [`ot board`](#ot-board), with the title `Tasks :: <folder>`. |
+| `total` | The number of rows. |
+| `rows` | Every task in the order of `ot list`: depth first, subtasks and the tasks of a linked change-record after their parent. A row has the fields of a board card, and those below. |
+| `rows[].key` / `parentKey` | Identity of the row in this result, and of its parent. It is the task's id when no other task has it. Otherwise it is a position, and a command cannot address the task. |
+| `rows[].depth` / `parent` | Nesting depth from 0, and true for a row with children. |
+| `rows[].emphasis` | True for the selected task and its descendants. |
+| `rows[].archivable` / `removable` | True when `ot archive`, or `ot remove`, accepts the task. |
+| `rows[].plan` / `issues` | True for a task with a linked change-record; the number of linked issues. |
+| `rows[].facts` | What to show of the task besides its row and body, in order: handoff, blockers, plan, issues, dates and source. |
+| `rows[].markdown` | The body as GitHub-Flavored Markdown, or an empty string. Text of the task is escaped, so it holds no raw HTML. |
+
+A `facts[].url`, and a link in `markdown`, is a web URL, `task:<id>` or `file:<absolute path>`. A `file:` path exists and is inside the project; open it with [`ot edit`](#ot-edit-id---plan----file-path). A link that a host cannot open is plain text, and its `url` is null.
+
+### `ot edit <id> [--plan] | --file <path>`
+
+Opens the task's source line, its change-record or a file of the project in an editor of the current terminal, and waits until the user quits the editor. The editor is `OT_EDITOR`, `EDITOR` or `emacsclient`; an Emacs client opens in the terminal, not in a frame. It prints no success envelope. Errors: `unknown-task`, `ambiguous-id`, `argument-error` (no change-record, or a path that is not a file of the project), `editor-failed`.
+
 ### `ot remove <id> [--prune-blockers] --yes`
 
 ```json
