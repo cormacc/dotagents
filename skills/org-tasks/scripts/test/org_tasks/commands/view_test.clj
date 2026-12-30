@@ -209,7 +209,8 @@
                  (board-task "1" "STARTED [#A] Parent :one:" :blocked-by (str "task:" (board-id "3")))
                  "See [[jira:AB-1]], [[file:a%20b c.org::*Part][the notes]] and [[file:gone.org]].\n"
                  (board-task "2" "DONE Child" :level 3 :closed "2026-01-01 Thu 09:00")
-                 (board-task "3" "TODO Other")
+                 (str/replace (board-task "3" "TODO Other") ":END:" ":HANDOFF: Run =bb test= next\n:END:")
+                 "Body\n"
                  (board-task "4" "DONE Twin" :closed "2026-01-01 Thu 09:00")
                  (board-task "4" "DONE Twin" :closed "2026-01-01 Thu 09:00")))
       (spit (str (fs/path root "a%20b c.org")) "* Part\n")
@@ -226,5 +227,6 @@
         (is (= (str "See [jira:AB-1](<https://jira.example/AB-1>), [the notes](<file:"
                     (fs/real-path root) "/a%2520b%20c.org>) and gone.org.")
                (:markdown parent)))
+        (is (= "> **Handoff:** Run `bb test` next\n\nBody" (:markdown other)))
         (is (= [["2"] ["3"]] (map (juxt :key) twins)) "an ambiguous id is no key")
         (is (= [false false] (map :archivable twins)))))))

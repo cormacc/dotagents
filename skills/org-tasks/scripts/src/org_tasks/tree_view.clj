@@ -42,10 +42,9 @@
 (defn- facts
   "What a reader needs to know of a task besides its row and body, most useful
   first. `:url` is what the host opens, or nil."
-  [root by-id resolve-link {:keys [importPath importError linkedIssues blockedBy handoff sourcePath line
+  [root by-id resolve-link {:keys [importPath importError linkedIssues blockedBy sourcePath line
                                    createdAt started closed]}]
   (->> (concat
-        [{:label "Handoff" :text handoff}]
         (map #(blocker-fact by-id %) blockedBy)
         [{:label "Plan" :text (or importError (some-> importPath (str/replace #"^[a-z][a-z0-9-]*:" "")))
           :url (when-not importError (some-> importPath resolve-link))}]
@@ -62,6 +61,15 @@
        (filter #(not (str/blank? (:text %))))
        (mapv #(merge {:url nil} %))))
 
+(defn- body
+  "The handoff as a quote, since it says where to go on, and the description."
+  [{:keys [level description handoff]} resolve-link]
+  (->> [(when-not (str/blank? handoff)
+          (str "> **Handoff:** " (markdown/inline resolve-link handoff)))
+        (markdown/org->markdown {:level level :resolve-link resolve-link} description)]
+       (remove str/blank?)
+       (str/join "\n\n")))
+
 (defn- rows [state root]
   (let [unique-id? (into #{} (keep (fn [[id n]] (when (and id (= 1 n)) id)))
                          (frequencies (map :id (:tasks state))))
@@ -73,7 +81,7 @@
     ;; Positions make the keys, because a task can have no id, or one that
     ;; another task has.
     (letfn [(walk [path parent selected? node]
-              (let [{:keys [id level description importPath] :as node} node
+              (let [{:keys [id importPath] :as node} node
                     children (concat (:children node) (:importChildren node))
                     c (card node)
                     selected? (or selected? (:selected c))
@@ -93,8 +101,7 @@
                              :plan (boolean importPath)
                              :issues (count (:linkedIssues node))
                              :facts (facts root by-id resolve-link node)
-                             :markdown (markdown/org->markdown {:level level :resolve-link resolve-link}
-                                                               description))
+                             :markdown (body node resolve-link))
                       (mapcat (fn [i child] (walk (conj path i) key selected? child))
                               (range) children))))]
       (vec (mapcat (fn [i node] (walk [i] nil false node)) (range) (:task-tree state))))))
