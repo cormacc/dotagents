@@ -10,7 +10,7 @@
 ;; ── Inline markup ──────────────────────────────────────────────────
 
 (defn- escape-text [s]
-  (str/replace s #"[\\`*_\[\]<>~|&]" "\\\\$0"))
+  (str/replace s #"[\\`*_\[\]<>~|&!]" "\\\\$0"))
 
 (defn- longest-run [s ch]
   (reduce max 0 (map count (re-seq (re-pattern (str ch "+")) s))))
@@ -21,13 +21,17 @@
     (str ticks pad s pad ticks)))
 
 (defn- link [url text]
-  (str "[" text "](<" (str/replace url #"[<>\s]" #(format "%%%02X" (int (first %)))) ">)"))
+  (str "[" text "](<" (-> url
+                          (str/replace #"[<>\s\\]" #(format "%%%02X" (int (first %))))
+                          ;; Markdown decodes character references here.
+                          (str/replace "&" "&amp;"))
+       ">)"))
 
-(def ^:private link-re #"^\[\[([^\]]+)\](?:\[([^\]]+)\])?\]")
-(def ^:private url-re #"^https?://[^\s<>\[\]]*[^\s<>\[\].,;:!?'\")]")
+(def ^:private link-re #"\[\[([^\]]+)\](?:\[([^\]]+)\])?\]")
+(def ^:private url-re #"https?://[^\s<>\[\]]*[^\s<>\[\].,;:!?'\")]")
 ;; Org's rule: a marker opens after a space or an opening mark, and closes before
 ;; a space, a closing mark or the end.
-(def ^:private emphasis-re #"^([*/_+=~])(\S|\S.*?\S)\1(?=$|[\s\-.,;:!?'\")}\]\[|])")
+(def ^:private emphasis-re #"([*/_+=~])(\S|\S.*?\S)\1(?=$|[\s\-.,;:!?'\")}\]\[|])")
 
 (defn- opens-emphasis? [before]
   (or (nil? before) (boolean (re-find #"[\s\-({'\"|]" (str before)))))
@@ -36,31 +40,37 @@
   "One run of Org text as Markdown. `resolve-link` maps a link target to a URL, or
   to nil for a target that a reader cannot open."
   [resolve-link s]
-  (loop [s s before nil out []]
-    (if (empty? s)
-      (apply str out)
-      (let [[link-text target description] (re-find link-re s)
-            url (when-not link-text
-                  (when-not (and before (re-find #"\w" (str before))) (re-find url-re s)))
-            [marked marker body] (when (and (not link-text) (not url) (opens-emphasis? before))
-                                   (re-find emphasis-re s))
-            ;; Only these characters can start markup, and `h` a URL.
-            taken (or link-text url marked (re-find #"^(?s:[a-zA-Z0-9]+|[^a-zA-Z0-9\[*/_+=~]+|.)" s))
-            text (cond
-                   link-text (let [label (if description
-                                           (inline (constantly nil) description)
-                                           (escape-text (str/replace target #"^file:" "")))]
-                               (if-let [url (resolve-link target)] (link url label) label))
-                   url (link url (escape-text url))
-                   marked (case marker
-                            ("=" "~") (code-span body)
-                            "*" (str "**" (inline resolve-link body) "**")
-                            "/" (str "*" (inline resolve-link body) "*")
-                            "+" (str "~~" (inline resolve-link body) "~~")
-                            ;; Markdown has no underline.
-                            "_" (inline resolve-link body))
-                   :else (escape-text taken))]
-        (recur (subs s (count taken)) (last taken) (conj out text))))))
+  (let [end (count s)
+        match-at (fn [re]
+                   (let [matcher (re-matcher re s)]
+                     #(when (.lookingAt (.region matcher % end)) (re-groups matcher))))
+        ;; Only these characters can start markup, and `h` a URL.
+        [link-at url-at emphasis-at run-at]
+        (map match-at [link-re url-re emphasis-re #"(?s)[a-zA-Z0-9]+|[^a-zA-Z0-9\[*/_+=~]+|."])]
+    (loop [i 0 out []]
+      (if (= i end)
+        (apply str out)
+        (let [before (when (pos? i) (str (.charAt ^String s (dec i))))
+              [link-text target description] (link-at i)
+              url (when-not (or link-text (some->> before (re-find #"\w"))) (url-at i))
+              [marked marker body] (when (and (not link-text) (not url) (opens-emphasis? before))
+                                     (emphasis-at i))
+              taken (or link-text url marked (run-at i))
+              text (cond
+                     link-text (let [label (if description
+                                             (inline (constantly nil) description)
+                                             (escape-text (str/replace target #"^file:" "")))]
+                                 (if-let [url (resolve-link target)] (link url label) label))
+                     url (link url (escape-text url))
+                     marked (case marker
+                              ("=" "~") (code-span body)
+                              "*" (str "**" (inline resolve-link body) "**")
+                              "/" (str "*" (inline resolve-link body) "*")
+                              "+" (str "~~" (inline resolve-link body) "~~")
+                              ;; Markdown has no underline.
+                              "_" (inline resolve-link body))
+                     :else (escape-text taken))]
+          (recur (+ i (count taken)) (conj out text)))))))
 
 ;; ── Blocks ─────────────────────────────────────────────────────────
 
@@ -139,7 +149,7 @@
   "Markdown lines of Org `lines`. Each block is `[kind lines]` until the end,
   which decides the blank lines between them."
   [{:keys [text level] :as opts} lines]
-  (loop [lines lines, out [], last-kind nil, item-indent 0]
+  (loop [lines lines, out [], last-kind nil, item-indent nil]
     (if-let [[line & more] (seq lines)]
       (let [add (fn [kind new-lines more indent]
                   (let [new-lines (vec new-lines)
@@ -151,18 +161,20 @@
             [_ stars title] (re-find #"^(\*+)\s+(.*)$" line)
             [_ indent bullet body] (re-find item-re line)
             own-indent (count (re-find #"^ *" line))
+            ;; What has more indentation than an item's bullet is a part of the item.
+            item-indent (when (and item-indent (or (str/blank? line) (> own-indent item-indent))) item-indent)
             [more out kind indent]
             (cond
-              block (add :block (block-lines (assoc opts :indent (if (pos? own-indent) own-indent 0)) block)
+              block (add :block (block-lines (assoc opts :indent own-indent) block)
                          (nth block 3) item-indent)
               (str/blank? line) [more (cond-> out (and (seq out) (not= "" (peek out))) (conj "")) last-kind item-indent]
               stars (add :block [(str (apply str (repeat (-> (- (count stars) level) (+ 2) (max 1) (min 6)) "#"))
-                                      " " (text title))] more 0)
+                                      " " (text title))] more nil)
               ;; A drawer or an unknown keyword is not content.
               (re-find #"(?i)^\s*:(?:properties|logbook):\s*$" line)
               [(rest (drop-while #(not (re-find #"(?i)^\s*:end:\s*$" %)) more)) out last-kind item-indent]
               (re-find #"^\s*#(?:\+\S+:|\s|$)" line) [more out last-kind item-indent]
-              (re-find #"^\s*-{5,}\s*$" line) (add :block ["---"] more 0)
+              (re-find #"^\s*-{5,}\s*$" line) (add :block ["---"] more nil)
               (re-find #"^\s*\|" line)
               (let [[rows more] (split-with #(re-find #"^\s*\|" %) lines)]
                 (add :block (indented own-indent (table text rows)) more item-indent))
@@ -170,15 +182,14 @@
               (let [[fixed more] (split-with #(re-find #"^\s*:(?:\s|$)" %) lines)]
                 (add :block (indented own-indent (fenced "" (map #(str/replace % #"^\s*: ?" "") fixed))) more item-indent))
               bullet (add :item [(item text indent bullet body)] more (count indent))
-              ;; The rest of an item's text has more indentation than its bullet.
-              (and (= :item last-kind) (> own-indent item-indent))
+              item-indent
               (add :item [(str (re-find #"^ *" line) (line-start (text (str/triml line))))] more item-indent)
               :else
               (add :paragraph [(let [s (str/trim line)]
                                  (if (str/ends-with? s "\\\\")
                                    (str (line-start (text (str/trimr (subs s 0 (- (count s) 2))))) "\\")
                                    (line-start (text s))))]
-                   more 0))]
+                   more nil))]
         (recur more out kind indent))
       out)))
 

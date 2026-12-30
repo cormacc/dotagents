@@ -17,13 +17,14 @@
 (defn- link-resolver
   "A function from an Org link target in the node's file to what a host can open:
   a web URL, `task:<id>` or `file:<absolute path>`. Nil for any other target."
-  [{:keys [root sources]} templates {:keys [sourcePath]}]
+  [{:keys [root sources by-id]} templates {:keys [sourcePath]}]
   (let [effective (get-in sources [sourcePath :effectiveSourceContent])]
     (fn [target]
       (let [expanded (:target (parser.links/expand-org-link-target target (get templates sourcePath)))]
         (cond
           (re-find #"^(?:https?|mailto):" expanded) expanded
-          (str/starts-with? target "task:") (first (str/split target #"::"))
+          (str/starts-with? target "task:") (let [id (first (str/split (subs target 5) #"::"))]
+                                              (when (by-id id) (str "task:" id)))
           :else (when-let [path (try (links/resolve-link-target
                                       root sourcePath effective
                                       (-> target (str/split #"::") first (str/replace #"^file:" "")))
@@ -37,7 +38,7 @@
         [_ url] (re-find #"^(?:\[\[)?(?:url:)?(https?://[^\]\s]+)" raw)]
     {:label "Blocked by"
      :text (or (:summary (by-id id)) raw)
-     :url (cond (by-id id) (str "task:" id) url url)}))
+     :url (if (by-id id) (str "task:" id) url)}))
 
 (defn- facts
   "What a reader needs to know of a task besides its row and body, most useful
@@ -48,8 +49,9 @@
         (map #(blocker-fact by-id %) blockedBy)
         [{:label "Plan" :text (or importError (some-> importPath (str/replace #"^[a-z][a-z0-9-]*:" "")))
           :url (when-not importError (some-> importPath resolve-link))}]
-        (for [{:keys [label url rawToken]} linkedIssues]
-          {:label "Issue" :text (or label rawToken) :url url})
+        (for [{:keys [label rawToken]} linkedIssues]
+          {:label "Issue" :text (or label rawToken)
+           :url (some-> (parser.links/extract-org-link-target rawToken) resolve-link)})
         [{:label "Created" :text createdAt}
          {:label "Started" :text started}
          {:label "Closed" :text closed}
@@ -74,10 +76,11 @@
   (let [unique-id? (into #{} (keep (fn [[id n]] (when (and id (= 1 n)) id)))
                          (frequencies (map :id (:tasks state))))
         card (board/card-of state)
-        by-id (into {} (map (juxt :id identity)) (:tasks state))
+        ;; Only what a link or a command can name.
+        by-id (into {} (keep (fn [{:keys [id] :as task}] (when (unique-id? id) [id task]))) (:tasks state))
         templates (update-vals (:sources state)
                                #(parser.links/parse-link-templates (or (:effectiveSourceContent %) "")))
-        project {:root root :sources (:sources state)}]
+        project {:root root :sources (:sources state) :by-id by-id}]
     ;; Positions make the keys, because a task can have no id, or one that
     ;; another task has.
     (letfn [(walk [path parent selected? node]

@@ -17,12 +17,24 @@
     "<tag> [2026-12-30 Wed] a|b"  "\\<tag\\> \\[2026-12-30 Wed\\] a\\|b"
     "[[https://a.b/c d][*x* y]]"  "[**x** y](<https://a.b/c%20d>)"
     "[[no:where]] [[no:x][label]]" "no:where label"
+    "No![[https://a.b/?x&amp;y][z]]" "No\\![z](<https://a.b/?x&amp;amp;y>)"
     "Go to https://a.b/c_d."      "Go to [https://a.b/c\\_d](<https://a.b/c_d>)."))
 
 (deftest lists
   (is (= (str "Criteria:\n\n- [x] done\n- [ ] half\n  continued\n  - nested\n- **Term**: text\n\nAfter\n\n1. one\n2. two")
          (md "Criteria:" "- [X] done" "- [-] half" "  continued" "  - nested" "- Term :: text"
              "After" "1. one" "2. two"))))
+
+(deftest an-item-goes-on-after-its-block
+  (is (= "- a\n  - b\n\n    ```\n    x\n    ```\n\n    after\n  - c\n\nend"
+         (md "- a" "  - b" "    #+begin_example" "    x" "    #+end_example" "    after" "  - c" "end"))))
+
+(deftest a-long-line-takes-linear-time
+  (let [seconds (fn [n] (let [line (str/join (repeat n "a "))
+                              start (System/nanoTime)]
+                          (md line)
+                          (/ (- (System/nanoTime) start) 1e9)))]
+    (is (> 2 (seconds 200000)))))
 
 (deftest blocks-and-tables
   (is (= "```sh\necho *hi*\n* x\n```" (md "#+begin_src sh" "  echo *hi*" "  ,* x" "#+end_src")))
