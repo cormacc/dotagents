@@ -247,6 +247,66 @@ Scope:
 #+IMPORT: [[plan:2026-12-30-herdr-app-org-tasks-squint.org]]
 Rewrite `herdr-app/mods/org-tasks/` in ClojureScript that Squint compiles to one tracked module, with Replicant for the views and Nexus for the actions. The behaviour stays the same.
 
+** TODO Investigate the keyed-children defects of Replicant :herdr_app:upstream:
+:PROPERTIES:
+:CUSTOM_ID: dad09032-f0c1-47fb-a904-facf83fb213a
+:CREATED: [2026-12-30 Wed 16:29]
+:END:
+:LOGBOOK:
+- Created [2026-12-30 Wed 16:29]
+:END:
+Two defects of Replicant's keyed children affect `herdr-app/src/org_tasks/view.cljs`, so its cards have no `:replicant/key`. Both occur on the JVM, so Squint is not the cause.
+
+- Stale content :: in 2026.07.1, a keyed node that moves to the front and changes in one render draws correctly, but the next render can keep its old content. `move-nodes` in `replicant/core.cljc` drops the result of `reconcile*` and returns `corresponding-old-vdom`. Upstream commit `d5d3e9d` (2026-11-04, "Prepare new version") returns the new vdom, and the repro passes there.
+- No end on a repeated key :: `update-children` does not end when a key occurs twice and the nodes move, for example `a b` to `a a b`. Upstream `d5d3e9d` still has this. Repeated keys are a caller's error, but the result is a hang, not a message.
+
+Outcome:
+- Look for an existing upstream issue on repeated keys at https://codeberg.org/cjohansen/replicant, and draft a report with the repro for the owner to send.
+- When a release has the first fix, update the pins in `herdr-app/deps.edn` and correct the comment in `card-view`. Restore the card keys only if there is a benefit, and then only for ids that are unique in the column.
+
+Repro: save as `repro.clj`, then run `clojure -Sdeps '{:deps {no.cjohansen/replicant {:mvn/version "2026.07.1"}}}' -M repro.clj`. It needs its own renderer, because `append-child` in `replicant.mutation-log` does not detach a node that is already in the parent, which the DOM does.
+
+#+begin_src clojure
+(require '[replicant.core :as r] '[replicant.protocols :as p])
+
+(defn detach [el child]
+  (swap! el update :children (fn [cs] (filterv #(not (identical? child %)) cs))))
+(defn insert [el child ref]
+  (detach el child)
+  (swap! el update :children
+         (fn [cs] (let [[before after] (split-with #(not (identical? ref %)) cs)]
+                    (vec (concat before [child] after))))))
+(def renderer
+  (reify
+    p/IRender
+    (create-text-node [_ text] (atom {:text text}))
+    (create-element [_ _ _] (atom {:children []}))
+    (insert-before [this el child ref] (insert el child ref) this)
+    (append-child [this el child] (insert el child nil) this)
+    (remove-child [this el child] (detach el child) this)
+    (replace-child [this el new old] (insert el new old) (detach el old) this)
+    (get-child [_ el idx] (nth (:children @el) idx))
+    (next-frame [_ f] (f))
+    p/IMemory
+    (remember [_ _ _])
+    (recall [_ _])))
+
+(defn text [node] (or (:text @node) (mapv text (:children @node))))
+(defn draw [& hiccups]
+  (let [el (atom {:children []})]
+    (reduce (fn [vdom h] (:vdom (r/reconcile renderer el h vdom))) nil hiccups)
+    (text el)))
+(defn ul [& items] (into [:ul] (for [[k s] items] [:li {:replicant/key k} s])))
+(defn check [label & hiccups]
+  (println label (deref (future (apply draw hiccups)) 3000 "does not end")
+           "want" (draw (last hiccups))))
+
+(check "control, move only:" (ul [1 "a"] [2 "b"]) (ul [2 "b"] [1 "a"]))
+(check "stale content:     " (ul [1 "a"] [2 "b"]) (ul [2 "B"] [1 "a"]) (ul [2 "b"] [1 "a"]))
+(check "repeated key:      " (ul [1 "a"] [2 "b"]) (ul [1 "a"] [1 "a"] [2 "b"]))
+(System/exit 0)
+#+end_src
+
 * Fixes
 ** TODO Fix: /mcp login sign-in URL does not copy to the clipboard from herdr-app on macOS to xps15 :herdr:
 :PROPERTIES:

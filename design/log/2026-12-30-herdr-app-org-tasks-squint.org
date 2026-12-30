@@ -48,7 +48,7 @@ Squint compiles `herdr-app/src` to one tracked module. Replicant reconciles the 
 
 ** Gotchas
 - A task that `render` spawns, and that then awaits a settled promise, continues only when something else wakes the app, up to a second later. Use `cx.timer.after(0, ...)`. `herdr-app check` and the fake UI of the tests do not show this: toggle the board repeatedly in the real app.
-- Do not key the cards with `:replicant/key`. In Replicant 2026.07.1, `move-nodes` drops the new content of a keyed node that moves to the front and changes in one update, and `update-children` does not end on a repeated key. Without keys, 900 random sequences of states gave the same tree as a fresh render.
+- Do not key the cards with `:replicant/key`. In Replicant 2026.07.1, `move-nodes` drops the new content of a keyed node that moves to the front and changes in one update, and `update-children` does not end on a repeated key. Upstream `d5d3e9d` fixes the first, but no release has it yet; the second remains. Without keys, 900 random sequences of states gave the same tree as a fresh render.
 - Compare an absent value with care: Squint keeps `undefined` and nil apart in `=`, so the `(or x nil)` forms are needed.
 - The app sends a mod command only to copies whose block shows, so the button opens a hidden widget.
 - Nexus looks for placeholders in all action data. `:project/loaded` marks the model with `:nexus/skip-interpolation`.
