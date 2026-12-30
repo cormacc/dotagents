@@ -5657,39 +5657,40 @@ var Mod$ = class extends View {
   refresh(cx) {
     const this$ = this;
     const self__ = this;
-    const env_22 = this$.environment();
-    const temp__23171__auto___23 = get(self__.mod_spec, "sync");
-    if (truth_(temp__23171__auto___23)) {
-      const actions_24 = temp__23171__auto___23;
-      this$.run(cx, actions_24);
+    const now_22 = this$.environment();
+    const env_23 = _EQ_(now_22, first(self__.drawn)) ? first(self__.drawn) : now_22;
+    const temp__23171__auto___24 = get(self__.mod_spec, "sync");
+    if (truth_(temp__23171__auto___24)) {
+      const actions_25 = temp__23171__auto___24;
+      this$.run(cx, actions_25);
     }
     ;
-    const state_25 = (() => {
-      const or_26_27 = get(self__.mod_spec, "drawn-state");
-      if (truth_(or_26_27)) {
-        return or_26_27;
+    const state_26 = (() => {
+      const or_27_28 = get(self__.mod_spec, "drawn-state");
+      if (truth_(or_27_28)) {
+        return or_27_28;
       } else {
         return identity;
       }
       ;
     })()(deref(get(self__.system, "state")));
-    if (!_EQ_([env_22, state_25], self__.drawn)) {
-      self__.drawn = [env_22, state_25];
+    if (!_EQ_([env_23, state_26], self__.drawn)) {
+      self__.drawn = [env_23, state_26];
       try {
-        return render_BANG_(self__.tree, cx, get(self__.mod_spec, "view")(env_22, state_25, self__.system));
-      } catch (e_28) {
+        return render_BANG_(self__.tree, cx, get(self__.mod_spec, "view")(env_23, state_26, self__.system));
+      } catch (e_29) {
         console.error(`${get(self__.mod_spec, "name") ?? ""}${": the view failed: "}${(() => {
-          const or_29_30 = e_28.stack;
-          if (truth_(or_29_30)) {
-            return or_29_30;
+          const or_30_31 = e_29.stack;
+          if (truth_(or_30_31)) {
+            return or_30_31;
           } else {
-            return e_28;
+            return e_29;
           }
           ;
         })() ?? ""}`);
         release_BANG_(self__.tree);
         self__.tree = root(cx, this$);
-        render_BANG_(self__.tree, cx, failure(env_22, get(self__.mod_spec, "name"), e_28));
+        render_BANG_(self__.tree, cx, failure(env_23, get(self__.mod_spec, "name"), e_29));
         return self__.own_cx.notify();
       }
       ;
@@ -5699,13 +5700,13 @@ var Mod$ = class extends View {
   render(cx) {
     const this$ = this;
     const self__ = this;
-    const env_31 = this$.environment();
+    const env_32 = this$.environment();
     if (truth_((() => {
-      const or_32_33 = self__.wanted;
-      if (truth_(or_32_33)) {
-        return or_32_33;
+      const or_33_34 = self__.wanted;
+      if (truth_(or_33_34)) {
+        return or_33_34;
       } else {
-        return !_EQ_(env_31, first(self__.drawn));
+        return !_EQ_(env_32, first(self__.drawn));
       }
       ;
     })())) {

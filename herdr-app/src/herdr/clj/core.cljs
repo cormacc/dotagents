@@ -445,7 +445,10 @@
   ;; Never from `render`: the app refuses a new View there, and stops a `render`
   ;; after 50 ms, but other calls after 500 ms.
   (refresh [this cx]
-    (let [env (.environment this)]
+    (let [now (.environment this)
+          ;; The app gives new objects at each call; the same one as before
+          ;; compares at once in each `memo` of the view.
+          env (if (= now (first drawn)) (first drawn) now)]
       (when-let [actions (:sync mod-spec)] (.run this cx actions))
       (let [state ((or (:drawn-state mod-spec) identity) @(:state system))]
         (when (not= [env state] drawn)
