@@ -28,7 +28,8 @@ export class Board {
     this.drag = null;
     // Writes that no reload has confirmed yet, by project and card.
     this.writes = new Map();
-    this.queue = [];
+    // The `ot` commands that have not ended, by project.
+    this.queues = new Map();
   }
 
   // The project or the view changed.
@@ -53,31 +54,42 @@ export class Board {
     return model?.memory && model.columns ? arrange(model.columns, id => this.writes.get(this.key(id))) : [];
   }
 
-  find(id) {
-    for (const { status, cards } of this.columns()) {
-      const card = cards.find(c => c.id === id);
+  // The dragged card as the board draws it, `{ status, card }`, or null.
+  dragged(columns) {
+    for (const { status, cards } of columns) {
+      const card = cards.find(c => c.id === this.drag.id);
       if (card) return { status, card };
     }
     return null;
   }
 
+  // May an event of the card `id`, drawn when its key was `key`, still act? A
+  // reload can find another project, with the same ids, before the next draw.
+  free(id, key) {
+    return id && key === this.key(id) && !this.writes.has(key);
+  }
+
   // Queue one `ot` write for a card and draw `change` until a reload confirms it.
-  write(cx, card, what, args, change = {}) {
-    const { machine, model } = this.view, key = this.key(card.id);
-    if (this.writes.has(key)) return;
+  write(cx, id, key, what, args, change = {}) {
+    if (!this.free(id, key)) return;
+    const { machine, model: { root } } = this.view, project = JSON.stringify([machine, root]);
     this.writes.set(key, { ...change, done: false });
+    if (!this.queues.has(project)) this.queues.set(project, []);
+    const queue = this.queues.get(project);
     // Without `--root`, `ot` changes a parent project when this one is gone.
-    this.queue.push({ key, what, machine, root: model.root, args: [...args, "--root", model.root, "--format", "json"] });
-    if (this.queue.length === 1) cx.spawn(cx => this.runWrites(cx));
+    queue.push({ key, what, args: [...args, "--root", root, "--format", "json"] });
+    if (queue.length === 1) cx.spawn(cx => this.runWrites(cx, queue, root, machine));
     cx.notify();
   }
 
-  // One `ot` at a time: two that change one file together can lose a change.
-  async runWrites(cx) {
-    while (this.queue.length) {
-      const { key, what, machine, root, args } = this.queue[0];
+  // One `ot` at a time for a project: two that change one file together can lose
+  // a change. Hiding the widget does not stop what the user asked for.
+  // known-limit: the end of this View, as at a quit, drops the writes that wait.
+  async runWrites(cx, queue, root, machine) {
+    while (queue.length) {
+      const { key, what, args } = queue[0];
       const { reason } = parse(await runOt(args, root, machine));
-      this.queue.shift();
+      queue.shift();
       if (reason) {
         this.writes.delete(key);
         notify({ title: "Org tasks", body: `Cannot ${what}: ${reason}`, level: "error" });
@@ -87,18 +99,20 @@ export class Board {
     }
   }
 
-  archive(cx, card) {
-    this.write(cx, card, `archive "${card.summary}"`, ["archive", card.id], { archive: true });
+  archive(cx, { id, summary }, key) {
+    this.write(cx, id, key, `archive "${summary}"`, ["archive", id], { archive: true });
   }
 
-  press(e, card) {
-    if (!card.id || this.writes.has(this.key(card.id))) return;
-    this.drag = { key: this.key(card.id), id: card.id, summary: card.summary, from: e.position, at: null, over: null };
+  press(e, card, key) {
+    if (!this.free(card.id, key)) return;
+    this.drag = { key, id: card.id, summary: card.summary, from: e.position, at: null, over: null };
   }
 
+  // The dragged card, with what is under the pointer as `to`.
   target(e) {
-    return dropTarget(scaled(e.local_position), scaled(e.bounds), {
-      columns: this.columns(), scrolled: this.scroll.offset().x, archive: Boolean(this.find(this.drag.id)?.card.archivable) });
+    const columns = this.columns(), found = this.dragged(columns);
+    return { ...found, to: dropTarget(scaled(e.local_position), scaled(e.bounds), {
+      columns, scrolled: this.scroll.offset().x, archive: Boolean(found?.card.archivable) }) };
   }
 
   move(e, cx) {
@@ -112,7 +126,7 @@ export class Board {
     }
     if (!drag.at && Math.hypot(e.position.x - drag.from.x, e.position.y - drag.from.y) < DRAG_START * zoom()) return;
     drag.at = scaled(e.local_position);
-    drag.over = this.target(e);
+    drag.over = this.target(e).to;
     cx.notify();
   }
 
@@ -120,12 +134,11 @@ export class Board {
     const drag = this.drag;
     if (!drag) return;
     if (drag.at) {
-      const to = this.target(e);
       // The card as it is now: a reload can land during the drag.
-      const found = this.find(drag.id);
-      if (found && to === ARCHIVE) this.archive(cx, found.card);
-      else if (found && to && to !== found.status)
-        this.write(cx, found.card, `move "${drag.summary}" to ${to}`, ["status", drag.id, to], { status: to });
+      const { status, card, to } = this.target(e);
+      if (card && to === ARCHIVE) this.archive(cx, card, drag.key);
+      else if (card && to && to !== status)
+        this.write(cx, card.id, drag.key, `move "${card.summary}" to ${to}`, ["status", card.id, to], { status: to });
     }
     this.drag = null;
     cx.notify();
@@ -139,14 +152,14 @@ export class Board {
   }
 
   card(t, card) {
-    const busy = this.writes.has(this.key(card.id));
+    const key = this.key(card.id), busy = this.writes.has(key);
     const dragged = Boolean(this.drag?.at) && this.drag.id === card.id;
     const controls = card.id && !busy && !this.drag?.at && this.hovered === card.id;
     const fact = text => div().flex_none().child(text);
     return v_flex().id(`card-${card.id}`).flex_none().w_full().px(9).py(7).gap(4).rounded(7)
       .bg(t.surface).border(1).border_color(card.selected ? t.accent : t.border)
       .when(busy || dragged, el => el.opacity(0.5))
-      .on_mouse_down("left", e => this.press(e, card))
+      .on_mouse_down("left", e => this.press(e, card, key))
       .on_hover((hovered, cx) => {
         if (hovered) this.hovered = card.id;
         else if (this.hovered === card.id) this.hovered = null;
@@ -161,8 +174,8 @@ export class Board {
         .when(card.blocked, el => el.child(fact("blocked").text_color(t.blocked)))
         .when(controls, el => el.child(div().flex_1())
           .when(!card.selected, el => el.child(this.control(t, `select-${card.id}`, "Select",
-            cx => this.write(cx, card, `select "${card.summary}"`, ["select", card.id]))))
-          .when(card.archivable, el => el.child(this.control(t, `archive-${card.id}`, "Archive", cx => this.archive(cx, card))))));
+            cx => this.write(cx, card.id, key, `select "${card.summary}"`, ["select", card.id]))))
+          .when(card.archivable, el => el.child(this.control(t, `archive-${card.id}`, "Archive", cx => this.archive(cx, card, key))))));
   }
 
   column(t, { status, cards }, width) {
@@ -200,7 +213,7 @@ export class Board {
 
   render(t) {
     const message = this.view.message(), columns = this.columns(), drag = this.drag;
-    const archive = Boolean(drag?.at && this.find(drag.id)?.card.archivable);
+    const archive = Boolean(drag?.at && this.dragged(columns)?.card.archivable);
     return v_flex().id("org-kanban").relative().size_full().overflow_hidden().text_size(12.5)
       .on_size_change((size, cx) => { this.size = scaled(size); cx.notify(); })
       .on_window_mouse_move((e, cx) => this.move(e, cx))

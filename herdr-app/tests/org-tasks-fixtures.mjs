@@ -50,7 +50,10 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
   const hidden = node => node?.id === "org-tasks" ? Boolean(node.hidden) : (node?.children ?? []).some(hidden);
   const dispatch = c => { if (props.part || !hidden(layout)) receiveCommand?.(c); };
   const flush = () => new Promise(r => setImmediate(r));
-  const cx = { notify() {}, spawn: f => { f(cx); }, stop_propagation() {}, timer: { every: (ms, cb) => timers.push({ ms, cb }) } };
+  // As in the app: a spawned task starts at once, and a render refuses `notify`.
+  let rendering = false, afterRender = [];
+  const cx = { notify() { assert.ok(!rendering, "notify in a render"); }, spawn: f => { f(cx); }, stop_propagation() {},
+               timer: { every: (ms, cb) => timers.push({ ms, cb }), after: (_ms, cb) => { afterRender.push(cb); } } };
   function element() {
     const record = { operations: [] };
     const proxy = new Proxy(record, { get(target, name) {
@@ -111,7 +114,12 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
   const view = new mod.namespace.default();
   view.init({}, cx);
   const settle = async () => { await Promise.all(pendingExec); pendingExec = []; await flush(); };
-  const render = () => { elements.length = 0; view.render(cx); return elements.flatMap(e => e.operations); };
+  const render = () => {
+    elements.length = 0; rendering = true;
+    try { view.render(cx); } finally { rendering = false; }
+    for (const cb of afterRender.splice(0)) cb(cx);
+    return elements.flatMap(e => e.operations);
+  };
   const tick = () => timers.find(x => x.ms === 1000).cb(cx);
   const poll = () => timers.find(x => x.ms === 5000).cb(cx);
   const refresh = () => timers.find(x => x.ms === 30000).cb(cx);

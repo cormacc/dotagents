@@ -34,7 +34,6 @@ export default class OrgTasks extends ProjectView {
     // The share that the layout does not have yet, or null.
     this.share = null;
     if (!this.button) {
-      this.selectionRequest = 0;
       this.board = new Board(this);
       this.expanded = expanded(layout(), block());
       this.start(cx);
@@ -47,7 +46,7 @@ export default class OrgTasks extends ProjectView {
           if (c === "board") this.openHidden();
           continue;
         }
-        if (c === "select") cx.spawn(async cx => { await this.select(); cx.notify(); });
+        if (c === "select") cx.spawn(cx => this.select(cx));
         if (c === "board") this.toggleBoard();
         if (c === "pin") this.togglePin(cx);
         cx.notify();
@@ -134,26 +133,19 @@ export default class OrgTasks extends ProjectView {
       .on_click(() => run("org-tasks.board")).child(this.expanded ? "Collapse" : "Expand");
   }
 
-  async select() {
+  async select(cx) {
     if (!this.dir) {
       notify({ title: "Org tasks", body: this.reason ?? "No project", level: "info" });
       return;
     }
-    const dir = this.dir, machine = this.machine, pin = this.pin, generation = this.generation;
+    const { dir, machine, pin } = this;
     if (pin) {
-      // Observe the display request epoch without superseding an in-flight load.
-      const request = this.request, selectionRequest = ++this.selectionRequest;
       // Check again at selection time: memory may disappear between refreshes.
-      const result = await runOt(COMPACT, dir, machine);
-      if (generation !== this.generation) return;
-      const parsed = parse(result, pin);
-      if (parsed.reason) {
-        // Newer display loads and selection checks own subsequent display state.
-        if (request === this.request && selectionRequest === this.selectionRequest) {
-          this.model = null;
-          this.reason = parsed.reason;
-        }
-        notify({ title: "Org tasks", body: `Cannot select pinned tasks: ${parsed.reason}`, level: "info" });
+      const { reason } = parse(await runOt(COMPACT, dir, machine), pin);
+      if (pin !== this.pin) return;
+      if (reason) {
+        notify({ title: "Org tasks", body: `Cannot select pinned tasks: ${reason}`, level: "info" });
+        this.reload(cx);
         return;
       }
     }

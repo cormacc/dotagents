@@ -238,30 +238,86 @@ test("a drag ends when a reload of the same folder finds another project", async
   }, { run });
 });
 
-test("a read that a write overtakes while the board is hidden does not bring the old state back", async () => {
-  let wait = false;
+for (const late of [false, true]) {
+  test(`a read that a write overtakes while the board is hidden does not bring the old state back, ${late ? "after" : "before"} it shows`, async () => {
+    let wait = false;
+    const waiting = [];
+    const run = (cwd, _command, args) => {
+      const result = args[0] === "status" ? null : otRun(cwd, args);
+      return wait ? new Promise(r => waiting.push(() => r(result ?? otRun(cwd, args)))) : result ?? otRun(cwd, args);
+    };
+    await board(async b => {
+      const settle = () => new Promise(r => setTimeout(r, 20));
+      wait = true;
+      b.press(ONE); b.move(over("DONE"), 200); b.release(over("DONE"), 200);
+      b.refresh();
+      block(b.layout).hidden = true;
+      waiting[0](); await settle();
+      assert.equal(waiting.length, 2, "control: a hidden board reads nothing");
+      if (!late) { waiting[1](); await settle(); }
+      block(b.layout).hidden = false;
+      b.render(); await settle();
+      if (late) { waiting[1](); await settle(); }
+      assert.deepEqual(b.drawn().DONE, ["One", "Closed"]);
+      assert.equal(waiting.length, 3, "a new read");
+      waiting[2](); await settle();
+      assert.deepEqual(Array.from(b.view.model.columns[3].cards, c => c.summary).toSorted(), ["Closed", "One"]);
+    }, { run });
+  });
+}
+
+test("the writes of another project do not wait, and each keeps its own project", async () => {
   const waiting = [];
-  const run = (cwd, _command, args) => {
-    const result = args[0] === "status" ? null : otRun(cwd, args);
-    return wait ? new Promise(r => waiting.push(() => r(result ?? otRun(cwd, args)))) : result ?? otRun(cwd, args);
+  let space = "vps/s2";
+  const run = (cwd, command, argv) => {
+    const args = command === "sh" ? argv.slice(3) : argv;
+    return args[0] === "status" ? new Promise(r => waiting.push(() => r(otRun(cwd, args)))) : otRun(cwd, args);
   };
   await board(async b => {
     const settle = () => new Promise(r => setTimeout(r, 20));
-    wait = true;
-    b.press(ONE); b.move(over("DONE"), 200); b.release(over("DONE"), 200);
-    b.refresh();
-    block(b.layout).hidden = true;
+    const drop = (id, to) => { b.press(id); b.move(over(to), 200); b.release(over(to), 200); };
+    drop(ONE, "DONE"); drop(TWO, "WAITING");
+    assert.equal(waiting.length, 1, "control: one project");
+    // The same folder on this computer.
+    space = "s1";
+    b.tick(); b.tick(); await settle();
+    drop(WORK, "WAITING");
+    assert.equal(waiting.length, 2);
     waiting[0](); await settle();
-    assert.equal(waiting.length, 2, "control: a hidden board reads nothing");
-    block(b.layout).hidden = false;
-    b.render(); await settle();
-    waiting[1](); await settle();
-    assert.deepEqual(b.drawn().DONE, ["One", "Closed"]);
-    assert.equal(waiting.length, 3, "a new read");
-    waiting[2](); await settle();
-    assert.deepEqual(Array.from(b.view.model.columns[3].cards, c => c.summary).toSorted(), ["Closed", "One"]);
+    assert.equal(waiting.length, 3);
+    const writes = b.execCalls.filter(c => (c[0] === "sh" ? c[1][3] : c[1][0]) === "status");
+    assert.deepEqual(writes.map(c => [c[2].on ?? null, c[2].cwd]), [["vps", b.dir], [null, b.dir], ["vps", b.dir]]);
+  }, { run, focus: () => ({ space, pane: "p1" }) });
+});
+
+test("a card drawn for an earlier project starts nothing", async () => {
+  let root = "/w/sub";
+  const run = (_cwd, _command, args) => ({ code: 0, stderr: "", stdout: JSON.stringify({ ok: true, result: args[0] !== "board" ? {} : { root, memory: true, title: "Board", files: [],
+    columns: STATUSES.map(status => ({ status, cards: status === "DONE" ? [{ id: ONE, summary: "One", tags: [], archivable: true }] : [] })) } }) });
+  await board(async b => {
+    b.hover(ONE);
+    const on = (id, op) => { b.render(); return b.elements.find(e => e.operations.some(o => o[0] === "id" && o[1] === id)).operations.find(o => o[0] === op).at(-1); };
+    const archive = on(`archive-${ONE}`, "on_click"), press = on(`card-${ONE}`, "on_mouse_down");
+    root = "/w";
+    b.refresh(); await b.settle();
+    archive({}, b.cx); await b.settle();
+    press({ position: { x: 0, y: 0 } }, b.cx);
+    assert.ok(!b.view.board.drag);
+    assert.deepEqual(b.calls().filter(c => c !== "board"), []);
+    await b.click(`archive-${ONE}`);
+    assert.equal(b.calls().filter(c => c.startsWith("archive")).length, 1, "control: the card as drawn now");
   }, { run });
 });
+
+test("hiding the board ends a drag", () => board(async b => {
+  b.press(ONE); b.move(over("DONE"), 200);
+  block(b.layout).hidden = true;
+  b.tick();
+  block(b.layout).hidden = false;
+  b.render(); await b.settle();
+  b.release(over("DONE"), 200); await b.settle();
+  assert.deepEqual(b.calls().filter(c => c !== "board"), []);
+}));
 
 test("the board of another machine writes there", () => board(async b => {
   b.press(ONE); b.move(over("DONE"), 200); b.release(over("DONE"), 200);
@@ -383,6 +439,9 @@ test("a dragged height is kept for each window shape and through a collapse", ()
   await drag(1.4);
   assert.equal(share(), 70);
   b.setViewport({ width: 900, height: 1600 });
+  // The old height can show for more than one draw after the turn.
+  for (let i = 0; i < 2; i++) { b.render(); await b.flush(); }
+  assert.deepEqual(Object.values(b.sharedState).map(s => s.portrait), [undefined]);
   await step();
   assert.equal(share(), 50, "portrait has its own height");
   await drag(0.8);

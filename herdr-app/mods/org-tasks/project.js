@@ -49,8 +49,7 @@ export class ProjectView extends View {
     this.machine = null;
     this.reason = null;
     this.model = null;
-    this.generation = 0;
-    this.request = 0;
+    // The run in flight, whose result is the only one that installs.
     this.busy = null;
     this.watched = null;
     this.folderWatch = null;
@@ -67,12 +66,15 @@ export class ProjectView extends View {
     return this.live() && Boolean(window()?.visible);
   }
 
-  // May this copy run a command now? If not, `catchUp` does so when it shows
-  // again. The app keeps a hidden copy running, so a copy that is not live also
-  // drops its watch.
+  // May this copy read the tasks now? If not, `catchUp` does so when it shows
+  // again; a run in flight can be older than what this copy misses. The app keeps
+  // a hidden copy running but gives it no pointer event, so a drag ends, and a
+  // copy that is not live also drops its watch.
   awake() {
     if (this.shown()) return true;
     if (!this.live()) this.unwatch();
+    this.board.reset();
+    this.busy = null;
     this.missed = true;
     return false;
   }
@@ -82,23 +84,21 @@ export class ProjectView extends View {
   catchUp(cx) {
     if (!this.shown() || !this.missed) return;
     this.missed = false;
-    cx.spawn(async cx => {
+    // The app refuses `cx.notify` in a render, where a spawned task starts too.
+    cx.timer.after(0, cx => {
       this.follow(cx);
       if (this.dir && this.busy === null) this.load(cx);
     });
   }
 
-  // A write ended. A run that started before it can have the old state, also when
-  // this copy is hidden and loads only later.
+  // Load now or when this copy shows again. A run in flight cannot install after
+  // this: it can be older than what asks for the load.
   reload(cx) {
-    ++this.request;
-    this.busy = null;
     if (this.awake() && this.dir) this.load(cx);
   }
 
   // The `ot` command changed: drop the model of the old one, and load.
   restart(cx) {
-    ++this.request;
     this.busy = null;
     this.model = null;
     this.missed = true;
@@ -141,45 +141,38 @@ export class ProjectView extends View {
   }
 
   transition(cx, p) {
-    // Invalidate even when the new state has no folder and starts no request.
-    ++this.request;
     this.busy = null;
     this.dir = p.dir ?? null;
     this.machine = p.machine ?? null;
     this.reason = p.reason ?? null;
     this.model = null;
     this.unwatch();
-    ++this.generation;
     this.board.reset();
     if (this.dir) this.load(cx);
     cx.notify();
   }
 
   load(cx) {
-    const dir = this.dir, machine = this.machine, pin = this.pin, generation = this.generation, request = ++this.request;
-    this.busy = request;
+    const dir = this.dir, machine = this.machine, pin = this.pin, run = this.busy = {};
     cx.spawn(async cx => {
-      try {
-        const result = await runOt(this.args(), dir, machine);
-        // A later run, or a focus change, supersedes this result.
-        if (request !== this.request) return;
-        const parsed = parse(result, pin);
-        this.model = parsed.model ?? null;
-        this.reason = parsed.reason ?? null;
-        this.board.loaded();
-        // ot resolves the project root upwards from the pane's folder, so watch
-        // that root. A remote root is polled instead.
-        const root = pin?.root ?? this.model?.root;
-        if (!this.live()) this.missed = true;
-        else if (!machine && root && root !== this.watched) {
-          this.unwatch();
-          this.watched = root;
-          this.watch(cx, root, generation);
-        }
-        cx.notify();
-      } finally {
-        if (this.busy === request) this.busy = null;
+      const result = await runOt(this.args(), dir, machine);
+      // A later run, a focus change or a write supersedes this result.
+      if (run !== this.busy) return;
+      this.busy = null;
+      const parsed = parse(result, pin);
+      this.model = parsed.model ?? null;
+      this.reason = parsed.reason ?? null;
+      this.board.loaded();
+      // ot resolves the project root upwards from the pane's folder, so watch
+      // that root. A remote root is polled instead.
+      const root = pin?.root ?? this.model?.root;
+      if (!this.live()) this.missed = true;
+      else if (!machine && root && root !== this.watched) {
+        this.unwatch();
+        this.watched = root;
+        this.watch(cx, root);
       }
+      cx.notify();
     });
   }
 
@@ -192,17 +185,19 @@ export class ProjectView extends View {
 
   // One watch loop per project root; `unwatch` ends it when the root is superseded.
   // Without a model (a failed run) any change reloads, so a fix shows at once.
-  watch(cx, root, generation) {
-    const current = () => generation === this.generation && root === this.watched;
+  watch(cx, root) {
     cx.spawn(async cx => {
-      while (current()) {
-        const pending = watchFolder(root);
-        this.folderWatch = pending;
-        const changed = await pending.catch(() => null);
-        if (this.folderWatch === pending) this.folderWatch = null;
-        if (!current()) return;
-        // A refused watch: the next load of this root asks again.
-        if (changed === null) { this.watched = null; return; }
+      while (root === this.watched) {
+        const pending = this.folderWatch = watchFolder(root);
+        const changed = await pending.catch(e => {
+          // The next load of this root asks again, but not for a folder that the
+          // app refuses, such as one that is too large.
+          if (this.folderWatch === pending && /stopped watching/.test(e?.message ?? e)) this.watched = null;
+          return null;
+        });
+        if (this.folderWatch !== pending) return;
+        this.folderWatch = null;
+        if (changed === null) return;
         if (this.awake() && (!this.model || touches(changed, root, this.model.files))) this.load(cx);
       }
     });
