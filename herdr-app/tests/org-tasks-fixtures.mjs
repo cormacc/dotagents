@@ -50,18 +50,30 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
   const hidden = node => node?.id === "org-tasks" ? Boolean(node.hidden) : (node?.children ?? []).some(hidden);
   const dispatch = c => { if (props.part || !hidden(layout)) receiveCommand?.(c); };
   const flush = () => new Promise(r => setImmediate(r));
-  const cx = { notify() {}, spawn: f => { f(cx); }, stop_propagation() {}, timer: { every: (ms, cb) => timers.push({ ms, cb }), after: (_ms, cb) => cb(cx) } };
+  let sink = [];
+  // A nested view draws again only when it was notified, as in the app.
+  class Entity {
+    constructor(Class, props) { this.view = new Class(props); this.view.init?.(props, cx); this.dirty = true; }
+    release() { this.released = true; return true; }
+    flat() {
+      assert.ok(!this.released, "a released view is still mounted");
+      if (this.dirty) { this.dirty = false; sink = this.items = []; this.view.render(cx); }
+      return this.items.flatMap(x => x instanceof Entity ? x.flat() : [x]);
+    }
+  }
+  const cx = { notify(entity) { if (entity) { assert.ok(!entity.released); entity.dirty = true; } }, new: (Class, props) => new Entity(Class, props), spawn: f => { f(cx); }, stop_propagation() {}, timer: { every: (ms, cb) => timers.push({ ms, cb }), after: (_ms, cb) => cb(cx) } };
   function element() {
     const record = { operations: [] };
     const proxy = new Proxy(record, { get(target, name) {
       if (name === "operations") return target.operations;
       return (...args) => {
         target.operations.push([name, ...args]);
+        if (name === "child" && args[0] instanceof Entity) sink.push(args[0]);
         if (name === "when" && args[0]) args[1](proxy);
         return proxy;
       };
     } });
-    elements.push(record); return proxy;
+    sink.push(record); return proxy;
   }
   const t = { foreground: "#000000", muted: "#777777", dim: "#999999", ansi3: "#aa8800",
               ansi4: "#0055ff", blocked: "#ff8800", ansi2: "#00aa00", selected: "#dddddd", accent: "#0000ff" };
@@ -118,7 +130,7 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
   })[name] ?? instance.state[name] ?? null });
   const settle = async () => { await Promise.all(pendingExec); pendingExec = []; await new Promise(r => setImmediate(r)); };
   // The app gives a render's deferred refresh its turn before the next frame.
-  const render = () => { instance.refresh(cx); elements.length = 0; instance.render(cx); return elements.flatMap(e => e.operations); };
+  const render = () => { instance.refresh(cx); elements.length = 0; elements.push(...instance.render(cx).flat()); return elements.flatMap(e => e.operations); };
   const tick = () => timers.find(x => x.ms === 1000).cb(cx);
   const poll = () => timers.find(x => x.ms === 5000).cb(cx);
   const refresh = () => timers.find(x => x.ms === 30000).cb(cx);

@@ -72,7 +72,8 @@
 (defn- task!
   "Run the async function F of a `cx` in its own task."
   [ctx f]
-  (.spawn ^js (-> ctx :dispatch-data :cx) f))
+  ;; A nested view's tasks end with it, so the mod's own view owns them.
+  (.spawn ^js (-> ctx :dispatch-data :root-cx) f))
 
 (defn- run-ot-then
   "Run the `ot` command that REQUEST names, then dispatch ACTION with its result."

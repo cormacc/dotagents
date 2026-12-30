@@ -63,8 +63,8 @@
 
   Object
   (init [this _ cx]
-    (set! root (gpui/root))
-    (set! system {:state (atom initial-state)
+    (set! root (gpui/root cx this))
+    (set! system {:cx cx :state (atom initial-state)
                   :scroll (.new ScrollHandle)
                   :watch (atom nil)
                   :dispatch! (fn [cx actions] (.dispatch this cx actions))})
@@ -86,10 +86,18 @@
 
   (dispatch [this cx actions event]
     (.run this cx actions event)
-    (.refresh this cx))
+    (.later this))
+
+  ;; Several events in one turn, such as a leave and an enter, need one update.
+  (later [this]
+    (when-not pending
+      (set! pending true)
+      (.after (.-timer (:cx system)) 0 (fn [cx]
+                                         (set! pending false)
+                                         (.refresh this cx)))))
 
   (run [_ cx actions event]
-    (nexus/dispatch nexus-map system {:cx cx :event event :scroll (:scroll system)} actions))
+    (nexus/dispatch nexus-map system {:cx cx :root-cx (:cx system) :event event :scroll (:scroll system)} actions))
 
   ;; Bring the retained tree up to date. Not from `render`: see `gpui.replicant`.
   (refresh [this cx]
@@ -100,20 +108,13 @@
         (when (not= [env state] drawn)
           (set! drawn [env state])
           (try
-            (gpui/render! root (if button (view/button env) (view/widget env state (:scroll system))))
+            (gpui/render! root cx (if button (view/button env) (view/widget env state (:scroll system))))
             (catch :default e
               (js/console.error (str "org-tasks: the view failed: " (or (.-stack e) e)))
-              (set! root (gpui/root))
-              (gpui/render! root (view/failure env e))))
-          (.notify cx)))))
+              (set! root (gpui/root cx this))
+              (gpui/render! root cx (view/failure env e))))))))
 
   (render [this cx]
     (let [env (effects/environment)]
-      (when (and (not pending) (not= env (first drawn)))
-        (set! pending true)
-        ;; A timer leaves the time limit of `render`. So does an `await` in a
-        ;; spawned task, but the app does not wake to continue it.
-        (.after (.-timer cx) 0 (fn [cx]
-                                 (set! pending false)
-                                 (.refresh this cx))))
-      (or (gpui/element root this) (div)))))
+      (when (not= env (first drawn)) (.later this))
+      (gpui/element root))))

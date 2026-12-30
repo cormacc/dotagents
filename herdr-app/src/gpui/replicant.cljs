@@ -16,18 +16,25 @@
   - `:scroll-x` and `:scroll-y` take `{:handle ScrollHandle :mode \"hover\"}`;
   - `:on` takes the events in `listeners`."
   (:require ["gpui-base" :refer [h_flex v_flex]]
-            ["gpui-kit" :refer [div svg]]
+            ["gpui-kit" :refer [View div svg]]
             [clojure.string :as str]
             [replicant.core :as r]
-            [replicant.protocols :as p]))
+            [replicant.protocols :as p]
+            [squint.core :refer [defclass]]))
 
 (defn- node [tag text]
-  #js {:tag tag :text text :attrs (js/Map.) :events (js/Map.) :children #js [] :parent nil :memory nil})
+  #js {:tag tag :text text :attrs (js/Map.) :events (js/Map.) :children #js [] :parent nil :memory nil :entity nil})
+
+;; Nodes that the current `render!` touched.
+(def ^:private touched (js/Set.))
+(defn- touch! [el] (.add touched el))
 
 (defn- detach [^js child]
   (when-let [parent (.-parent child)]
     (let [siblings (.-children parent)]
       (.splice siblings (.indexOf siblings child) 1))
+    (touch! parent)
+    (touch! child)
     (set! (.-parent child) nil)))
 
 (defn- place
@@ -36,7 +43,9 @@
   (detach child)
   (let [siblings (.-children parent)]
     (.splice siblings (if reference (.indexOf siblings reference) (.-length siblings)) 0 child))
-  (set! (.-parent child) parent))
+  (set! (.-parent child) parent)
+  (touch! parent)
+  (touch! child))
 
 (defn- unsupported [what]
   (throw (js/Error. (str "gpui.replicant has no " what))))
@@ -51,10 +60,10 @@
     (remove-style [_ _ _] (unsupported ":style; use attributes"))
     (add-class [_ _ _] (unsupported "classes; use attributes"))
     (remove-class [_ _ _] (unsupported "classes; use attributes"))
-    (set-attribute [this el a v _] (.set (.-attrs el) a v) this)
-    (remove-attribute [this el a] (.delete (.-attrs el) a) this)
-    (set-event-handler [this el event handler _] (.set (.-events el) (name event) handler) this)
-    (remove-event-handler [this el event _] (.delete (.-events el) (name event)) this)
+    (set-attribute [this el a v _] (.set (.-attrs el) a v) (touch! el) this)
+    (remove-attribute [this el a] (.delete (.-attrs el) a) (touch! el) this)
+    (set-event-handler [this el event handler _] (.set (.-events el) (name event) handler) (touch! el) this)
+    (remove-event-handler [this el event _] (.delete (.-events el) (name event)) (touch! el) this)
     (insert-before [this el child reference] (place el child reference) this)
     (append-child [this el child] (place el child nil) this)
     (remove-child [this _ child] (detach child) this)
@@ -73,27 +82,25 @@
   [f]
   (set! r/*dispatch* (fn [event-map data] (f (:replicant/dom-event event-map) data))))
 
-(defn root []
-  #js {:el (node "root" nil) :vdom nil :unmounts (volatile! #{}) :hooks (volatile! (r/node-map))})
+;; A board makes some thousand calls in each draw, so each name is converted once.
+(def ^:private methods (js/Map.))
 
-(defn render!
-  "Make the retained tree of ROOT match HICCUP. After a throw the tree can be partly
-  changed, so take a new root."
-  [^js root hiccup]
-  (set! (.-vdom root)
-        (:vdom (r/reconcile renderer (.-el root) hiccup (.-vdom root)
-                            {:unmounts (.-unmounts root) :unmount-hooks (.-hooks root)}))))
+(defn- method [k]
+  (or (.get methods k)
+      (let [m (str/replace k "-" "_")]
+        (.set methods k m)
+        m)))
 
 (defn- call [^js el k v]
-  (let [method (str/replace k "-" "_")]
-    (when-not (fn? (aget el method))
-      (throw (js/Error. (str "GPUI elements have no ." method "()"))))
-    (if (true? v)
-      (.call (aget el method) el)
-      (.call (aget el method) el v))))
+  (if (or (nil? v) (false? v))
+    el
+    (let [f (aget el (method k))]
+      (when-not (fn? f) (unsupported (str "attribute " k)))
+      (if (true? v) (.call f el) (.call f el v)))))
 
 (defn- style [el attrs]
-  (reduce (fn [el [k v]] (if (and (some? v) (not (false? v))) (call el k v) el)) el attrs))
+  (doseq [[k v] (js/Object.entries attrs)] (call el k v))
+  el)
 
 (def ^:private listeners
   {"click" (fn [^js el f] (.on_click el f))
@@ -117,27 +124,92 @@
                "h-flex" (h_flex)
                "v-flex" (v_flex)
                "svg" (svg (.get attrs "src"))
-               (unsupported (str "tag " (.-tag n))))
-          el (reduce (fn [el [k v]]
-                       (case k
-                         "src" el
-                         ;; A scrollbar changes the element's type, so it comes last.
-                         "scroll-x" el
-                         "scroll-y" el
-                         "hover" (.hover el #(style % v))
-                         (call el k v)))
-                     el (js/Array.from attrs))
-          el (reduce (fn [el [event handler]]
-                       ((or (get listeners event) (unsupported (str "event " event)))
-                        el (fn [e cx] (handler {:event e :cx cx :view view}))))
-                     el (js/Array.from (.-events n)))
-          el (if-let [x (.get attrs "scroll-x")] (scrollbar (.overflow_x_scrollbar el) x) el)
-          el (if-let [y (.get attrs "scroll-y")] (scrollbar (.overflow_y_scrollbar el) y) el)]
-      (reduce (fn [el child] (.child el (build child view))) el (.-children n)))))
+               "root" (.size_full (div))
+               (unsupported (str "tag " (.-tag n))))]
+      (doseq [[k v] attrs]
+        (case k
+          ("src" "view" "scroll-x" "scroll-y") nil
+          "hover" (.hover el #(style % v))
+          (call el k v)))
+      (doseq [[event handler] (.-events n)]
+        ((or (get listeners event) (unsupported (str "event " event)))
+         el (fn [e cx] (handler {:event e :cx cx :view view}))))
+      ;; A scrollbar changes the element's type, so it comes last.
+      (let [el (if-let [x (.get attrs "scroll-x")] (scrollbar (.overflow_x_scrollbar el) x) el)
+            el (if-let [y (.get attrs "scroll-y")] (scrollbar (.overflow_y_scrollbar el) y) el)]
+        (doseq [^js child (.-children n)] (.child el (or (.-entity child) (build child view))))
+        el))))
 
-(defn element
-  "The GPUI element for the retained tree of ROOT, or nil before the first
-  `render!`. VIEW goes to the event handlers."
-  [^js root view]
-  (when-let [n (aget (.-children (.-el root)) 0)]
-    (build n view)))
+(defn memo
+  "F of the object KEY and ARGS, or its last value for KEY when ARGS are the same.
+  Replicant skips hiccup that is the same value."
+  [f]
+  (let [cache (js/WeakMap.)]
+    (fn [k & args]
+      (let [hit (.get cache k)]
+        (if (and hit (= args (:args hit)))
+          (:value hit)
+          (let [value (apply f k args)]
+            (.set cache k {:args args :value value})
+            value))))))
+
+;; A node with `:view true` is a nested View of the app, which draws again only
+;; when `render!` touched a node in it.
+(def ^:private mounting (js/Map.))
+
+(defclass NodeView
+  (extends View)
+  (field node)
+  (field owner)
+  Object
+  (init [this props _cx]
+    (let [[n o] (.get mounting (:key props))]
+      (set! node n)
+      (set! owner o)
+      (.delete mounting (:key props))))
+  (render [this _cx] (build node owner)))
+
+(defn- boundary? [^js n] (or (some? (.-entity n)) (.get (.-attrs n) "view")))
+
+(defn- boundary [^js n]
+  (cond (nil? n) nil (boundary? n) n :else (recur (.-parent n))))
+
+(defn- attached? [^js n ^js top]
+  (cond (nil? n) false (identical? n top) true :else (recur (.-parent n) top)))
+
+(defn- mount! [^js n cx view]
+  (run! #(mount! % cx view) (.-children n))
+  (when (and (nil? (.-entity n)) (.get (.-attrs n) "view"))
+    (let [k (str (js/Math.random))]
+      (.set mounting k [n view])
+      (set! (.-entity n) (.new cx NodeView {:key k})))))
+
+(defn- unmount! [^js n]
+  (run! unmount! (.-children n))
+  (when-let [entity (.-entity n)]
+    (set! (.-entity n) nil)
+    (.release entity)))
+
+(defn root
+  "VIEW goes to the event handlers."
+  [cx view]
+  (let [top (node "root" nil)]
+    (.set (.-attrs top) "view" true)
+    (mount! top cx view)
+    #js {:el top :view view :vdom nil :unmounts (volatile! #{}) :hooks (volatile! (r/node-map))}))
+
+(defn element [^js root] (.-entity (.-el root)))
+
+(defn render!
+  "Make the retained tree of ROOT match HICCUP, and draw the views that changed."
+  [^js root cx hiccup]
+  (.clear touched)
+  (set! (.-vdom root)
+        (:vdom (r/reconcile renderer (.-el root) hiccup (.-vdom root)
+                            {:unmounts (.-unmounts root) :unmount-hooks (.-hooks root)})))
+  (let [top (.-el root) dirty (js/Set.) nodes (js/Array.from touched)]
+    (doseq [n nodes]
+      (if (attached? n top)
+        (let [b (boundary n)] (when (.-entity b) (.add dirty b)) (mount! n cx (.-view root)))
+        (unmount! n)))
+    (doseq [b (js/Array.from dirty)] (.notify cx (.-entity b)))))

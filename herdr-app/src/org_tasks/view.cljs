@@ -2,6 +2,7 @@
   "The hiccup of the org-tasks mod, for `gpui.replicant`: pure functions of the
   state and of `org-tasks.effects/environment`."
   (:require [clojure.string :as str]
+            [gpui.replicant :as gpui]
             [org-tasks.actions :as actions]
             [org-tasks.model :as m]))
 
@@ -81,17 +82,15 @@
          :on {:mouse-down [[:event/stop]] :click [action]}}
    label])
 
-(defn- card-view [theme {:keys [drag hovered] :as state} {:keys [id summary priority tags] :as card}]
-  (let [busy (some? (m/write-of state id))
-        dragging (some? (:at drag))
-        controls (and id (= id hovered) (not busy) (not dragging))]
+(defn- draw-card [{:keys [id summary priority tags] :as card} theme faded controls]
+  (do
     ;; No `:replicant/key`: Replicant 2026.07.1 keeps the old content of a keyed
     ;; node that moves and changes in one update, as a card does that gets a
     ;; higher priority, and it does not end on a repeated key.
-    [:v-flex {:id (str "card-" id) :flex-none true :w-full true :px 9 :py 7 :gap 4 :rounded 7
+    [:v-flex {:view true :id (str "card-" id) :flex-none true :w-full true :px 9 :py 7 :gap 4 :rounded 7
               :bg (:surface theme) :border 1
               :border-color (if (:selected card) (:accent theme) (:border theme))
-              :opacity (when (or busy (and dragging (= id (:id drag)))) 0.5)
+              :opacity (when faded 0.5)
               :on {:mouse-down [[:card/press card [:event/pointer]]]
                    :hover [[:card/hover id [:event/value]]]}}
      [:div {:id (str "title-" id) :w-full true :line-height (str title-line "px")
@@ -110,8 +109,17 @@
       (when (and controls (:archivable card))
         (control theme (str "archive-" id) "Archive" [:card/archive card]))]]))
 
+(def ^:private card-hiccup (gpui/memo draw-card))
+
+(defn- card-view [theme {:keys [drag hovered] :as state} {:keys [id] :as card}]
+  (let [busy (some? (m/write-of state id))
+        dragging (some? (:at drag))]
+    (card-hiccup card theme
+                 (or busy (and dragging (= id (:id drag))))
+                 (boolean (and id (= id hovered) (not busy) (not dragging))))))
+
 (defn- column-view [theme {:keys [drag] :as state} width {:keys [status cards]}]
-  [:v-flex {:id (str "column-" status) :flex-none true :w width :h-full true
+  [:v-flex {:view true :id (str "column-" status) :flex-none true :w width :h-full true
             :bg (when (= status (:over drag)) (:selected theme))}
    [:h-flex {:flex-none true :h 28 :px 10 :gap 6 :items-center true :text-size 11.5 :font-medium true}
     [:div {:text-color (m/status-colour theme status)} status]
