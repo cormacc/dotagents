@@ -1,5 +1,6 @@
 (ns org-tasks.commands.edit
-  "`ot edit`: open what a task browser shows in an editor of the current terminal."
+  "`ot edit`: open what a task browser shows in an editor of the current terminal, or
+  in an editor window."
   (:require [babashka.fs :as fs]
             [babashka.process :as process]
             [org-tasks.commands.util :refer [load-context positional-arg resolve-required-id]]
@@ -27,9 +28,7 @@
           (and record (fs/regular-file? record)) [(str record) 1]
           :else (fail "argument-error" "The task has no change-record."))))))
 
-(defn edit-cmd
-  "Runs the editor in this terminal, and exits with its status."
-  [{:keys [opts] :as result}]
+(defn- edit-in-terminal! [{:keys [opts] :as result}]
   (let [[path line] (target! result)
         spec (editor/resolve-editor opts)
         fail #(out/emit-error opts {:code "editor-failed" :message (str (:binary spec) %)})
@@ -40,3 +39,14 @@
                (catch java.io.IOException e (fail (str " did not start: " (ex-message e)))))]
     (when-not (zero? exit)
       (fail (str " exited with " exit)))))
+
+(defn edit-cmd
+  "Runs the editor in this terminal, and exits with its status. With `:window` it
+  opens the target in an editor window, and says if there was one."
+  [{:keys [opts] :as result}]
+  (if (:window opts)
+    (let [[path line] (target! result)
+          opened (editor/open-window! opts path line)]
+      (out/emit-result opts {:opened opened :path path :line line
+                             :text/lines [(if opened (str "Opened " path) "No editor window is open.")]}))
+    (edit-in-terminal! result)))

@@ -454,11 +454,19 @@ The task tree view model, for a task browser that a native host draws. The host 
 | `rows[].facts` | What to show of the task besides its row and body, in order: blockers, plan, issues, dates and source. |
 | `rows[].markdown` | The body as GitHub-Flavored Markdown, after the handoff as a quote, or an empty string. Text of the task is escaped, so it holds no raw HTML. |
 
-A `facts[].url`, and a link in `markdown`, is a web URL, `task:<id>` or `file:<absolute path>`. A `file:` path is percent-encoded, exists and is inside the project; decode it and open it with [`ot edit`](#ot-edit-id---plan----file-path). A link that a host cannot open is plain text, and its `url` is null.
+A `facts[].url`, and a link in `markdown`, is a web URL, `task:<id>` or `file:<absolute path>`. A `file:` path is percent-encoded, exists and is inside the project; decode it and open it with [`ot edit`](#ot-edit-id---plan----file-path---window). A link that a host cannot open is plain text, and its `url` is null.
 
-### `ot edit <id> [--plan] | --file <path>`
+### `ot edit (<id> [--plan] | --file <path>) [--window]`
 
-Opens the task's source line, its change-record or a file of the project in an editor of the current terminal, and waits until the user quits the editor. The editor is `OT_EDITOR`, `EDITOR` or `emacsclient`; an Emacs client opens in the terminal, not in a frame. It prints no success envelope. Errors: `unknown-task`, `ambiguous-id`, `argument-error` (no change-record, or a path that is not a file of the project), `editor-failed`.
+Opens the task's source line, its change-record or a file of the project in an editor of the current terminal, and waits until the user quits the editor. The editor is `OT_EDITOR`, `EDITOR` or `emacsclient`; an Emacs client opens in the terminal, not in a frame. It prints no success envelope.
+
+`--window` returns at once, and opens the file in an editor window on this computer that is open already. `OT_EDITOR` decides which editor. Without it, a graphical Emacs frame goes before `EDITOR`, because `EDITOR` often names a terminal editor for other programs. Terminal frames of the Emacs server do not count. `opened` is false when there is no such window, and nothing has happened then:
+
+```json
+"result": {"opened": true, "path": "/repo/TASKS.org", "line": 12}
+```
+
+Errors: `unknown-task`, `ambiguous-id`, `argument-error` (no change-record, or a path that is not a file of the project), `editor-failed`.
 
 ### `ot remove <id> [--prune-blockers] --yes`
 
