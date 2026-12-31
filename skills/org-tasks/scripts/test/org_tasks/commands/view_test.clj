@@ -149,10 +149,10 @@
         (is (= ["High" "High second" "Low" "Unset first" "Unset second"] (summaries "TODO"))
             "priority, then file order")
         (is (= ["Newer" "Older" "Undated"] (summaries "DONE")) "most recently closed first")
-        (is (= {:id (board-id "3") :idPrefix "33333333" :status "TODO" :summary "High"
+        (is (= {:key (board-id "3") :id (board-id "3") :idPrefix "33333333" :status "TODO" :summary "High"
                 :priority "A" :tags ["one" "two"] :progress {:done 2 :total 3}
                 :progressText "2/3" :selected true :local false :blocked false
-                :archivable false}
+                :plan true :archivable false}
                (get cards "High")))
         (is (= {:priority nil :progress nil :progressText nil}
                (select-keys (get cards "Unset first") [:priority :progress :progressText])))
