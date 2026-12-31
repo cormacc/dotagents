@@ -50,14 +50,14 @@
 ;; home-installed skill script by absolute path, like the quota mod's `oh`: a
 ;; desktop-started app's PATH can omit the user's shell PATH additions.
 ;; Another machine always runs its own home-installed `ot`.
-(defn- local-ot []
-  (or (:ot (props)) (str (home) "/.agents/skills/org-tasks/scripts/ot")))
+(defn- local-ot [ot]
+  (or ot (:ot (props)) (str (home) "/.agents/skills/org-tasks/scripts/ot")))
 
 (defn- failed-start [prefix e]
   {:code 127 :stdout "" :stderr (str prefix (or (some-> e .-message) e))})
 
-(defn- ^:async run-local [args dir]
-  (let [path (local-ot)]
+(defn- ^:async run-local [args dir ot]
+  (let [path (local-ot ot)]
     (try
       (js-await (exec path (into-array args) {:cwd dir}))
       (catch :default e
@@ -77,25 +77,25 @@
 
 (defn- run-ot
   "A promise of the result of `ot` with ARGS in a project's folder; it never rejects."
-  [args dir machine]
-  (if machine (run-remote args dir machine) (run-local args dir)))
+  [{:keys [args dir machine ot]}]
+  (if machine (run-remote args dir machine) (run-local args dir ot)))
 
 (defn- run-ot-then
   "Run the `ot` command that REQUEST names, then dispatch ACTION with its result."
   [action]
-  (fn [ctx {:keys [dispatch!]} {:keys [args dir machine] :as request}]
+  (fn [ctx {:keys [dispatch!]} request]
     (core/task! ctx (^:async fn [cx]
-                 (let [result (js-await (run-ot args dir machine))]
+                 (let [result (js-await (run-ot request))]
                    (dispatch! cx [[action (assoc request :result result)]]))))))
 
 (defn- edit [ctx {:keys [dispatch!]} args dir machine]
   (core/task! ctx
     (^:async fn [cx]
-      (let [argv (if machine (flatten (m/remote-ot args)) (into [(local-ot)] args))
+      (let [argv (if machine (flatten (m/remote-ot args)) (into [(local-ot nil)] args))
             {:keys [terminal error]} (js-await (core/open-terminal! argv dir machine))]
         (if terminal
           (dispatch! cx [[:state/merge {:editor {:terminal terminal :seen false}}]])
-          (notify {:title "Org tasks" :level "error" :body (str "Could not start ot: " error)}))))))
+          (notify (m/toast "error" (str "Could not start ot: " error))))))))
 
 (defn- open-popover
   "`openOverlay` returns before the popover starts, so a second command cannot open
@@ -169,11 +169,13 @@
    :ot/load (run-ot-then :project/loaded)
    :ot/write (run-ot-then :card/written)
    :ot/preview (run-ot-then :remove/previewed)
+   :ot/find (run-ot-then :popover/found)
    :edit/open edit
    :popover/open open-popover
    :popover/close close-popover
    :keyboard/take (fn [_ {:keys [keyboard]}] (.focus keyboard))
    :prompt/open open-prompt
+   :prompt/focus (fn [_ {:keys [input]}] (.focus input))
    :rows/show (fn [_ {:keys [rows-scroll]} index] (.scroll_to_item rows-scroll index))
    :details/scroll scroll-details
    :details/show (fn [_ {:keys [details-scroll]}] (.scroll_to_item details-scroll 0))
@@ -181,7 +183,6 @@
    :watch/cancel cancel-watch})
 
 (def placeholders
-  {:event/link (fn [{:keys [event]}] (m/link-url event))
-   :prompt/text (fn [{:keys [input]}] (.value input))
+  {:prompt/text (fn [{:keys [input]}] (.value input))
    :board/pointer (fn [{:keys [event scroll]}]
                     (assoc (core/pointer event) :scrolled (:x (.offset ^js scroll))))})

@@ -8,7 +8,7 @@ import { browser } from "./org-tasks-fixtures.mjs";
 const { tasks: TASKS, scenarios } = JSON.parse(readFileSync("skills/org-tasks/scripts/test/fixtures/browser/scenarios.json", "utf8"));
 const { actions, actions_for_key: actionsForKey, cursor_id: cursorId, open_tasks: openTasks, reload_tasks: reloadTasks, reveal_task: revealTask } = browser;
 
-function run({ tasks = TASKS, selected, keys, text, reveal, without }) {
+function run({ tasks = TASKS, selected, keys, text, reveal, without, changed }) {
   const run = [], previews = [];
   let state = openTasks({}, tasks, selected);
   const effects = {
@@ -19,9 +19,9 @@ function run({ tasks = TASKS, selected, keys, text, reveal, without }) {
   };
   const dispatch = list => { for (const [name, ...args] of list ?? []) effects[name] ? effects[name](...args) : dispatch(actions[name](state, ...args)); };
   for (const key of keys) dispatch(actionsForKey(k => k === key));
+  if (without || changed) state = reloadTasks(state, tasks.filter(t => t.id !== without).map(t => t.id === changed?.id ? changed : t), null);
   if (text) { state = { ...state, "new-task": { ...state["new-task"], input: text } }; dispatch([["new-task/submit"]]); }
   if (reveal) dispatch(revealTask(state, reveal));
-  if (without) state = reloadTasks(state, tasks.filter(t => t.id !== without), null);
   return { visible: state["visible-tasks"].map(t => t.id), cursor: cursorId(state) ?? null, previews, run };
 }
 

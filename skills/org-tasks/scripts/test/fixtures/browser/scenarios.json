@@ -36,6 +36,10 @@
     {"name": "the cursor of a task that is gone keeps its place", "selected": null, "keys": ["j"], "without": "e",
      "visible": ["a", "f"], "cursor": "f", "run": []},
     {"name": "a place past the new end is the last row", "selected": null, "keys": ["j", "j"], "without": "f",
-     "visible": ["a", "e"], "cursor": "e", "run": []}
+     "visible": ["a", "e"], "cursor": "e", "run": []},
+    {"name": "the cursor's task that goes under a closed one opens it", "selected": null, "keys": ["j"], "changed": {"id": "e", "parentId": "b", "summary": "Epsilon"},
+     "visible": ["a", "b", "c", "d", "e", "f"], "cursor": "e", "run": []},
+    {"name": "a new task keeps the relation that its prompt opened with", "selected": null, "keys": ["j", "n"], "without": "e", "text": "Next",
+     "visible": ["a", "f"], "cursor": "f", "run": [["create", {"summary": "Next", "relative-to": "e", "as": "sibling"}]]}
   ]
 }

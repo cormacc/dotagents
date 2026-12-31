@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { app, colourOf, core, model, heading, ids, otRun, remoteSpaces, words } from "./org-tasks-fixtures.mjs";
+import { app, apply, block, colourOf, core, model, heading, ids, layoutWith, otRun, remoteSpaces, words } from "./org-tasks-fixtures.mjs";
 
 const [ONE, TWO, WORK, CLOSED] = ids;
 const STATUSES = ["TODO", "STARTED", "WAITING", "DONE", "CANCELLED"];
@@ -13,17 +13,6 @@ const TASKS = "* Improvements\n" + heading(2, "TODO", "[#A] One", ONE).replace("
   + heading(3, "DONE", "Child", "66666666-6666-4666-8666-666666666666") + heading(3, "TODO", "Next", "77777777-7777-4777-8777-777777777777")
   + heading(2, "TODO", "Two", TWO).replace(":END:", `:BLOCKED-BY: task:${ONE}\n:END:`)
   + heading(2, "STARTED", "Work", WORK) + heading(2, "DONE", "Closed", CLOSED);
-
-const layoutWith = (hidden, size = { weight: 1 }) => ({ id: "root", children: [{ id: "work-split", children: [
-  { id: "work-body" }, { id: "org-tasks", hidden, size }] }] });
-const block = layout => layout.children[0].children[1];
-// Do what the app does with the mod's resize and show commands.
-const apply = (layout, runs) => {
-  for (const [name, { px, weight } = {}] of runs.splice(0)) {
-    if (name === "layout.resize") block(layout).size = weight === undefined ? { px } : { weight };
-    if (name === "layout.show") block(layout).hidden = false;
-  }
-};
 
 // Run `f` with a board on a scratch project, on `machine` or this computer.
 async function board(f, { machine = null, size = SIZE, dir = null, ...opts } = {}) {
@@ -67,6 +56,8 @@ async function board(f, { machine = null, size = SIZE, dir = null, ...opts } = {
       },
       highlighted: () => (a.render(), a.elements.filter(e => e.operations.some(o => o[0] === "bg" && o[1] === "#dddddd"))
         .map(e => e.operations.find(o => o[0] === "id")?.[1]).filter(id => id !== "org-tasks-board")),
+      // The changes that no reload has confirmed.
+      unfinished: () => Object.values(a.view.writes).filter(w => w.left > 0 || w.ended > a.view["as-of"]).length,
       calls: () => a.execCalls.map(c => (c[0] === "sh" ? c[1].slice(3) : c[1]).join(" ").replace(` --root ${dir}`, "").replace(" --format json", "")),
       file: () => readFileSync(join(dir, "TASKS.org"), "utf8"),
     };
@@ -189,7 +180,7 @@ test("a card with a write in flight starts no second one, and a reload meanwhile
     assert.ok(!b.ids().includes(`select-${ONE}`));
     assert.equal(b.calls().filter(c => c.startsWith("status")).length, 1);
     finish(); await settle();
-    assert.equal(Object.keys(b.view.writes).length, 0);
+    assert.equal(b.unfinished(), 0);
     assert.match(b.file(), /\*\* DONE \[#A\] One/);
   }, { run });
 });
@@ -207,7 +198,7 @@ test("writes run one at a time, and a refused one does not stop the next", async
     for (const n of [2, 3, 3]) { waiting.at(-1)(); await settle(); assert.equal(waiting.length, n); }
     assert.equal(b.notes.length, 1);
     assert.match(b.file(), /TODO \[#A\] One[^]*WAITING Two[^]*WAITING Work/);
-    assert.equal(Object.keys(b.view.writes).length, 0);
+    assert.equal(b.unfinished(), 0);
   }, { run });
 });
 

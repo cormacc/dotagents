@@ -8,6 +8,7 @@
             [cormacc.org-tasks.effects :as effects]
             [cormacc.org-tasks.tree :as tree]
             [cormacc.org-tasks.view :as view]
+            [cormacc.org-tasks.writes :as writes]
             [herdr.clj.core :as core]
             [squint.core :refer [defclass]]))
 
@@ -22,37 +23,40 @@
    :missed true
    ;; What shows: `compact`, `board` or `tree`.
    :mode "compact" :px nil :settled false :shape nil :share nil
-   ;; `:writes` holds the changes that no reload has confirmed, by `write-key`, each
-   ;; with how many commands are `:left`; `:queue` the `ot` commands that have not ended.
-   :size nil :hovered nil :drag nil :writes {} :queue []
+   ;; How many writes had ended when the model was read, and at the last `:writes/hear`.
+   :as-of 0 :heard nil
+   :size nil :hovered nil :drag nil
    ;; The list, see `org-tasks.browser`, and the project that it is of.
    :tasks [] :visible-tasks [] :expanded #{} :cursor 0 :selected-id nil :tree-project nil
-   :new-task nil :move-task nil :remove-confirmation nil
+   :new-task nil :move-task nil :remove-confirmation nil :previews 0
    ;; The task that the cursor goes to when a read has it.
    :reveal nil
    ;; The task that the details are of, and where their scroll marker is.
    :details-id nil :details-scroll 0
    :show-cursor false :show-details false
-   :wants-keyboard false :prompting false
+   ;; `:text-selected` is true while a text of the details is selected, which then
+   ;; needs the keyboard for the copy key.
+   :wants-keyboard false :text-selected false :prompting false
    ;; The editor's `:terminal`, and whether its dialog has been `:seen`.
    :editor nil})
 
-(def ^:private registry (merge actions/registry tree/registry))
+(def ^:private registry (merge actions/registry writes/registry tree/registry))
 
 (def ^:private widget
   {:name "org-tasks"
    :state initial-state
+   :shared writes/shared
    :system effects/system
    :actions registry
    :effects effects/registry
    :placeholders effects/placeholders
    :host effects/host
    :environment effects/environment
-   :drawn-state #(dissoc % :source :candidate :busy :request :watched :missed :queue
-                         :tasks :tree-project :reveal :details-id :wants-keyboard :prompting :editor
-                         :show-cursor :show-details)
+   :drawn-state #(dissoc % :source :candidate :busy :request :watched :missed :queue :ended :heard
+                         :tasks :tree-project :reveal :previews :details-id :wants-keyboard :text-selected
+                         :prompting :editor :show-cursor :show-details)
    :view view/widget
-   :sync {:keys [:mode :px :settled :share :shape :missed
+   :sync {:keys [:queue :ended :mode :px :settled :share :shape :missed
                  :cursor :visible-tasks :new-task :wants-keyboard :editor :show-cursor :show-details]
           :actions [[:layout/sync]]}
    ;; The first picks up focus changes without a command; file changes arrive
@@ -73,17 +77,22 @@
         (update :state merge {:popover true :mode "tree" :wants-keyboard true
                               :dir root :machine machine :pin {:root root :machine machine}})
         (update :commands dissoc "pin")
-        (assoc :close effects/popover-gone))))
+        (assoc :passing true :close effects/popover-gone))))
 
-;; This copy runs no `ot`.
+;; This copy acts for a widget that is hidden, or that has not started because it has
+;; been hidden since the app started.
 (def ^:private button
   {:name "org-tasks"
+   :shared writes/shared
    :actions registry
    :effects effects/registry
    :host effects/host
    :environment effects/environment
    :view (fn [env _ _] (view/button env))
-   :commands {"board" [[:view/open-hidden "board"]]
+   :drawn-state (fn [_] nil)
+   :sync {:keys [:queue] :actions [[:writes/run]]}
+   :commands {"select" [[:popover/toggle-hidden]]
+              "board" [[:view/open-hidden "board"]]
               "tree" [[:view/open-hidden "tree"]]}})
 
 (defclass OrgTasks

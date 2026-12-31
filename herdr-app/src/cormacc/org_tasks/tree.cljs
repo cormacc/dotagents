@@ -1,14 +1,13 @@
 (ns cormacc.org-tasks.tree
-  "The actions of the task list, in addition to those of `org-tasks.browser`, which it
-  has in common with `ot tui`. The state has the keys that `org-tasks.browser` names."
+  "The actions of the task list, in addition to those of its foot row and to those of
+  `org-tasks.browser`, which it has in common with `ot tui`. The state has the keys that
+  `org-tasks.browser` names."
   (:require [clojure.string :as str]
+            [cormacc.org-tasks.foot :as foot]
             [cormacc.org-tasks.model :as m]
             [org-tasks.browser :as browser]))
 
-(defn- toast [level body] [:host/notify {:title "Org tasks" :body body :level level}])
-
-(defn- card [state id]
-  {:id id :summary (:summary (m/row state id)) :project (m/project-id state)})
+(defn- toast [level body] [:host/notify (m/toast level body)])
 
 ;; Cursor
 
@@ -20,13 +19,6 @@
 (defn- reveal [state id]
   (conj (browser/reveal-task state id) [:tree/scroll-to-cursor]))
 
-(defn- point
-  "Put the cursor on the row ID, which a click names, because a reload can have moved
-  it since the draw."
-  [state id]
-  (when-some [index (browser/task-index-by-id (:visible-tasks state) id)]
-    [[:state/assoc :cursor index :remove-confirmation nil]]))
-
 (defn- after-load [{:keys [reveal] :as state}]
   (if (and reveal (m/row state reveal))
     [[:state/merge {:reveal nil}] [:tree/reveal-task reveal]]
@@ -34,9 +26,9 @@
 
 (defn- sync-tree
   "Follow what the last actions changed: the lists scroll, the details of another task
-  start at their top, the keyboard goes to an open prompt and then back to the list,
-  and the list has it again when an editor's dialog has closed."
-  [{:keys [mode details-id new-task prompting wants-keyboard editor host
+  start at their top, and the keyboard goes to an open prompt, or to the list when the
+  user asked for that or closed an editor's dialog."
+  [{:keys [mode details-id new-task prompting wants-keyboard text-selected editor host
            show-cursor show-details cursor] :as state}]
   (when (= "tree" mode)
     (let [id (or (browser/cursor-id state) nil)
@@ -46,87 +38,56 @@
       (filterv some?
                [[:state/merge (cond-> {:details-id id :prompting open :wants-keyboard false
                                        :show-cursor false :show-details false}
-                                (not= id details-id) (assoc :details-scroll 0)
+                                (not= id details-id) (assoc :details-scroll 0 :text-selected false)
                                 closed (assoc :editor nil)
                                 (and editor (= terminal (:terminal editor))) (assoc :editor (assoc editor :seen true)))]
                 (when (and show-cursor id) [:rows/show cursor])
                 (when (or show-details (not= id details-id)) [:details/show])
                 (cond
                   (and open (not prompting)) [:prompt/open (:input new-task)]
-                  (or wants-keyboard closed (and prompting (not open))) [:keyboard/take])
+                  (and open wants-keyboard) [:prompt/focus]
+                  (or closed (and wants-keyboard (not text-selected))) [:keyboard/take])
                 (when closed [:project/load])]))))
 
 ;; Commands of `ot`
+
+(defn- edit [{:keys [machine dir model]} args]
+  [:edit/open (into (vec args) ["--root" (:root model)]) dir machine])
 
 (defn- run-command
   "`:command/run` of `org-tasks.browser`. Without an id it is for the cursor's task,
   but a new task is no change of a row."
   [state cmd {:keys [id] :as opts} _message]
   (let [create (= "create" cmd)
-        id (if create "" (or id (browser/cursor-id state)))
-        {:keys [addressable summary]} (m/row state id)]
-    (if (or create addressable)
-      [[:card/write (assoc (card state id) :summary summary)
-        (m/command-text cmd (if create (:summary opts) summary))
+        id (or id (browser/cursor-id state))
+        why (or (m/refusal state (if create (:relative-to opts) id))
+                ;; What waits can put more into the subtree than its confirmation says.
+                (when (and (= "remove" cmd) (m/unsettled? state))
+                  "Not removed, because an earlier change has not ended"))]
+    (if why
+      [(toast "info" why)]
+      [[:card/write {:id (if create "" id) :project (m/project-id state)}
+        (m/command-text cmd (if create (:summary opts) (:summary (m/row state id))))
         (m/command-args cmd opts)
         ;; A step that waits is a key pressed again, and a new title was typed.
-        {:queues (contains? #{"create" "status" "priority"} cmd)}]]
-      [(toast "info" "Another task has the same id, or this one has none, so ot cannot change it")])))
-
-(defn- preview-removal [{:keys [model machine] :as state} id]
-  (when (and (:removable (m/row state id)) (not (m/write-of state id)))
-    [[:ot/preview {:id id :project (m/project-id state) :dir (:root model) :machine machine
-                   :args (m/at-root ["remove" id "--dry-run" "--prune-blockers"] (:root model))}]]))
-
-(defn- previewed [{:keys [new-task move-task] :as state} {:keys [id project result]}]
-  (let [{:keys [reason model]} (m/parse result nil)]
-    (cond
-      (or new-task move-task (not= id (browser/cursor-id state)) (not= project (m/project-id state))) nil
-      reason [(toast "error" (str "Cannot remove the task: " reason))]
-      :else [[:state/assoc :remove-confirmation {:task-id id :summary (:summary (m/row state id))
-                                                 :impact (m/impact model)}]])))
+        {:queues (contains? #{"create" "status" "priority"} cmd)}
+        (when (= "record-create" cmd) [(edit state ["edit" id "--plan"])])]])))
 
 (defn- archive [state]
-  (let [{:keys [id archivable]} (browser/cursor-task state)]
-    (when archivable [[:card/archive (card state id)]])))
-
-(defn- submit-prompt [{:keys [new-task]} text]
-  (when new-task
-    [[:state/assoc :new-task (assoc new-task :input text)]
-     [:new-task/submit]]))
-
-;; Move
-
-(defn- start-move [state]
-  (when-let [{:keys [id summary addressable]} (browser/cursor-task state)]
-    (when addressable
-      [[:state/assoc :move-task {:id id :summary summary} :remove-confirmation nil]])))
-
-(defn- cancel-move [{:keys [move-task]}]
-  [[:state/assoc :move-task nil]
-   [:tree/reveal-task (:id move-task)]])
-
-(defn- place-task [{:keys [move-task] :as state} relation]
-  (when-let [{:keys [id addressable]} (browser/cursor-task state)]
-    (when (and addressable (not= id (:id move-task)))
-      (into [[:state/assoc :move-task nil]]
-            (browser/command :move {:id (:id move-task) relation id} nil)))))
+  (let [{:keys [id summary archivable]} (browser/cursor-task state)]
+    (when archivable [[:card/archive {:id id :project (m/project-id state) :summary summary}]])))
 
 ;; Editor, links and views
 
-(defn- edit [{:keys [machine dir model]} args]
-  [[:edit/open (into (vec args) ["--root" (:root model)]) dir machine]])
-
 (defn- edit-task [state]
-  (let [{:keys [id addressable]} (browser/cursor-task state)]
-    (when addressable (edit state ["edit" id]))))
+  (when-let [id (browser/cursor-id state)]
+    [(edit state ["edit" id])]))
 
 (defn- edit-plan [state]
-  (let [{:keys [id addressable plan]} (browser/cursor-task state)]
-    (cond
-      (not addressable) nil
-      plan (edit state ["edit" id "--plan"])
-      :else (browser/command :record-create {:id id} nil))))
+  (when-let [{:keys [id plan]} (browser/cursor-task state)]
+    (if plan
+      [(edit state ["edit" id "--plan"])]
+      (browser/command :record-create {:id id} nil))))
 
 (defn- open-link [state url]
   (cond
@@ -136,7 +97,8 @@
         [[:tree/reveal-task id]]
         [(toast "info" "That task is not in this list")]))
 
-    (str/starts-with? url "file:") (edit state ["edit" "--file" (subs url 5)])
+    ;; `ot` encodes the path.
+    (str/starts-with? url "file:") [(edit state ["edit" "--file" (js/decodeURIComponent (subs url 5))])]
     :else [[:host/open-url url]]))
 
 (defn- open-issues [state id]
@@ -150,20 +112,49 @@
 (defn- leave [{:keys [popover]}]
   [(if popover [:popover/close] [:view/collapse])])
 
-;; Keys
+;; Keys and clicks
 
+(def ^:private views "These change nothing, so they need no task that `ot` can name."
+  #{:tree/move-cursor :tree/toggle-expansion :task-details/scroll :task/open-issues :link/open :board/toggle})
+(def ^:private beside "These do not change the task at the cursor, or wait for its unfinished command."
+  #{:new-task/start :move-task/place :task/cycle-status :task/cycle-priority})
+(def ^:private repeats #{:tree/move-cursor :task-details/scroll})
 ;; While the place of a move is chosen, only these keep their meaning.
 (def ^:private move-actions #{:tree/move-cursor :tree/toggle-expansion :task-details/scroll})
 
-(defn- key-actions [{:keys [new-task move-task remove-confirmation model]} key]
-  (let [actions (when (:memory model) (browser/actions-for-key #(= key %)))]
+(defn- on-task
+  "Do ACTION on the task at the cursor, if a command can run on it."
+  [state action]
+  (let [kind (first action) id (browser/cursor-id state) why (m/refusal state id)]
+    (cond
+      (contains? views kind) [action]
+      why [(toast "info" why)]
+      (and (some? id) (not (contains? beside kind)) (m/write-of state id)) nil
+      :else [action])))
+
+;; The view gives each event the project, and the task if there is one, that it was
+;; drawn with, as `{:project :id}`: a reload can bring others before the next draw.
+
+(defn- click-drawn
+  "Do ACTIONS for a click, with the cursor on its task."
+  [{:keys [visible-tasks] :as state} {:keys [project id]} & actions]
+  (when (= project (m/project-id state))
+    (if (nil? id)
+      actions
+      (when-some [index (browser/task-index-by-id visible-tasks id)]
+        (into [[:state/merge (cond-> {:cursor index}
+                               (not= index (:cursor state)) (assoc :remove-confirmation nil))]]
+              (map (fn [action] [:tree/on-task action]) actions))))))
+
+(defn- key-actions [{:keys [new-task move-task remove-confirmation] :as state} key]
+  (let [actions (when-not (m/message state) (browser/actions-for-key #(= key %)))]
     (cond
       new-task (when (= "escape" key) [[:new-task/cancel]])
       (= "escape" key) (cond
                          remove-confirmation [[:state/assoc :remove-confirmation nil]]
                          move-task [[:move-task/cancel]]
                          :else [[:tree/leave]])
-      (and remove-confirmation (= "enter" key)) [[:task/remove]]
+      (and (:task-id remove-confirmation) (= "enter" key)) [[:task/remove]]
       move-task (case key
                   "b" [[:move-task/place :before]]
                   "a" [[:move-task/place :after]]
@@ -171,27 +162,33 @@
                   (when (contains? move-actions (ffirst actions)) actions))
       :else actions)))
 
-(defn- press-key [state key]
+(defn- press-key
+  "The cursor can have moved since the draw, by an earlier key. But when the project or
+  the task that was drawn is gone, the key does nothing, except Esc."
+  [{:keys [new-task] :as state} {:keys [project id]} key held]
   (when-let [actions (key-actions state key)]
-    ;; A selected text in the details can have the keyboard.
-    (into [[:event/stop] [:keyboard/take]] actions)))
+    (let [gone (or (not= project (m/project-id state)) (and (some? id) (nil? (m/row state id))))
+          own (or new-task (= "escape" key))]
+      ;; A selected text in the details can have the keyboard.
+      (into [[:event/stop] [:keyboard/take]]
+            (cond
+              (and held (not (contains? repeats (ffirst actions)))) []
+              own actions
+              gone []
+              :else (map (fn [action] [:tree/on-task action]) actions))))))
 
 (def registry
   (merge browser/actions
+         foot/registry
          {:tree/scroll-to-cursor show-cursor
           :tree/reveal-task reveal
-          :tree/point point
+          :tree/on-task on-task
+          :tree/click click-drawn
           :tree/loaded after-load
           :tree/sync sync-tree
           :tree/key press-key
           :tree/leave leave
           :command/run run-command
-          :remove/preview preview-removal
-          :remove/previewed previewed
-          :prompt/submit submit-prompt
-          :move-task/start start-move
-          :move-task/cancel cancel-move
-          :move-task/place place-task
           ;; A line of `ot tui` is about 24 px here.
           :task-details/scroll (fn [_ lines] [[:details/scroll (* 24 lines)]])
           :task/archive archive
@@ -199,4 +196,5 @@
           :task/plan edit-plan
           :issues/open-linked open-issues
           :link/open open-link
+          :tree/select-text (fn [_ selection] [[:state/merge {:text-selected (some? selection)}]])
           :board/toggle show-board}))

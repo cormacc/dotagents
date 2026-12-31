@@ -40,7 +40,19 @@ export function otRun(cwd, args) {
 // A remote run's `ot` arguments follow `-c`, the script and its `$0`.
 const otArgs = (cwd, command, args) => otRun(cwd, command === "sh" ? args.slice(3) : args);
 
-export async function app({ props = {}, layout = null, focus, panes, spaces = [{ id: "s1", machine: null }], bindings = [], zoom = 1, run: runOt = otArgs, readText = async () => "#!/usr/bin/env bash\n", checking = false, hc = async () => ({ code: 0, stdout: JSON.stringify({ address: "t42" }), stderr: "" }) }) {
+export const layoutWith = (hidden = false, size = { weight: 1 }) => ({ id: "root", children: [{ id: "work-split", children: [
+  { id: "work-body" }, { id: "org-tasks", hidden, size }] }] });
+export const block = layout => layout.children[0].children[1];
+// Do what the app does with the mod's resize and show commands.
+export const apply = (layout, runs) => {
+  for (const [name, { px, weight } = {}] of runs.splice(0)) {
+    if (name === "layout.resize") block(layout).size = weight === undefined ? { px } : { weight };
+    if (name === "layout.show") block(layout).hidden = false;
+  }
+};
+
+// `button` adds a button copy to the one with `props`.
+export async function app({ props = {}, button = false, layout = null, focus, panes, spaces = [{ id: "s1", machine: null }], bindings = [], zoom = 1, run: runOt = otArgs, readText = async () => "#!/usr/bin/env bash\n", checking = false, hc = async () => ({ code: 0, stdout: JSON.stringify({ address: "t42" }), stderr: "" }) }) {
   const timers = [], overlays = [], notes = [], hcCalls = [], execCalls = [], runs = [], watched = [], watches = [], cancels = [], urls = [], shown = [], asked = [];
   let visible = true, scrolled = 0, viewport = { width: 1600, height: 900 };
   const sharedState = {};
@@ -52,7 +64,7 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
   const flush = () => new Promise(r => setImmediate(r));
   // As in the app: a task, a timer and a new View belong to the View whose code
   // runs, and end with it. A View draws again only when it was notified.
-  let sink = [], rendering = false, afterRender = [], held = null, current;
+  let sink = [], rendering = false, afterRender = [], held = null, stopped = false, current;
   const entities = new Set();
   const within = (view, f) => { const before = current; current = view; try { return f(); } finally { current = before; } };
   const drawing = (view, f) => { rendering = true; try { return within(view, f); } finally { rendering = false; } };
@@ -76,20 +88,28 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
   const typed = [];
   const focusHandle = () => { assert.ok(!rendering); const h = { focus() { assert.ok(!rendering); keyboard = h; }, is_focused: () => keyboard === h }; return h; };
   const makeCx = bound => ({
-    notify(entity) { assert.ok(!entity?.released); (entity ?? bound ?? current).dirty = true; },
-    new: (Class, props) => new Entity(Class, props), stop_propagation() {},
+    notify(entity) { assert.ok(!(entity ?? bound)?.released, "a View that has ended"); (entity ?? bound ?? current).dirty = true; },
+    new: (Class, props) => new Entity(Class, props), stop_propagation() { stopped = true; },
     focus_handle: focusHandle,
     open_url: url => { if (!/^https?:/.test(url)) throw new TypeError("cx.open_url(url) expects an absolute HTTP(S) URL with a host"); urls.push(url); },
     spawn: f => { f(makeCx(current)); },
     timer: {
-      every: (ms, cb) => { const run = alive(current, cb); timers.push({ ms, cb: cx => { run(cx); frame(); } }); },
+      every: (ms, cb) => { const run = alive(current, cb); timers.push({ ms, view: current, cb: cx => { run(cx); frame(); } }); },
       after: (_ms, cb) => { const run = alive(current, () => cb(cx)); if (held) held.push(run); else if (rendering) afterRender.push(run); else run(); },
     },
   });
   const cx = makeCx(null);
   // What the app says; a change of it draws the mod's own View again. The app draws
   // no hidden copy, and draws it when it shows.
+  // A copy starts when it first shows.
+  const starting = [props, ...(button ? [{ part: "button" }] : [])];
+  let main = null;
   const frame = () => {
+    for (const p of [...starting]) if (p.part || !hidden(layout)) {
+      starting.splice(starting.indexOf(p), 1);
+      const copy = start(p);
+      if (p === props) main = copy;
+    }
     for (const copy of [...copies]) {
       const { outer } = copy;
       if (!copy.live()) { copy.said = null; continue; }
@@ -114,6 +134,7 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
     const record = { operations: [] }, owner = current;
     const proxy = new Proxy(record, { get(target, name) {
       if (name === "operations") return target.operations;
+      if (name === "record") return target;
       return (...args) => {
         // An event runs in the View that drew the element; then comes a frame. After a
         // press the app gives the keyboard to its window, and so to the terminal.
@@ -204,8 +225,47 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
   const drive = find => {
     const drawn = [];
     const root = () => find().outer;
-    const render = () => { current = root(); frame(); frame(); drawn.length = 0; drawn.push(...root().shown.flat()); return drawn.flatMap(e => e.operations); };
+    const render = () => { if (!find()) frame(); current = root(); frame(); frame(); drawn.length = 0; drawn.push(...root().shown.flat()); return drawn.flatMap(e => e.operations); };
     const element = id => { render(); return drawn.find(e => e.operations.some(o => o[0] === "id" && o[1] === id)); };
+    // The elements from the root to the one with ID.
+    const pathTo = id => {
+      render();
+      const search = (x, above) => {
+        const record = x instanceof Entity ? x.items[0] : x?.record ?? x;
+        if (!record?.operations) return null;
+        const path = [...above, record];
+        if (record.operations.some(o => o[0] === "id" && o[1] === id)) return path;
+        for (const [op, child] of record.operations) {
+          const found = op === "child" && typeof child !== "string" && search(child, path);
+          if (found) return found;
+        }
+        return null;
+      };
+      const path = search(root().shown, []);
+      assert.ok(path, `click region ${id} exists`);
+      return path;
+    };
+    const idOf = e => e.operations.find(o => o[0] === "id")?.[1];
+    // A press goes up from the element until something stops it, and so does the click
+    // at the release, to the elements that got the press.
+    const click = async id => {
+      const up = (name, elements) => {
+        const reached = [];
+        stopped = false;
+        for (const e of elements) {
+          if (stopped) break;
+          reached.push(e);
+          e.operations.find(o => o[0] === name)?.at(-1)({}, cx);
+        }
+        return reached;
+      };
+      const pressed = up("on_mouse_down", pathTo(id).reverse()).map(idOf);
+      keyboard = null;
+      await flush();
+      const clicked = up("on_click", pathTo(id).reverse().filter(e => pressed.includes(idOf(e)) && e.operations.some(o => o[0] === "on_click")));
+      assert.ok(clicked.length, `click region ${id} has a handler`);
+      await flush();
+    };
     const event = async (id, name, value = {}) => {
       const el = element(id);
       assert.ok(el, `click region ${id} exists`);
@@ -213,24 +273,23 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
       assert.ok(handler, `click region ${id} has a handler`);
       handler(value, cx); await flush();
     };
-    return { render, element, event, elements: drawn, click: id => event(id, "on_click"), state: () => find().instance.state };
+    return { render, element, event, elements: drawn, click, state: () => find().instance.state };
   };
-  const main = start(props);
+  frame();
   const { render, element: find, event, click, elements: drawnElements } = drive(() => main);
   const popover = drive(() => { const copy = copies.find(c => c.props.part === "popover"); assert.ok(copy, "a popover is open"); return copy; });
   const view = new Proxy({}, { get: (_, name) => ({
     switchTo: p => { current = main.outer; main.instance.dispatch(cx, [["project/switch", p]]); },
     load: () => { current = main.outer; main.instance.dispatch(cx, [["project/load"]]); },
-  })[name] ?? main.instance.state[name] ?? null });
-  const settle = async () => { await Promise.all(pendingExec); pendingExec = []; await flush(); current = main.outer; };
-  // The app gives a render's deferred refresh its turn before the next frame.
-  const tick = () => timers.find(x => x.ms === 1000).cb(cx);
-  const poll = () => timers.find(x => x.ms === 5000).cb(cx);
-  const refresh = () => timers.find(x => x.ms === 30000).cb(cx);
+  })[name] ?? main?.instance.state[name] ?? null });
+  const settle = async () => { await Promise.all(pendingExec); pendingExec = []; await flush(); current = main?.outer; };
+  // The timers of every copy, hidden or not.
+  const fire = ms => timers.filter(x => x.ms === ms && !x.view.released).forEach(x => x.cb(cx));
+  const [tick, poll, refresh] = [1000, 5000, 30000].map(ms => () => fire(ms));
   const command = async c => { dispatch(c); for (let i = 0; i < 4; i++) await flush(); frame(); };
   // A key goes up from the element that has the keyboard. Without one, the terminal
   // has it.
-  const key = async (k, modifiers = {}) => {
+  const key = async (k, { held = false, ...modifiers } = {}) => {
     frame();
     for (const copy of copies) {
       if (!copy.live()) continue;
@@ -240,7 +299,7 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
       const text = k === "space" ? " " : modifiers.shift ? k.toUpperCase() : k;
       const plain = !modifiers.control && !modifiers.alt && text.length === 1;
       items.find(e => e.operations.some(o => o[0] === "on_key_down")).operations.find(o => o[0] === "on_key_down")[1](
-        { key: k, key_char: plain ? text : undefined, modifiers }, cx);
+        { key: k, key_char: plain ? text : undefined, is_held: held, modifiers }, cx);
       // An Input lets Enter through, and its own event comes after the key event.
       prompt?.handlers.submit();
       for (let i = 0; i < 3; i++) await flush();
@@ -250,7 +309,7 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
   };
   const input = () => (assert.ok(keyboard instanceof Input, "a prompt has the keyboard"), keyboard);
   const endTerminal = async () => { terminal = null; keyboard = null; frame(); await flush(); };
-  const setVisible = v => { visible = v; main.outer.dirty = true; };
+  const setVisible = v => { visible = v; if (main) main.outer.dirty = true; };
   // Keep each `timer.after` until the returned function runs, as when the app is busy.
   const hold = () => { held = []; return () => { const runs = held; held = null; for (const run of runs) run(); }; };
   const setScrolled = x => { scrolled = x; };

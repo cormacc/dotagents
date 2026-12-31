@@ -63,7 +63,7 @@ The mod runs `~/.agents/skills/org-tasks/scripts/ot` by absolute path, not `ot` 
 The list shows all tasks of the project as a tree, with the details of the task at the cursor beside it, or below it when the view is narrower than 900 px. The rows, marks, facts and Markdown bodies come from `ot tree --format json` ([contract](../skills/org-tasks/scripts/docs/contract.md#ot-tree)), and every change is an `ot` command. It shows in two places:
 
 - Popover :: `org-tasks.select` opens it in a dialog, or closes an open one. So do Esc, Close and a click beside it. It is a second copy of the mod with the layout prop `part` set to `popover`, and it stays on the project that it was opened for. Dock closes it and shows the list in the widget.
-- Widget :: `org-tasks.tree`, or List in the title row, expands the widget to the list, in place of the board and with the same height. Pop out opens the popover. Expand opens the view, List or Board, that was used last; the app keeps it in `shared.json` under `org-tasks.view`. As for the board, `org-tasks.tree` also shows a hidden widget; `org-tasks.select` opens nothing while the widget is hidden.
+- Widget :: `org-tasks.tree`, or List in the title row, expands the widget to the list, in place of the board and with the same height. Pop out opens the popover. Expand opens the view, List or Board, that was used last; the app keeps it in `shared.json` under `org-tasks.view`. As for the board, `org-tasks.tree` also shows a hidden widget. While the widget is hidden, `org-tasks.select` opens the popover on the project of the focused terminal, through the button's copy, and the widget stays hidden.
 
 The list opens with the cursor on the selected task and only that task's parents expanded. A reload keeps the cursor on its task. While the view has the keyboard, the cursor's row has an accent mark at its left, and these keys work; they are those of `ot tui`, apart from Move, Enter on a confirmation, and Esc. Tab is the app's own key and takes the keyboard from the list:
 
@@ -87,7 +87,8 @@ The list opens with the cursor on the selected task and only that task's parents
 | Esc | Cancel a prompt, a confirmation or a move, else close the popover or collapse the widget |
 
 - Keyboard :: the view has the keyboard after a command or a click opens it, and after a click in it. Closing or collapsing it gives the keyboard back to the terminal.
-- Changes :: they use the queue of the board, one `ot` at a time for each project. A row with an unfinished command is faint and takes no other command, except steps of status and priority. Two tasks with one id, or a task without an id, take no command, because `ot` cannot name them.
+- Changes :: they use the queue of the board, one `ot` at a time for each project. All copies of the mod share the queue, so a change also runs after its popover has closed. A row with an unfinished command is faint and takes no other command, except steps of status and priority. Two tasks with one id, or a task without an id, take no command, because `ot` cannot name them. No command runs while the last read of the project failed. A held key repeats only a move or a scroll.
+- What the foot row asks :: a prompt and a move keep the task that they were opened for. The question of a removal is for one subtree as it is then: a move of the cursor, a collapse, a hidden widget, a failed read or an outside change of the subtree cancels it. While the project has an unfinished change, a removal gives a notification and does nothing.
 - Editor :: `ot edit` runs in a detached `hc` terminal inside a dialog, with `hc run --on <machine>` for a project on another machine, and uses that machine's `$OT_EDITOR` or `$EDITOR`. The dialog closes when the editor ends, and the list reads again.
 - Links :: a web link opens in the browser, `task:` moves the cursor to that task, and `file:` opens in the editor.
 
@@ -97,7 +98,7 @@ A move to another section stays in `ot move` and `ot tui`.
 
 The board shows each top-level task of the project as a card, in one column for each status. The columns, cards, order, counts, progress and what can be archived come from `ot board --format json` ([contract](../skills/org-tasks/scripts/docs/contract.md)). It is the expanded view of the task widget, so it has the same project, pin, refresh, other machines and `ot` path. The Board button is a second copy of the mod, with the layout prop `part` set to `button`.
 
-- Expand and collapse :: Expand, Board or Collapse in the widget's title row, the Board button, `org-tasks.board`, or the palette. The button is highlighted while the board shows. `org-tasks.board` also shows a hidden widget, through the button's copy, because the app sends no command to a hidden one; `org-tasks.select` and `org-tasks.pin` do nothing then. A pull of more than 48 px on the compact widget's top border expands it too. A hidden widget reads nothing and holds no folder watch; it reloads when it shows. Hiding it ends a drag, but not the changes that you made before.
+- Expand and collapse :: Expand, Board or Collapse in the widget's title row, the Board button, `org-tasks.board`, or the palette. The button is highlighted while the board shows. `org-tasks.board` also shows a hidden widget, through the button's copy, because the app sends no command to a hidden one; `org-tasks.select` opens the popover then, and `org-tasks.pin` does nothing. A pull of more than 48 px on the compact widget's top border expands it too. A hidden widget reads nothing and holds no folder watch; it reloads when it shows. Hiding it ends a drag, but not the changes that you made before.
 - Height :: drag the board's top border. The height is a share of the space that the panes and the board have together, half at first. The mod keeps one share for a portrait window and one for a landscape window, in the app's `shared.json` under `org-tasks.board-shares`, so it survives a collapse, a turn of the window and an app restart. A board that you dragged almost shut opens again at 15%.
 - Overflow :: each column scrolls. The board scrolls sideways when it is narrower than five columns of 160 px.
 - Move :: drag a card to another column. The board runs `ot status <id> <STATUS>`. A release outside a column, or on the card's own column, changes nothing. A card with an unfinished command cannot be dragged. The changes of one project run one after another, because two `ot` commands that change one file at the same time can lose a change; `ot` has no lock against other programs. The end of the app drops the changes that still wait.
@@ -117,12 +118,14 @@ The mod shares [browser.cljc](../skills/org-tasks/scripts/src/org_tasks/browser.
 
 | Namespace | Contents |
 |---|---|
-| `herdr.clj.core` | The generic part, for any mod: the `Mod` base class with its timers, commands and updates, the Replicant renderer, common effects and event data, the tab-row button |
+| `herdr.clj.core` | The generic part, for any mod: the `Mod` base class with its timers, commands and updates, the state that all copies of a mod share, the Replicant renderer, common effects and event data, the tab-row button |
 | `cormacc.org-tasks` | The mod as data: its first state, registries, timers and commands |
 | `cormacc.org-tasks.actions` | Pure Nexus actions: state to more actions |
+| `cormacc.org-tasks.writes` | The queue of `ot` changes, which all copies share |
 | `cormacc.org-tasks.effects` | The calls to `ot`, the folder watch and the saved heights |
 | `cormacc.org-tasks.view` | Pure functions from the state to hiccup |
 | `cormacc.org-tasks.tree` | Pure actions of the task list, in addition to the shared ones |
+| `cormacc.org-tasks.foot` | What the foot row asks: a prompt, a move, a removal |
 | `cormacc.org-tasks.tree-view` | The hiccup of the task list |
 | `org-tasks.browser`, in `skills/org-tasks` | What the task list has in common with `ot tui` |
 | `cormacc.org-tasks.model` | Pure rules that the others share |

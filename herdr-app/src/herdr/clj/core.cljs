@@ -5,7 +5,8 @@
 
   A mod is a subclass of `Mod` whose `spec` returns a map:
   - `:name`, for messages;
-  - `:state`, the first state, and `:system`, a function of a `cx` and `dispatch!`
+  - `:state`, the first state, `:shared`, the first state that all copies of the mod
+    have in common, and `:system`, a function of a `cx` and `dispatch!`
     that gives more keys for the system, such as a ScrollHandle or an InputState;
   - `:actions`, `:effects` and `:placeholders`, the Nexus registries of the mod, in
     addition to `effects` and `placeholders` below. An action is pure: it takes the
@@ -18,7 +19,14 @@
   - `:sync`, `{:keys :actions}`: the actions run before an update when the environment
     or one of these keys of the state has another value than after their last run;
   - `:timers`, pairs of ms and actions, and `:commands`, a map of command to actions;
-  - `:close`, a function that runs when the app drops this copy.
+  - `:close`, a function that runs when the app drops this copy;
+  - `:passing`, true for a copy that the app soon drops, such as a dialog.
+
+  Shared state: the state that the actions and the view get is that of the copy with
+  the shared one over it. `[:shared/merge changes]` changes it and wakes every copy,
+  whose `:sync` can react. Work that must outlive the copy that asked for it belongs
+  there as data: a `:sync` action of a copy with `:lasting` under `:host` does it. The
+  app draws no hidden copy, so one wakes at its next timer.
 
   In the hiccup:
   - tags are `:div`, `:h-flex`, `:v-flex`, `:svg` (with `:src`), `:input` (with
@@ -169,6 +177,7 @@
    "hover" (fn [^js el f] (.on_hover el f))
    "key-down" (fn [^js el f] (.on_key_down el f))
    "link-click" (fn [^js el f] (.on_link_click el f))
+   "selection-change" (fn [^js el f] (.on_selection_change el f))
    "mouse-down" (fn [^js el f] (.on_mouse_down el "left" f))
    "size-change" (fn [^js el f] (.on_size_change el f))
    "window-mouse-move" (fn [^js el f] (.on_window_mouse_move el f))
@@ -322,9 +331,18 @@
           {:terminal address})
       {:error (.trim (if (seq stderr) stderr (str stdout)))})))
 
+;; The module is the same for all copies of the mod, by number.
+(def ^:private copies (js/Map.))
+(def ^:private copy-count (atom 0))
+(def ^:private shared (atom {}))
+
+(defn- wake-copies! []
+  (doseq [^js copy (js/Array.from (.values copies))] (.wake copy)))
+
 (def ^:private effects
   {:state/merge (fn [_ {:keys [state]} changes] (swap! state merge changes))
    :state/assoc (fn [_ {:keys [state]} & kvs] (swap! state merge (apply hash-map kvs)))
+   :shared/merge (fn [_ _ changes] (swap! shared merge changes) (wake-copies!))
    :host/run (fn [_ _ command args] (run command args))
    :host/notify (fn [_ _ toast] (notify toast))
    ;; The app opens http and https only.
@@ -356,6 +374,8 @@
 
 (def ^:private placeholders
   {:event/key (fn [{:keys [event]}] (key-pattern event))
+   ;; The key repeats because the user holds it.
+   :event/held (fn [{:keys [event]}] (boolean (.-is_held ^js event)))
    :event/value (fn [{:keys [event]}] event)
    :event/size (fn [{:keys [event]}] {:width (.-width ^js event) :height (.-height ^js event)})
    :event/height (fn [{:keys [event]}] (.-height ^js event))
@@ -385,7 +405,7 @@
 ;; The mod
 
 (defn- nexus-map [spec]
-  {:nexus/system->state (fn [{:keys [state host]}] (assoc @state :host host))
+  {:nexus/system->state (fn [{:keys [state host]}] (assoc (merge @state @shared) :host host))
    :nexus/expansions (or (:actions spec) {})
    :nexus/effects (merge effects (:effects spec))
    :nexus/placeholders (merge placeholders (:placeholders spec))
@@ -409,6 +429,7 @@
   (field own-cx)
   (field wanted)
   (field scheduled)
+  (field copy)
 
   Object
   (init [this _ cx]
@@ -417,6 +438,9 @@
     (set! tree (root cx this))
     ;; Unlike the `cx` of `init`, this one always notifies the mod's own View.
     (.spawn cx (fn [cx] (set! own-cx cx)))
+    (swap! shared #(merge (:shared mod-spec) %))
+    (set! copy (swap! copy-count inc))
+    (.set copies copy this)
     (set! system (merge {:tasks #js [] :state (atom (or (:state mod-spec) {}))
                          :dispatch! (fn [cx actions] (.dispatch this cx actions))}
                         (when-let [more (:system mod-spec)]
@@ -433,10 +457,18 @@
     (.update this cx))
 
   (close [_ _cx]
-    (when-let [f (:close mod-spec)] (f)))
+    (.delete copies copy)
+    (when-let [f (:close mod-spec)] (f))
+    (wake-copies!))
 
-  ;; For the tests.
-  (^:get state [_] @(:state system))
+  (^:get state [_] (merge @(:state system) @shared))
+  (^:get passing [_] (boolean (:passing mod-spec)))
+
+  ;; From another copy. Its code must do nothing for this one but ask for a `render`,
+  ;; for the reason above.
+  (wake [_]
+    (set! wanted true)
+    (.notify own-cx))
 
   ;; From the mod's own timers, tasks and commands. A hidden mod gets no `render`,
   ;; so this does not wait for one.
@@ -447,13 +479,15 @@
   ;; From an event of a nested View.
   (handle [this cx actions event]
     (.run this cx actions event)
-    (set! wanted true)
-    (.notify own-cx))
+    (.wake this))
 
   ;; Nexus reads the state again after each effect. What the app says is slow to
   ;; read, so read it once: an effect that changes it shows in the next dispatch.
-  (run [_ cx actions event]
-    (let [host (merge (snapshot) (when-let [more (:host mod-spec)] (more)))]
+  (run [this cx actions event]
+    (let [host (merge (snapshot)
+                      {:copy copy :copies (js/Set. (.keys copies))
+                       :lasting (or (not (.-passing this)) (every? #(.-passing ^js %) (js/Array.from (.values copies))))}
+                      (when-let [more (:host mod-spec)] (more)))]
       (nexus/dispatch nexus (assoc system :host host) (assoc system :cx cx :event event) actions)))
 
   ;; Several events in one turn, such as a leave and an enter, need one update. A
@@ -485,7 +519,7 @@
   ;; after 50 ms, but other calls after 500 ms.
   (refresh [this cx]
     (let [{:keys [keys actions]} (:sync mod-spec)
-          inputs (fn [env] [env (select-keys @(:state system) keys)])
+          inputs (fn [env] [env (select-keys (.-state this) keys)])
           before (or seen (.observe this))
           sync? (and actions (not= (inputs before) synced))
           ;; The actions read the app as it is at this moment, which can differ from
@@ -497,7 +531,7 @@
         ;; What the actions left, so that a key that returns to its old value is a
         ;; change.
         (set! synced (inputs env)))
-      (let [state ((or (:drawn-state mod-spec) identity) @(:state system))]
+      (let [state ((or (:drawn-state mod-spec) identity) (.-state this))]
         (when (not= [env state] drawn)
           (set! drawn [env state])
           (try

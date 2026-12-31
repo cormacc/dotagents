@@ -12,9 +12,7 @@
          :bg (when active (:selected theme))
          :text-color (if active (:foreground theme) (:muted theme))
          :hover {:bg (:hover theme) :text-color (:foreground theme)}
-         :tooltip tooltip
-         ;; The rows around it answer a click too.
-         :on {:mouse-down [[:event/stop]] :click actions}}
+         :tooltip tooltip :on {:click actions}}
    label])
 
 ;; Compact rows
@@ -67,7 +65,9 @@
        [:h-flex {:id "org-tasks-title" :w-full true :gap 8 :text-size 11}
         [:div {:min-w 0 :flex-1 true :truncate true :text-color (:dim theme)} (or (:title model) "Tasks")]
         (when key-hint [:div {:id "org-tasks-hint" :flex-none true :text-color (:muted theme)} key-hint])
-        (title-control env "org-tasks-mode" "Expand" "Show the board or the list" [[:view/open]])]
+        (title-control env "org-tasks-mode" "Expand" "Show the board or the list"
+                       ;; The rows around it answer a click too.
+                       [[:event/stop] [:view/open]])]
        (compact-lines theme state)]]]))
 
 ;; Board
@@ -132,6 +132,8 @@
 (defn- title-row
   "The first row of the expanded widget and of the popover."
   [{:keys [theme] :as env} {:keys [mode model pin machine popover] :as state}]
+  ;; The project of this draw, for the controls that act on it.
+  (let [on-project (fn [action] [[:tree/click {:project (m/project-id state)} action]])]
   [:h-flex {:id "org-tasks-title-row" :flex-none true :h m/title-height :px 10 :gap 8
             :items-center true :text-size 11.5 :text-color (:muted theme)}
    [:div {:min-w 0 :flex-1 true :truncate true}
@@ -145,10 +147,10 @@
                           (if pin
                             (str "Pinned to " (m/where state) ". Click to follow the focused terminal.")
                             "Click to pin this project.")
-                          [[:project/toggle-pin]])
+                          (on-project [:project/toggle-pin]))
            (when (= "tree" mode)
-             (title-control env "org-tasks-pop-out" "Pop out" "Show the list in a dialog" [[:popover/toggle]]))
-           (title-control env "org-tasks-mode" "Collapse" "Show the selected task only" [[:view/collapse]])))])
+             (title-control env "org-tasks-pop-out" "Pop out" "Show the list in a dialog" (on-project [:popover/toggle])))
+           (title-control env "org-tasks-mode" "Collapse" "Show the selected task only" [[:view/collapse]])))]))
 
 (defn- ghost
   "The dragged title, beside the pointer on the side that has more room: the block

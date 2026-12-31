@@ -8,6 +8,9 @@
 
 ;; Project
 
+(defn toast "The data of a notification." [level body]
+  {:title "Org tasks" :body body :level level})
+
 (defn project
   "The project of the focused terminal's folder, an agent's or a shell's, so a tab
   without an agent still shows its tasks: `{:dir}`, with `:machine` for a space on
@@ -237,9 +240,21 @@
 (defn write-key [project id]
   (str project " " id))
 
+(defn- pending?
+  "A write counts until this copy has a model that was read after its end, since the
+  copies read at different times. `:as-of` is the number of writes that had ended
+  before the read."
+  [{:keys [as-of]} {:keys [left ended]}]
+  (or (pos? left) (> ended as-of)))
+
 (defn write-of [{:keys [writes] :as state} id]
   (when (seq writes)
-    (get writes (write-key (project-id state) id))))
+    (let [write (get writes (write-key (project-id state) id))]
+      (when (and write (pending? state write)) write))))
+
+(defn unsettled? "Has the project any write that the model does not show?" [{:keys [writes] :as state}]
+  (let [project (project-id state)]
+    (boolean (some #(and (= project (:project %)) (pending? state %)) (vals writes)))))
 
 (defn columns [{:keys [model writes] :as state}]
   (cond
@@ -260,6 +275,16 @@
 
 (defn row [{:keys [tasks]} id]
   (first (filter #(= id (:id %)) tasks)))
+
+(defn refusal
+  "Why no command can run, on the task ID if there is one, or nil."
+  [state id]
+  (or (message state)
+      (when (some? id)
+        (let [task (row state id)]
+          (cond
+            (nil? task) "The task is no longer in the list"
+            (not (:addressable task)) "Another task has the same id, or this one has none, so ot cannot change it")))))
 
 (defn command-args
   "The arguments of the `ot` command CMD with OPTS, the options of its handler. A
@@ -287,14 +312,6 @@
          "record-create" "create a plan for"
          cmd)
        " \"" summary "\""))
-
-(defn link-url
-  "The address of a link in a body. `ot` encodes the characters that Markdown does not
-  take there, and only the browser decodes them."
-  [url]
-  (if (str/starts-with? url "http")
-    url
-    (.replace url (js/RegExp. "%(20|09|3C|3E)" "g") js/decodeURIComponent)))
 
 (defn- amount [n noun]
   (str n " " noun (when (not= 1 n) "s")))

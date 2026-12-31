@@ -67,17 +67,18 @@
     (assoc state :cursor (or (task-index-by-id (:visible-tasks state) selected-id) 0))))
 
 (defn reload-tasks
-  "STATE with TASKS read again. The cursor stays on its task, or keeps its place in
-  the list when that task is gone."
+  "STATE with TASKS read again. The cursor stays on its task, whose new parents
+  expand, or keeps its place in the list when that task is gone."
   [state tasks selected-id]
   (let [id (cursor-id state)
-        state (with-visible-tasks
-                (assoc state :tasks tasks :selected-id selected-id :remove-confirmation nil))
-        visible (:visible-tasks state)]
-    (assoc state :cursor (max 0 (min (dec (count visible))
-                                     (or (when id (task-index-by-id visible id))
-                                         (:cursor state)
-                                         0))))))
+        read (with-visible-tasks
+               (assoc state :tasks tasks :selected-id selected-id :remove-confirmation nil))
+        at (fn [state] (when id (task-index-by-id (:visible-tasks state) id)))
+        state (if (at read)
+                read
+                (with-visible-tasks (update read :expanded into (ancestor-ids tasks id))))]
+    (assoc state :cursor (max 0 (min (dec (count (:visible-tasks state)))
+                                     (or (at state) (:cursor state) 0))))))
 
 ;; ── Actions ────────────────────────────────────────────────────────
 
@@ -124,7 +125,8 @@
   [state id]
   (let [state (update state :expanded into (ancestor-ids (:tasks state) id))]
     [[:state/assoc :expanded (:expanded state)
-      :cursor (or (task-index-by-id (visible-tasks state) id) (:cursor state))]
+      :cursor (or (task-index-by-id (visible-tasks state) id) (:cursor state))
+      :remove-confirmation nil]
      [:tree/refresh]]))
 
 (defn- select-task [{:keys [selected-id] :as state}]
@@ -147,9 +149,11 @@
      [:issues/open-linked id]]))
 
 (defn- start-new-task
-  "Without a task to relate to, a new one is top-level."
+  "The new task relates to the task that has the cursor at this moment. Without one,
+  it is top-level."
   [state kind]
   [[:state/assoc :new-task {:kind kind
+                            :id (cursor-id state)
                             :label (cond
                                      (nil? (cursor-id state)) "New task title"
                                      (= kind :child) "New child task"
@@ -194,7 +198,7 @@
       :else (into [[:state/assoc :new-task nil]]
                   (if (= kind :retitle)
                     (command :retitle {:id id :summary summary} "Task retitled.")
-                    (command :create (create-opts kind (cursor-task state) summary) "Task created."))))))
+                    (command :create (create-opts kind (when id {:id id}) summary) "Task created."))))))
 
 (def actions
   {:tree/move-cursor move-cursor

@@ -16,19 +16,20 @@
                      (swap! !previews conj id)
                      (swap! !state assoc :remove-confirmation {:task-id id}))})
 
-(defn- run [{:keys [tasks selected text reveal without] ks :keys}]
+(defn- run [{:keys [tasks selected text reveal without changed] ks :keys}]
   (let [system {:!state (atom (browser/open-tasks {} tasks selected)) :!run (atom []) :!previews (atom [])}
         dispatch! #(nexus/dispatch {:nexus/system->state (comp deref :!state)
                                     :nexus/effects effects
                                     :nexus/actions browser/actions}
                                    system {} %)]
     (doseq [k ks] (dispatch! (browser/actions-for-key #(= k %))))
+    (when (or without changed)
+      (swap! (:!state system) browser/reload-tasks
+             (vec (keep #(when-not (= without (:id %)) (if (= (:id changed) (:id %)) changed %)) tasks)) nil))
     (when text
       (dispatch! [[:state/assoc :new-task (assoc (:new-task @(:!state system)) :input text)]
                   [:new-task/submit]]))
     (when reveal (dispatch! (browser/reveal-task @(:!state system) reveal)))
-    (when without
-      (swap! (:!state system) browser/reload-tasks (vec (remove #(= without (:id %)) tasks)) nil))
     (let [state @(:!state system)]
       {:visible (mapv :id (:visible-tasks state))
        :cursor (browser/cursor-id state)
