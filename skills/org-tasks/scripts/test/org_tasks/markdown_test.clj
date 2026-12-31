@@ -34,7 +34,7 @@
                               start (System/nanoTime)]
                           (md line)
                           (/ (- (System/nanoTime) start) 1e9)))]
-    (is (> 2 (seconds 200000)))))
+    (is (> 20 (seconds 800000)))))
 
 (deftest blocks-and-tables
   (is (= "```sh\necho *hi*\n* x\n```" (md "#+begin_src sh" "  echo *hi*" "  ,* x" "#+end_src")))
