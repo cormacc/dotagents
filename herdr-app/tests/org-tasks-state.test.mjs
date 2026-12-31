@@ -140,6 +140,7 @@ test("ot results parse to a model or a reason", () => {
   assert.match(parse({ code: 1, stdout: "", stderr: JSON.stringify({ ok: false, error: { message: "boom" } }) }).reason, /ot failed: boom/);
   assert.match(parse({ code: 127, stdout: "", stderr: "spawn ot ENOENT\nmore" }).reason, /ot failed: spawn ot ENOENT$/);
   assert.match(parse({ code: 0, stdout: "not json", stderr: "" }).reason, /unreadable/);
+  assert.match(parse({ code: 0, stdout: "ot — org-tasks command-line interface\n\nUsage: ot", stderr: "" }).reason, /too old for this view/);
   assert.match(parse({ code: 0, stdout: JSON.stringify({ ok: false, error: { message: "x" } }), stderr: "" }).reason, /ot failed: x/);
 });
 

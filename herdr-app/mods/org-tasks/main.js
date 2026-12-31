@@ -6195,25 +6195,29 @@ var parse_result = function(p__90) {
     if (!(0 === code_7)) {
       return { "reason": `${"ot failed: "}${error_message(result_5) ?? ""}` };
     } else {
-      if (envelope_10 == null) {
-        const head_11 = (function(s) {
-          return subs(trim(`${s ?? ""}`), 0, 80);
-        });
-        const text_12 = truth_(seq(head_11(stdout_8))) ? head_11(stdout_8) : head_11(stderr_9);
-        return { "reason": `${"ot returned unreadable output: "}${(truth_(seq(text_12)) ? text_12 : "(empty)") ?? ""}` };
+      if (truth_(re_find(/^ot \S+ org-tasks command-line/, `${stdout_8 ?? ""}`))) {
+        return { "reason": "ot is too old for this view: update the dotagents checkout on the project's machine" };
       } else {
-        if (truth_(get(envelope_10, "ok"))) {
-          return { "model": get(envelope_10, "result") };
+        if (envelope_10 == null) {
+          const head_11 = (function(s) {
+            return subs(trim(`${s ?? ""}`), 0, 80);
+          });
+          const text_12 = truth_(seq(head_11(stdout_8))) ? head_11(stdout_8) : head_11(stderr_9);
+          return { "reason": `${"ot returned unreadable output: "}${(truth_(seq(text_12)) ? text_12 : "(empty)") ?? ""}` };
         } else {
-          return { "reason": `${"ot failed: "}${(() => {
-            const or_13_14 = get(get(envelope_10, "error"), "message");
-            if (truth_(or_13_14)) {
-              return or_13_14;
-            } else {
-              return "unknown error";
-            }
-            ;
-          })() ?? ""}` };
+          if (truth_(get(envelope_10, "ok"))) {
+            return { "model": get(envelope_10, "result") };
+          } else {
+            return { "reason": `${"ot failed: "}${(() => {
+              const or_13_14 = get(get(envelope_10, "error"), "message");
+              if (truth_(or_13_14)) {
+                return or_13_14;
+              } else {
+                return "unknown error";
+              }
+              ;
+            })() ?? ""}` };
+          }
         }
       }
     }

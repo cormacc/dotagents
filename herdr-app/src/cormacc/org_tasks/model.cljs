@@ -116,6 +116,10 @@
     (let [envelope (when (= 0 code) (parse-json stdout))]
       (cond
         (not= 0 code) {:reason (str "ot failed: " (error-message result))}
+        ;; An older `ot`, as on another machine, answers a command that it lacks with
+        ;; its help.
+        (re-find #"^ot \S+ org-tasks command-line" (str stdout))
+        {:reason "ot is too old for this view: update the dotagents checkout on the project's machine"}
         (nil? envelope) (let [head (fn [s] (subs (str/trim (str s)) 0 80))
                               text (if (seq (head stdout)) (head stdout) (head stderr))]
                           {:reason (str "ot returned unreadable output: " (if (seq text) text "(empty)"))})
