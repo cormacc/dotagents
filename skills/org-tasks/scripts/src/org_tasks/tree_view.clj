@@ -81,18 +81,13 @@
         templates (update-vals (:sources state)
                                #(parser.links/parse-link-templates (or (:effectiveSourceContent %) "")))
         project {:root root :sources (:sources state) :by-id by-id}]
-    ;; Positions make the keys, because a task can have no id, or one that
-    ;; another task has.
     (letfn [(walk [path parent selected? node]
-              (let [{:keys [id importPath] :as node} node
-                    children (concat (:children node) (:importChildren node))
-                    c (card node)
+              (let [children (concat (:children node) (:importChildren node))
+                    {:keys [id key] :as c} (card path node)
                     selected? (or selected? (:selected c))
                     top? (nil? parent)
-                    key (if (unique-id? id) id (str/join "." path))
                     resolve-link (link-resolver project templates node)]
                 (cons (assoc c
-                             :key key
                              :parentKey parent
                              :depth (dec (count path))
                              :parent (boolean (seq children))
@@ -101,7 +96,6 @@
                              ;; `ot remove` only the others.
                              :archivable (and top? (:archivable c))
                              :removable (boolean (and (unique-id? id) (not top?)))
-                             :plan (boolean importPath)
                              :issues (count (:linkedIssues node))
                              :facts (facts root by-id resolve-link node)
                              :markdown (body node resolve-link))

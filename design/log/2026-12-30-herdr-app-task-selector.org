@@ -81,6 +81,26 @@ They are those of =ot tui=, while the view has the keyboard:
 | b | Show the board in the widget. |
 | Esc | Cancel a prompt, confirmation or move. Else close the popover or collapse the widget. |
 
+** The board by keyboard
+The board has the keys of the board of =ot tui=, and a current card, as the list has a cursor.
+- The board takes the keyboard and gives it back by the rules of the list. A click on a card, without a drag, makes it the current one.
+- The current card has the =selected= background, and an accent border while the board has the keyboard. The selected task has a star before its title, as in the list, and no accent border.
+- List and board have one cursor. The board shows the top-level task of the list's cursor, and the list opens at the current card. Without a cursor, the board starts at the selected task's card, else at the first one.
+- A reload keeps the current card, also when it moves to another column. When its task is gone, the next card of its column is the current one, else the one before it, else the first of the board.
+- The columns and the board scroll to show the current card when it changes, and do not scroll back at a reload after the user has scrolled.
+- The board has the foot row of the list, with a prompt or its own key hints. The rules of the section Behaviour for prompts, failed reads, unfinished commands, held keys, an open editor and tasks without an id hold here too.
+- The keys follow the columns as the board draws them, with the changes that =ot= has not confirmed yet.
+
+| Key | Effect |
+|---+---|
+| j, k, down, up | The next or previous card of the column. |
+| l, h, right, left | The nearest column with a card, at the same height or at its last card. |
+| L, H | Move the card one column, without wrapping: =ot status=. The card stays the current one. Presses queue. |
+| Enter, b | Show the task in the list. |
+| shift-right, shift-left, s, n, N, r, A, P, U, e, p | As in the list. After an archive, the current card follows the rule for a task that is gone. |
+| Esc | Cancel a prompt. Else collapse the widget. |
+A held key repeats only j, k, h, l and the arrows. The other keys of the list do nothing.
+
 ** Not included
 - A move to another section stays in =ot move= and =ot tui=.
 - A text filter of the list.
