@@ -334,16 +334,13 @@
           (is (= "org-tasks/v1" (:schema envelope))))
         (finally (fs/delete-tree dir))))))
 
-(deftest unknown-command-falls-through-to-help
-  (testing "an unrecognised command lands on the catch-all help row"
-    (let [{:keys [out exit]} (capture #(apply cli/-main ["bogus"]))]
-      ;; The default `{:cmds []}` row is the help command; it exits 0
-      ;; rather than failing parse, matching upstream babashka.cli
-      ;; semantics. Behaviour intentionally documented here so a future
-      ;; tightening (e.g. emit an error on unknown commands) trips this
-      ;; assertion.
-      (is (zero? exit))
-      (is (str/includes? out "Commands:")))))
+(deftest an-unknown-command-is-an-error-not-the-help
+  (doseq [args [["bogus"] ["bogus" "--format" "json"] ["--format" "json" "bogus"]]]
+    (let [{:keys [out err exit]} (capture #(apply cli/-main args))]
+      (is (= 2 exit) args)
+      (is (not (str/includes? out "Commands:")))
+      (is (str/includes? (str out err) "Unknown command: "))))
+  (is (str/includes? (:out (capture #(cli/-main "--no-color"))) "Commands:") "options alone still give the help"))
 
 (deftest list-json-includes-resolved-root
   (let [dir (str (fs/create-temp-dir {:prefix "ot-list-root"}))]

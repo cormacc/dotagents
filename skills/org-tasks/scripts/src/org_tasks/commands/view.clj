@@ -3,6 +3,7 @@
   (:require [org-tasks.board :as board]
             [org-tasks.compact :as compact]
             [org-tasks.output :as out]
+            [org-tasks.tree-view :as tree-view]
             [org-tasks.tui.tasks :as tasks]))
 
 (defn- load-state!
@@ -10,6 +11,7 @@
   [opts]
   (let [list-result (tasks/load-tasks! opts)]
     (assoc (tasks/initial-state list-result)
+           :sources (:sources list-result)
            :watch-files (compact/watch-files list-result))))
 
 (defn board-cmd
@@ -17,6 +19,12 @@
   [{:keys [opts]}]
   (let [model (board/model (load-state! opts))]
     (out/emit-result opts (assoc model :text/lines (board/text-lines model)))))
+
+(defn tree-cmd
+  "Emit the task tree view model; text output lists the rows."
+  [{:keys [opts]}]
+  (let [model (tree-view/model (load-state! opts))]
+    (out/emit-result opts (assoc model :text/lines (tree-view/text-lines model)))))
 
 (defn compact-cmd
   "Emit the compact selected-task view model. Text output prints the lines of

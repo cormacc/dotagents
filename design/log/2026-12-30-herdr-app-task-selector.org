@@ -1,0 +1,155 @@
+#+TITLE: Replace the ot tui popover of the herdr-app widget with a native task selector
+#+DATE: 2026-12-30 Wed
+#+PARENT: [[task:383e7ca1-b7d6-45bd-96cd-52246e8137c6][Replace the ot tui popover of the herdr-app widget with a native task selector]]
+#+SETUPFILE: ../../TASKS.setup.org
+#+SESSION: pi:01a2c6bc-551d-73f0-860b-174923fc1ff7 strix [2026-12-30 Wed 11:36]
+
+* Intent
+The popover of the =org-tasks= mod runs =ot tui= in a terminal. A terminal cannot render an Org body well, starts slowly and does not look like the rest of the app. Replace it with a view that the mod draws, which also fits in the widget at the foot of the window, as the board does.
+
+Two variants follow this design, for a comparison: JavaScript (branch =herdr-app-task-selector-js=) and ClojureScript (branch =herdr-app-task-selector-cljs=). Behaviour and appearance are the same in both. The structure of the code is free.
+
+* Design
+** Division of work
+- =ot= :: owns the rows, their order and marks, the facts, the conversion of Org to Markdown (=ot tree=) and every change. See [[file:../../skills/org-tasks/scripts/docs/contract.md]] section '`ot tree`'.
+- The mod :: owns collapse, cursor, prompts, layout and colours. It holds no rule about tasks.
+
+** Where it shows
+- Popover :: a dialog of 80% of the window's width and height, with a layout of one block, because the app takes Esc from a dialog of a mod. The block is a second copy of the mod with the prop =part: "popover"= and the project's =root= and =machine=. It stays on that project, as a pinned widget does. It is modal: a click beside it does nothing.
+- Inline :: the expanded widget, in place of the board and with the same saved height. =shared= keeps which of the two views, List or Board, was last used.
+- The two are one view: the same drawing and behaviour, with other controls in the title row.
+
+** Commands
+| Command | Key on Linux | Key on macOS | Effect |
+|---+---+---+---|
+| =org-tasks.select= | ctrl-alt-t | cmd-shift-t | Open the popover, or close an open one. |
+| =org-tasks.tree= | ctrl-alt-shift-l | cmd-alt-l | Show the list in the widget, or collapse the widget when it shows the list. |
+| =org-tasks.board= | ctrl-alt-shift-k | cmd-alt-k | The same for the board. From the list, it changes to the board. |
+| =org-tasks.pin= | ctrl-alt-p | cmd-alt-t | No change. |
+- =org-tasks.select= also works while the widget is hidden: the button copy opens the popover on the pinned project, else on that of the focused terminal. The widget stays hidden, and the changes that the popover makes still run.
+- =org-tasks.tree= shows a hidden widget, through the button copy, as =org-tasks.board= does.
+- A click on the compact rows opens the popover. Expand opens the last used view.
+- =org-tasks.select= without a project that has task memory gives a notification with the reason.
+
+** Layout
+From top to bottom:
+1. Title row, 32 px. Inline: title; List and Board, the shown one highlighted; Following or Pinned; Pop out; Collapse. Popover: title; Dock, which closes the popover and shows the inline list; Close. The board's title row gets List and Board too.
+2. Body. From 900 px of width, the list has the left 45% and the details have the rest. Below 900 px, the list has the upper 45%. A border separates them, and each scrolls.
+3. Foot row, 28 px: a prompt, a confirmation, the instructions of a move, or the key hints in the muted colour.
+
+A row is 26 px high: indentation of 16 px for each level, a triangle on a row with children, the status in its colour, the priority, a star on the selected task, the title (truncated), and at the right in the muted colour the progress and "blocked". While a task is selected, rows without =emphasis= have the muted colour. The cursor's row has the =selected= background, and an accent mark at its left while the view has the keyboard. A row with an unfinished command has an opacity of 0.5.
+
+The details show, in one scrolling area: the title at 15 px, which wraps; the status, priority, tags and id prefix; the controls Select or Deselect, Edit, Plan and Archive, each only where it applies; the facts as label and value; and the body with =TextView.markdown=, selectable and without raw HTML. A link opens by its scheme: a web URL in the browser, =task:= moves the cursor to that task and expands its parents, =file:= in the editor.
+
+** Behaviour
+- The list starts with the cursor on the selected task and its parents expanded, else on the first row. Everything else is collapsed.
+- A click on a row moves the cursor. A click on the triangle expands or collapses.
+- A reload keeps the cursor on its task. When the task is gone, the cursor keeps its place in the list. The details go back to the top only when the cursor's task changes.
+- The view takes the keyboard when a command or a click opens it, and on a click in it. Close and Collapse give the keyboard back to the terminal.
+- Every change goes through the queue of the board: one =ot= at a time for each project, with =--root=, and a notification when =ot= refuses. A change of a row with an unfinished command does nothing, except that status and priority steps queue. All copies of the mod share the queue and the unfinished commands, and a change outlives the popover that made it.
+- A click or a key acts on the project and the task that the view shows, not on what a reload has just brought. What follows a command, such as the editor after a new plan, stays on the command's project.
+- The confirmation of a removal belongs to one task and its present subtree. The cursor's move, a collapse, a hidden widget, another view or project, the popover, a new command of the project, and a reload that changes any task cancel it, because only =ot= knows what a removal takes away. Its preview is of the tasks after all unfinished commands of the project, and a key confirms only the question that shows. A reload without a change does not, because a remote project reloads every 5 seconds.
+- A prompt and a move keep the task that they were opened for. While the foot row asks something, the widget does not follow the focus to another project, as =ot tui= does. When the project behind the same folder changes all the same, what the foot row asks ends, and the keyboard is not taken.
+- While the last read of the project failed, the view starts no command. A command that waits in the queue still runs, because the user gave it when the view was right, and =ot= reports its own failure. A prompt that cannot run its command, for this reason or because its task has an unfinished one, stays open with its text.
+- A click in the view while a prompt is open gives the keyboard to the prompt's text field.
+- When an outside change puts the cursor's task under a collapsed one, its parents expand.
+- Deselect clears the selection only while its task is the selected one and no other selection waits.
+- No key acts on the list while its editor is open, because a palette that closes over the editor gives the keyboard to the list.
+- Pop out opens the project that the widget shows.
+- A command on a task without an id, or with the id of another task, gives a notification.
+- A held key repeats only a move or a scroll. On X11 the app does not mark a repeat, so there a press without a release before it counts as one, for a second after the press before.
+- When a reload or an archive gives the cursor another task, no key but a move, a scroll and Esc acts for half a second: the user pressed it for what was on the screen before. The task of the user's own command, such as a new one, is no surprise and does not wait.
+- A click in the body leaves the keyboard with the list, unless it selects text, which the copy key needs.
+
+** Keys
+They are those of =ot tui=, while the view has the keyboard:
+| Key | Effect |
+|---+---|
+| j, k, down, up | Move the cursor. |
+| Enter, Space | Expand or collapse. |
+| ctrl-d, ctrl-u | Scroll the details. |
+| l, h, right, left | Next or previous status: =ot status --cycle=. |
+| shift-right, shift-left | Next or previous priority: =ot priority --cycle=. |
+| s | Select, or deselect the selected task. |
+| n, N | New sibling, new child: a prompt, then =ot create --relative-to --as=. Without tasks, a new top-level task. The cursor goes to the new task. |
+| r | Retitle: a prompt with the present title. |
+| m | Move: choose a place with j and k, then b (before), a (after) or i (inside). |
+| D | Remove: =ot remove --dry-run --prune-blockers= gives the impact in the foot row; D or Enter confirms. Only on a removable row. |
+| A | Archive, only on an archivable row. |
+| P, U | Publish, unpublish. |
+| e, p | Edit the task; edit its plan, or create one when it has none. On this computer the file opens in an open Emacs or VS Code window, through =ot edit --window=. Without one, and for another machine, the editor runs in a terminal in a dialog, on the project's machine. |
+| J | Open the linked issues. |
+| b | Show the board in the widget. |
+| Esc | Cancel a prompt, confirmation or move. Else close the popover or collapse the widget. |
+
+** The board by keyboard
+The board has the keys of the board of =ot tui=, and a current card, as the list has a cursor.
+- The board takes the keyboard and gives it back by the rules of the list. A click on a card, without a drag, makes it the current one.
+- The current card has the =selected= background, and an accent border while the board has the keyboard. The selected task has a star before its title, as in the list, and no accent border.
+- List and board have one cursor. The board shows the top-level task of the list's cursor, and the list opens at the current card. Without a cursor, the board starts at the card of the selected task or of its top-level task, else at the first one. This holds for the cursor of the popover too, when =b= or Dock closes it.
+- A reload keeps the current card, also when it moves to another column. When its task is gone, the next card of its column is the current one, else the one before it, else the first of the board.
+- When =ot= refuses an archive, the card is the current one again, unless the user has moved since.
+- The columns and the board scroll to show the current card when it changes, and do not scroll back at a reload after the user has scrolled.
+- The board has the foot row of the list, with a prompt or its own key hints. The rules of the section Behaviour for prompts, failed reads, unfinished commands, held keys, an open editor and tasks without an id hold here too.
+- The keys follow the columns as the board draws them, with the changes that =ot= has not confirmed yet.
+
+| Key | Effect |
+|---+---|
+| j, k, down, up | The next or previous card of the column. |
+| l, h, right, left | The nearest column with a card, at the same height or at its last card. |
+| L, H | Move the card one column, without wrapping: =ot status=. The card stays the current one. Presses queue. |
+| Enter, b | Show the task in the list. |
+| shift-right, shift-left, s, n, N, r, A, P, U, e, p | As in the list. After an archive, the current card follows the rule for a task that is gone. |
+| Esc | Cancel a prompt. Else collapse the widget. |
+A held key repeats only j, k, h, l and the arrows. The other keys of the list do nothing.
+
+** Not included
+- A move to another section stays in =ot move= and =ot tui=.
+- A text filter of the list.
+
+* Summary
+The =org-tasks= mod draws the task list itself, in a popover and in the expanded widget, in place of =ot tui= in a terminal. =ot tree= gives the rows, and each body as Markdown, which the app renders. =ot edit= opens a task, its plan or a project file in a terminal editor. The two variants, JavaScript and ClojureScript, follow one design and passed the same live script. The choice between them is open.
+
+* Decisions
+- =ot= converts Org to Markdown, not the mod :: One converter serves both variants and other machines, and the app has a native Markdown view.
+- =ot tree= gives all bodies at once :: A read for each cursor move takes about 0.25 s, more on another machine. The result for 300 tasks takes 0.28 s and 250 kB.
+- Any change of the tasks ends the confirmation of a removal :: A first version compared the subtree and the blockers that it knew. =ot= also prunes a blocker that names a prefix of an id, so the mod cannot know what goes.
+- The widget keeps its project while the foot row asks something :: Otherwise text for a prompt goes to the terminal when a tool changes the folder.
+- The ClojureScript variant shares =browser.cljc= with =ot tui= :: The tree, the pure Nexus actions, the ways between the cards of the board and both key tables have two users. Drawing, the move picker, scrolling and the editor differ by host and stay apart.
+
+- A local file opens in the owner's Emacs window, and a remote one in a terminal Emacs on its machine :: The owner always has a window open, and the remote machines have the same Emacs configuration. TRAMP from the local Emacs does not revert a buffer that an agent or =ot= changes on the remote machine, and needs an SSH name for each Herdr machine.
+
+* Implementation
+- The app takes Esc from a dialog of a mod, but not from a dialog with a layout, so the popover is a layout of one block.
+- A mod command goes to each shown copy, and to none that is hidden. The button copy, which always shows, stands in for a hidden widget, and runs the changes of a popover without one.
+- The app ends the tasks of a copy with it. The queue of changes thus belongs to the module, and a copy that lasts runs it.
+- GPUI gives the keyboard to the tracked element after its press handlers, so a handler that focuses another element must do so later.
+- =focused()= names the terminal of a dialog only while it has the keyboard. =terminals()= says if it still runs.
+- A =ScrollHandle= reveals only a child, so a scroll by key moves an invisible one.
+- In shared =.cljc=, Squint keywords are strings, and maps and sets are not functions.
+
+* Validation
+- Each variant had three rounds of independent review by GPT-6.3 Astra, the second also by Opus 5.6, and the reviews found errors that the tests had missed. Each finding above P3 has a test that fails without its fix, or a reason why it was rejected.
+- =bb test= passes on both branches. In the app 0.1.21 under Xvfb, one script did a status step, a retitle, two new tasks, a confirmed removal, typing in the terminal after a close, a selection and a change to the board and back, with the same result in both.
+- Not checked: macOS, a real remote machine, and use on a real desktop.
+
+Script time for each event, in ms, medians of three alternated rounds in the app at 1080x1920. JavaScript is first, ClojureScript second. It leaves out the app's own layout and painting.
+| Tasks | Cursor key in the list | Key on the board | Board hover | Board drag | Opening the board |
+|---+---+---+---+---+---|
+| 32 | 2.8 / 16.4 | 4.2 / 14.9 | 1.3 / 4.6 | 2.8 / 7.5 | 8 / 73 |
+| 108 | 7.2 / 21.2 | 10.6 / 21.1 | 3.0 / 6.8 | 5.4 / 8.4 | 12 / 114 |
+| 308 | 16.2 / 27.7 | 22.2 / 29.9 | 7.3 / 10.2 | 12.4 / 10.9 | 21 / 217 |
+The list was measured before the board had keys, the board after.
+
+Code lines without comments, docstrings and blank lines:
+| | JavaScript | ClojureScript |
+|---+---+---|
+| Task code of the mod | 1402 | 1510 |
+| Generic runtime | 0 | 398 |
+| Shared with =ot tui= | 0 | 225 |
+| Change of =ot tui= | 0 | -212 |
+
+The keys of the board had two rounds of review by GPT-6.3 Astra for each variant. The fixes of the second round have tests, but no review of their own.
+
+* Open questions
+- Which variant goes to =main=?

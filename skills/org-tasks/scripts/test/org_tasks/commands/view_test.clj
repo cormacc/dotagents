@@ -149,10 +149,10 @@
         (is (= ["High" "High second" "Low" "Unset first" "Unset second"] (summaries "TODO"))
             "priority, then file order")
         (is (= ["Newer" "Older" "Undated"] (summaries "DONE")) "most recently closed first")
-        (is (= {:id (board-id "3") :idPrefix "33333333" :status "TODO" :summary "High"
+        (is (= {:key (board-id "3") :id (board-id "3") :idPrefix "33333333" :status "TODO" :summary "High"
                 :priority "A" :tags ["one" "two"] :progress {:done 2 :total 3}
                 :progressText "2/3" :selected true :local false :blocked false
-                :archivable false}
+                :plan true :archivable false}
                (get cards "High")))
         (is (= {:priority nil :progress nil :progressText nil}
                (select-keys (get cards "Unset first") [:priority :progress :progressText])))
@@ -162,11 +162,14 @@
         (is (= #{"Newer" "Older" "Undated"}
                (set (map :summary (filter :archivable (vals cards))))))
         (is (true? (:local (get cards "Local cancelled"))))
-        (is (= (board-id "3") (:selectedId r)))
+        (is (= [(board-id "3") (board-id "3")] ((juxt :selectedId :selectedCard) r)))
         (is (= root (:root r)))
         (is (true? (:memory r)))
         (is (str/starts-with? (:title r) "Board :: "))
         (is (some #{(str (fs/path root "design" "log" "plan.org"))} (:files r))))
+      (testing "a selected subtask has the card of its top-level task"
+        (run-cli! "--root" root "select" (board-id "a"))
+        (is (= [(board-id "a") (board-id "6")] ((juxt :selectedId :selectedCard) (board-json root)))))
       (testing "archivable matches what ot archive accepts"
         (let [refused (run-cli! "--root" root "archive" (board-id "c"))
               accepted (run-cli! "--root" root "archive" (board-id "7"))]
@@ -196,6 +199,43 @@
     (is (= [false] (archivable [(node nil)])))
     (is (= [false false] (archivable [(node "a") (node "a")])))))
 
+(defn- tree-rows [root]
+  (let [{:keys [out exit]} (run-cli! "--root" root "--format" "json" "tree")]
+    (is (zero? exit))
+    (:rows (parse-json-result out))))
+
+(deftest tree-rows-and-details
+  (with-temp-dir
+    (fn [root]
+      (spit (str (fs/path root "TASKS.org"))
+            (str "#+LINK: jira https://jira.example/%s\n* Improvements\n"
+                 (board-task "1" "STARTED [#A] Parent :one:" :blocked-by (str "task:" (board-id "3")))
+                 "See [[jira:AB-1]], [[file:a%20b c.org::*Part][the notes]] and [[file:gone.org]], [[task:gone]].\n"
+                 (board-task "2" "DONE Child" :level 3 :closed "2026-01-01 Thu 09:00")
+                 (str/replace (board-task "3" "TODO Other") ":END:" ":HANDOFF: Run =bb test= next\n:END:")
+                 "Body\n** TODO No id\n"
+                 (board-task "5" "TODO Waits" :blocked-by "url:https://x.y")
+                 (board-task "4" "DONE Twin" :closed "2026-01-01 Thu 09:00")
+                 (board-task "4" "DONE Twin" :closed "2026-01-01 Thu 09:00")))
+      (spit (str (fs/path root "a%20b c.org")) "* Part\n")
+      (spit (str (fs/path root "TASKS.local.org")) (str "#+SELECTED: " (board-id "1") "\n"))
+      (let [[parent child other _ waits & twins] (tree-rows root)]
+        (is (= {:label "Blocked by" :text "url:https://x.y" :url "https://x.y"} (first (:facts waits))))
+        (is (= [[0 nil true true] [1 (board-id "1") false true] [0 nil false false]]
+               (map (juxt :depth :parentKey :parent :emphasis) [parent child other]))
+            "the selected task's subtree has the emphasis")
+        (is (= [[false false] [false true] [false false]]
+               (map (juxt :archivable :removable) [parent child other]))
+            "a closed subtask can be removed, not archived")
+        (is (= {:label "Blocked by" :text "Other" :url (str "task:" (board-id "3"))}
+               (first (:facts parent))))
+        (is (= (str "See [jira:AB-1](<https://jira.example/AB-1>), [the notes](<file:"
+                    (fs/real-path root) "/a%2520b%20c.org>) and gone.org, task:gone.")
+               (:markdown parent)))
+        (is (= "> **Handoff:** Run `bb test` next\n\nBody" (:markdown other)))
+        (is (= [["at 4"] ["at 5"]] (map (juxt :key) twins)) "an ambiguous id is no key")
+        (is (= [false false] (map :archivable twins)))))))
+
 (deftest a-subtask-with-the-id-of-its-ancestor-does-not-hang-a-view
   (with-temp-dir
     (fn [root]
@@ -203,6 +243,6 @@
             (str "* Improvements\n" (board-task "1" "TODO Parent") (board-task "2" "TODO Child" :level 3)
                  (board-task "1" "TODO Twin of the parent" :level 4)))
       (spit (str (fs/path root "TASKS.local.org")) (str "#+SELECTED: " (board-id "1") "\n"))
-      (doseq [command ["list" "compact" "board"]]
+      (doseq [command ["list" "compact" "board" "tree"]]
         (let [result (deref (future (run-cli! "--root" root command)) 10000 nil)]
           (is (= 0 (:exit result)) command))))))

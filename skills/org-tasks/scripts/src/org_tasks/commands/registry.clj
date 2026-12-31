@@ -17,6 +17,7 @@
   (:require [clojure.string :as str]
             [org-tasks.commands.archive-publish :as archive-publish]
             [org-tasks.commands.create :as create]
+            [org-tasks.commands.edit :as edit]
             [org-tasks.commands.links :as links]
             [org-tasks.commands.list-show :as list-show]
             [org-tasks.commands.maintenance :as maintenance]
@@ -263,6 +264,15 @@
    {:cmds ["board"]              :fn view/board-cmd
     :spec {}
     :summary ["" "Show the kanban board of top-level tasks (--format json for its view model)"]}
+   {:cmds ["tree"]               :fn view/tree-cmd
+    :spec {}
+    :summary ["" "Show the task tree (--format json for its view model, with details as Markdown)"]}
+   {:cmds ["edit"]               :fn edit/edit-cmd
+    :spec {:plan {:desc "Open the linked change-record instead" :coerce :boolean}
+           :file {:desc "Open this file of the project instead of a task" :ref "<path>"}
+           :window {:desc "Open it in an editor window that is open already, and report if there is one" :coerce :boolean}}
+    :args->opts [:id]
+    :summary ["(<id> [--plan] | --file <path>) [--window]" "Open a task, its change-record or a project file in an editor"]}
    {:cmds ["archive"]            :fn archive-publish/archive-cmd
     :spec include-content-spec :args->opts [:id]
     :tui-key :archive

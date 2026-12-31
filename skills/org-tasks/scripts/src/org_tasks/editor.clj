@@ -50,6 +50,61 @@
       ;; vim/nvim and most $EDITORs honour the `+LINE file` convention.
       [binary (str "+" line) path])))
 
+(defn terminal-argv
+  "The argv that edits PATH at LINE in the current terminal, until the user quits
+  it. Emacs starts its server when none runs."
+  [{:keys [binary kind] :as editor} path line]
+  (if (= :emacs kind)
+    (if (str/includes? (str/lower-case (str (last (str/split binary #"/")))) "client")
+      [binary "-t" "-a" "" (str "+" (or line 1)) path]
+      [binary "-nw" (str "+" (or line 1)) path])
+    (argv editor path line)))
+
+(defn- window-elisp
+  "Opens PATH at LINE in a graphical frame of the server, and is nil without one: the
+  server can also have terminal frames, one of them the selected. The timer lets
+  emacsclient return before Emacs asks the user something about the file."
+  [path line]
+  (pr-str
+   (list 'let (list (list 'frame '(car (seq-filter
+                                        (lambda (f) (and (display-graphic-p f)
+                                                         (not (frame-parameter f (quote parent-frame)))))
+                                        (cons (selected-frame) (frame-list))))))
+         (list 'when 'frame
+               (list 'run-at-time 0 nil
+                     '(quote (lambda (frame path line)
+                               (select-frame-set-input-focus frame)
+                               (find-file path)
+                               (widen)
+                               (goto-char (point-min))
+                               (forward-line (- line 1))
+                               (when (derived-mode-p (quote org-mode))
+                                 (org-fold-show-context))))
+                     'frame (str path) (or line 1))
+               't))))
+
+(defn- open-emacs-window! [path line]
+  (let [client (or (not-empty (*getenv* "EMACSCLIENT_BINARY")) "emacsclient")
+        ;; Without a server, `false` fails instead of an ALTERNATE_EDITOR that starts one.
+        run (try (process/process [client "-a" "false" "--eval" (window-elisp path line)] {:out :string :err :string})
+                 (catch java.io.IOException _ nil))
+        {:keys [exit out]} (when run (deref run 5000 nil))]
+    (boolean (and (= 0 exit) (not= "nil" (str/trim out))))))
+
+(defn open-window!
+  "Open PATH at LINE in an editor window that is open already, and return if there was
+  one. `OT_EDITOR` decides which editor. Without it, a graphical Emacs frame goes
+  before `EDITOR`, which often names a terminal editor for other programs."
+  [opts path line]
+  (let [{:keys [kind] :as editor} (resolve-editor opts)
+        chosen? (or (not-empty (:editor opts)) (not-empty (*getenv* "OT_EDITOR")))]
+    (boolean
+     (or (when (or (= :emacs kind) (not chosen?))
+           (open-emacs-window! path line))
+         (when (= :vscode kind)
+           (zero? (:exit (apply process/shell {:continue true :out :string :err :string}
+                                (argv editor path line)))))))))
+
 (defn- emacs-server-up? [client]
   (try
     (zero? (:exit (process/shell {:continue true :out :string :err :string}
