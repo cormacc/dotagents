@@ -34,6 +34,10 @@
                        "FAKE_QUOTA_REPORT" report "FAKE_QUOTA_LOG" (str (fs/path scratch "calls"))}
                 (some? (System/getenv "HERDR_APP_WIRING"))
                 (assoc "HERDR_APP_WIRING" (System/getenv "HERDR_APP_WIRING")))
+          ;; The test files start `ot` together, with this new cache folder. Without a
+          ;; cached class path there, one start can read the half of what another writes.
+          _ (process/shell {:extra-env (select-keys env ["XDG_CACHE_HOME"]) :out :string}
+                           (str (fs/path root "skills/org-tasks/scripts/ot")) "root")
           tests (map str (sort (fs/glob (fs/path root "herdr-app/tests") "*.test.mjs")))
           result @(process/process (into ["node" "--experimental-vm-modules" "--test" "--test-timeout=45000"] tests)
                                    {:dir root :env env :out :inherit :err :inherit})]
