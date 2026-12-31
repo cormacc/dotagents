@@ -2,7 +2,6 @@
 // of a removal, or the place for a move. `list-view.js` draws it.
 import { InputState } from "gpui-base";
 import { notify } from "herdr";
-import { projectId } from "./board-state.js";
 import { runIn } from "./ot.js";
 import { removalText, subtree } from "./tree-state.js";
 
@@ -23,12 +22,13 @@ export class Asks {
     else this.handle.focus();
   }
 
-  // Ask about `task`, unless a command of it runs or its project shows no more.
+  // Ask about `task`, if it takes a command and still shows. `State.update` ends the
+  // question by the rules of `holds`.
   open(cx, task, what) {
-    if (task.project !== projectId(this.state) || !this.writes.free(task)) return null;
+    if (!this.writes.free(task)) return false;
     const asking = { ...what, task };
-    this.state.update(cx, { asking });
-    return asking;
+    this.state.update(cx, { asking, left: false });
+    return this.state.asking === asking;
   }
 
   end(cx) {
@@ -37,8 +37,9 @@ export class Asks {
   }
 
   // Does the foot row take the key `name`? `moves` is true for a key that only moves or
-  // scrolls. `act` gives a command the task at the cursor.
-  key(cx, name, held, moves, act) {
+  // scrolls. `act` gives a command the task at the cursor. `asked` is the question that
+  // shows.
+  key(cx, name, held, moves, act, asked) {
     const { asking } = this.state;
     if (!asking) return false;
     if (asking.kind === "text") {
@@ -48,8 +49,9 @@ export class Asks {
     }
     if (!name || (held && !moves)) return true;
     if (asking.kind === "remove") {
+      const { task, text } = asking, confirms = name === "shift-d" || name === "enter";
+      if (confirms && (asked !== asking || text === null)) return true;
       this.end(cx);
-      const { task, text } = asking, confirms = text !== null && (name === "shift-d" || name === "enter");
       if (confirms) this.writes.add(cx, task, `remove "${task.summary}"`, ["remove", task.id, "--yes", "--prune-blockers"]);
       return confirms || name === "escape";
     }
@@ -65,7 +67,7 @@ export class Asks {
       this.input = InputState.new();
       this.input.on("submit", (_e, cx) => {
         const { asking } = this.state, text = this.input.value().trim();
-        if (asking?.kind !== "text") return;
+        if (asking?.kind !== "text" || !this.writes.free(asking.task)) return;
         this.end(cx);
         if (text) asking.then(cx, text);
       });
@@ -92,17 +94,25 @@ export class Asks {
   }
 
   move(cx, task, to, option, where) {
-    if (to.id === task.id) return;
+    if (to.id === task.id || !this.writes.free(task)) return;
     this.end(cx);
     this.writes.add(cx, task, `move "${task.summary}" ${where} "${to.summary}"`, ["move", task.id, option, to.id],
                     { then: cx => this.seek(cx, task.project, task.id) });
   }
 
-  // The preview belongs to the subtree from before it, so it cannot hide a change.
   remove(cx, task) {
-    if (!task.removable) return;
-    const asking = this.open(cx, task, { kind: "remove", subtree: subtree(this.state.model.rows, task.key), text: null });
-    if (asking) cx.spawn(async cx => {
+    const { expanded, writes } = this.state;
+    if (task.removable && this.open(cx, task, { kind: "remove", expanded: JSON.stringify(expanded), writes, subtree: null, text: null })) this.sync(cx);
+  }
+
+  // Get the preview of a removal when the model has all commands of the project. It
+  // belongs to the subtree from before it, so it cannot hide a change.
+  sync(cx) {
+    const { asking: asked, model, writes } = this.state, task = asked?.task;
+    if (asked?.kind !== "remove" || asked.subtree !== null || writes.some(r => r.project === task.project)) return;
+    const asking = { ...asked, subtree: subtree(model.rows, task.key) };
+    this.state.update(cx, { asking });
+    cx.spawn(async cx => {
       const { model: impact, reason } = await runIn(task.project, ["remove", task.id, "--dry-run", "--prune-blockers"]);
       // The user went on to something else.
       if (this.state.asking !== asking) return;

@@ -5,7 +5,7 @@
 // of the props `root` and `machine`. `ot` owns every task decision; this mod only
 // chooses the project, watches its task files, and presents and edits the tasks.
 import { View } from "gpui-kit";
-import { checking, focused, layout, nextCommand, props, settings, theme, window } from "herdr";
+import { checking, layout, nextCommand, props, settings, terminals, theme, window } from "herdr";
 import { BlockSize, openHidden } from "./block-size.js";
 import { Board } from "./board.js";
 import { boardView } from "./board-view.js";
@@ -16,7 +16,7 @@ import { List } from "./list.js";
 import { listView } from "./list-view.js";
 import { closed, closePopover, focusedProject, opened, togglePopover } from "./popover.js";
 import { Project } from "./project.js";
-import { State } from "./store.js";
+import { RELEASED, State } from "./store.js";
 import { Writes } from "./writes.js";
 
 // Picks up focus changes without an exec; file changes arrive through a folder watch.
@@ -55,7 +55,8 @@ export default class OrgTasks extends View {
       cx.timer.every(FOCUS_MS, commands.write);
     }
     cx.spawn(async cx => {
-      this.writes.start(cx);
+      // The button draws no tasks, so it would only collect the commands.
+      if (!this.button) this.writes.start(cx);
       for (;;) commands[await nextCommand()]?.(cx);
     });
   }
@@ -82,7 +83,9 @@ export default class OrgTasks extends View {
     const { project, size, state } = this;
     return {
       select: cx => {
-        // The focus can have moved since the last poll.
+        // The focus can have moved since the last poll. A confirmation would keep the
+        // project, so it ends first.
+        state.update(cx, RELEASED);
         project.follow(cx);
         cx.spawn(() => togglePopover(state));
       },
@@ -125,7 +128,7 @@ export default class OrgTasks extends View {
       // The app draws again only for what the last render read, so read here what
       // `sync` follows. A render may change nothing, so `sync` runs after it.
       layout(); window(); settings(); windowShape();
-      if (this.state.editor) focused();
+      if (this.state.editor) terminals();
       cx.timer.after(0, cx => this.sync(cx));
     }
     if (this.state.mode === "tree") return listView(t, this.state, this.list, this.project);

@@ -65,8 +65,11 @@ export class Writes {
     }
   }
 
-  free({ project, id }) {
-    return !this.state.writes.some(r => r.key === cardKey(project, id));
+  // Does `card` take a command? Not after a failed read, nor while it has an unfinished
+  // one, except for a `step`.
+  free({ project, id }, step = false) {
+    const { reason, writes } = this.state;
+    return reason === null && (step || !writes.some(r => r.key === cardKey(project, id)));
   }
 
   // Queue `ot` with `args`, and `words` that can look like options, in the project of
@@ -74,7 +77,7 @@ export class Writes {
   // The board draws `change` until a reload confirms it. A `step` can wait behind
   // another command of its card. `then` gets the result in this copy, before the reload.
   add(cx, card, what, args, { words = [], change = null, step = false, then = null } = {}) {
-    if (!step && !this.free(card)) return;
+    if (!this.free(card, step)) return;
     const request = { key: cardKey(card.project, card.id), project: card.project, what, args, words, change, then, by: this };
     unfinished = [...unfinished, request];
     for (const copy of copies) copy.state.update(copy.cx, { writes: [...copy.state.writes, request] });

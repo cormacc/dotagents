@@ -1,5 +1,7 @@
 // The state of the widget: all that its parts decide from and draw, in one object.
 // The parts keep nothing else, except handles of the app such as a folder watch.
+import { holds } from "./tree-state.js";
+
 export class State {
   // The project: its folder and machine, or the reason why there is none.
   dir = null;
@@ -43,14 +45,17 @@ export class State {
   // The id of the task that gets the cursor when a reload has it.
   sought = null;
   // The cursor that the scroll areas follow already.
-  seen = { cursor: null, place: -1 };
+  seen = { listed: null, cursor: null, place: -1 };
   // The part of the details that a scroll shows.
   anchor = { y: 0, height: 1 };
   // What the foot row asks about `task`, a row with its `project`: { task, kind } with
-  // the kind "text" (also `label` and `then`), "remove" (also `subtree`, and `text` when
-  // the preview has it) or "place".
+  // the kind "text" (also `label` and `then`), "place", or "remove" (also what `holds`
+  // compares: `expanded` and `writes` from the key D, `subtree` from the start of the
+  // preview; and `text`, its result). `holds` has the rules that end it.
   asking = null;
-  // The terminal of `ot edit`, and whether it has had the keyboard.
+  // The user went to another view after the foot row began to ask.
+  left = false;
+  // The terminal of `ot edit`, and whether the app has listed it.
   editor = null;
   // The list takes the keyboard when it shows.
   wantsKeys = false;
@@ -61,17 +66,18 @@ export class State {
   landed = [];
 
   // The only way to change the state: it draws again when a value is new, so give a
-  // new object instead of a changed one. The app refuses this in a render.
+  // new object instead of a changed one. The app refuses this in a render. A question
+  // goes with the change that ends it.
   update(cx, changes) {
     const changed = Object.keys(changes).some(k => this[k] !== changes[k]);
     Object.assign(this, changes);
+    if (this.asking && !holds(this)) this.asking = null;
     if (changed) cx.notify();
   }
 }
 
-// What the pointer does on the board ends when the board changes under it.
-export const RELEASED = { drag: null, hovered: null };
-// So does what the list asks when its project changes.
-export const ASKED = { asking: null };
+// What the pointer does on the board, and the confirmation of a removal, end when the
+// user leaves the view and when another project comes.
+export const RELEASED = { drag: null, hovered: null, left: true };
 // The tasks must be read again. No run in flight can install.
 export const STALE = { missed: true, busy: null };

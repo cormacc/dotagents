@@ -5,8 +5,8 @@ import { live, shown } from "./host.js";
 import { READS, runOt } from "./ot.js";
 import { focusSource, parse, project, settle, touches } from "./state.js";
 import { projectId } from "./board-state.js";
-import { ASKED, RELEASED, STALE } from "./store.js";
-import { adoptRows } from "./tree-state.js";
+import { RELEASED, STALE } from "./store.js";
+import { placeCursor } from "./tree-state.js";
 import { running } from "./writes.js";
 
 export class Project {
@@ -19,11 +19,16 @@ export class Project {
 
   // May this copy read the tasks now? If not, `catchUp` does so when it shows
   // again; a run in flight can be older than what this copy misses. The app keeps
-  // a hidden copy running but gives it no pointer event, so a drag ends, and a
-  // copy that is not live also drops its watch.
+  // a hidden copy running but gives it no pointer event, so a drag ends. A copy that is
+  // not live also drops its watch, the commands that ended, which no reload removes
+  // here, and what follows them, which would surprise the user much later.
   awake(cx) {
     if (shown()) return true;
-    if (!live()) this.unwatch();
+    if (!live()) {
+      this.unwatch();
+      const { writes, landed } = this.state;
+      if (writes.length + landed.length) this.state.update(cx, { writes: writes.filter(running), landed: [] });
+    }
     this.state.update(cx, { ...STALE, ...RELEASED });
     return false;
   }
@@ -35,9 +40,10 @@ export class Project {
     this.loadIdle(cx);
   }
 
-  // Re-read focus only when it owns the project's identity.
+  // Re-read focus only when it owns the project's identity. A question of the foot row
+  // keeps the project.
   follow(cx) {
-    if (this.state.pin) return;
+    if (this.state.pin || this.state.asking) return;
     const focus = focused(), p = project(focus, panes(), spaces());
     const { switched, memo } = settle(this.state, p, focusSource(focus));
     this.state.update(cx, memo);
@@ -45,25 +51,25 @@ export class Project {
   }
 
   togglePin(cx) {
-    const { pin, reason, model, machine } = this.state, focus = focused();
+    const { pin, reason, model, machine, asking } = this.state, focus = focused();
     if (!pin && (reason || !model?.memory || !model.root)) {
       notify({ title: "Org tasks", body: "Cannot pin without resolved task memory", level: "info" });
       return;
     }
     // Focus can move arbitrarily while pinned; no earlier candidate is relevant.
-    const memo = { candidate: null, source: focusSource(focus) };
     if (pin) {
-      this.state.update(cx, { pin: null, ...memo });
-      this.switchTo(cx, project(focus, panes(), spaces()));
+      // Without a source, `follow` takes the project at once when a question ends.
+      this.state.update(cx, { pin: null, candidate: null, source: asking ? null : focusSource(focus) });
+      if (!asking) this.switchTo(cx, project(focus, panes(), spaces()));
     } else {
-      this.state.update(cx, memo);
+      this.state.update(cx, { candidate: null, source: focusSource(focus) });
       this.pinTo(cx, { root: model.root, machine });
     }
   }
 
   switchTo(cx, { dir = null, machine = null, reason = null }) {
     this.unwatch();
-    this.state.update(cx, { dir, machine, reason, model: null, busy: null, ...RELEASED, ...ASKED });
+    this.state.update(cx, { dir, machine, reason, model: null, busy: null, ...RELEASED });
     this.load(cx);
   }
 
@@ -98,7 +104,7 @@ export class Project {
       writes: writes.filter(running),
       // The same pane folder can resolve to another root, whose cards can have the same ids.
       drag: drag?.project === project ? drag : null,
-      ...(mode === "tree" ? adoptRows(this.state, project, model?.rows) : {}),
+      ...(mode === "tree" && model?.rows ? placeCursor(this.state, project, model.rows) : {}),
     });
     // ot resolves the project root upwards from the pane's folder, so watch that
     // root. A watch sees only this computer: a remote root is polled instead.

@@ -48,7 +48,7 @@ const COLOURS = ["bg", "text_color", "border_color"];
 // The app with one window. `props` are those of the copy of the mod that the returned
 // functions drive; `button` adds the copy of the tab row, and the app adds a copy for
 // each popover, `popover()`.
-export async function app({ props = {}, layout = null, focus, panes, spaces = [{ id: "s1", machine: null }], bindings = [], zoom = 1, run: runOt = otArgs, readText = async () => "#!/usr/bin/env bash\n", checking = false, button = false, hc = async () => ({ code: 0, stdout: JSON.stringify({ address: "t42" }), stderr: "" }) }) {
+export async function app({ props = {}, layout = null, focus, terminals = () => [], panes, spaces = [{ id: "s1", machine: null }], bindings = [], zoom = 1, run: runOt = otArgs, readText = async () => "#!/usr/bin/env bash\n", checking = false, button = false, hc = async () => ({ code: 0, stdout: JSON.stringify({ address: "t42" }), stderr: "" }) }) {
   const overlays = [], closedOverlays = [], notes = [], opened = [], hcCalls = [], execCalls = [], runs = [], watched = [], watches = [], cancels = [];
   let visible = true, scrolled = 0, viewport = { width: 1600, height: 900 }, held = false, pendingExec = [];
   // The focus handle or text field that has the keyboard, or null for a terminal.
@@ -106,6 +106,7 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
       readTextFile: path => bound(readText(path)),
       hc: args => { hcCalls.push(args); return bound(hc(args)); },
       home: () => "/home/fixture", focused: () => { const c = current(); if (c?.rendering) c.readsFocus = true; return focus(); }, panes: () => panes(), spaces: () => spaces,
+      terminals: () => { const c = current(); if (c?.rendering) c.readsFocus = true; return terminals().map(address => ({ address })); },
       theme: () => t, keys: () => bindings, props: () => current().props, layout: () => layout,
       shared: key => sharedState[key], setShared: (key, value) => { sharedState[key] = value; }, settings: () => ({ zoom }),
       run: (name, args) => {
@@ -202,10 +203,14 @@ export async function app({ props = {}, layout = null, focus, panes, spaces = [{
       copy.stopped = false;
       // Only what got the press gets the click.
       if (op === "on_mouse_down") copy.pressed = new Set();
+      let takes = op === "on_mouse_down";
       for (const el of path.reverse().filter(el => op !== "on_click" || copy.pressed.has(idOf(el)))) {
         if (op === "on_mouse_down" && !copy.stopped) copy.pressed.add(idOf(el));
         for (const [, ...args] of el.operations.filter(o => o[0] === op && (op === "on_click" || o[1] === "left")))
           if (!copy.stopped) enter(() => args.at(-1)({ position: { x: 0, y: 0 } }, cx));
+        // The innermost element that tracks a focus takes the keyboard after its handlers.
+        const own = el.operations.find(o => o[0] === "track_focus" || o[0] === "input")?.[1];
+        if (takes && own && !copy.stopped) { keyboard = own; takes = false; }
       }
     };
     // The elements from the root to `target`.

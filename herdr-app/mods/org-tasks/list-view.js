@@ -82,8 +82,7 @@ function footView(t, { asking }, list) {
 
 export function listView(t, state, list, project) {
   const text = message(state), wide = state.size.width >= WIDE, focused = list.handle.is_focused();
-  // What the handlers of this drawing act on.
-  const rows = list.rows(), drawn = list.shown();
+  const { asking } = state, rows = list.rows(), drawn = list.drawn = list.shown();
   const listPart = v_flex().id("org-tasks-rows-list").size_full().py(4).overflow_y_scrollbar().mode("hover").track_scroll(list.scroll)
     .children(rows.map(r => rowView(t, state, list, r, drawn.project, focused)))
     .when(rows.length === 0, el => el.child(div().px(10).text_color(t.muted).child("No tasks. Press n for a new one.")));
@@ -93,8 +92,9 @@ export function listView(t, state, list, project) {
       .child(detailsView(t, state, list, drawn)));
   return v_flex().id("org-tasks-list").size_full().overflow_hidden().text_size(12.5).track_focus(list.handle)
     .on_size_change((size, cx) => recordSize(state, cx, size))
-    .on_mouse_down("left", () => list.asks.focus())
-    .on_key_down((e, cx) => list.key(cx, e, drawn))
+    // The app gives this element the keyboard after the handlers of a press.
+    .when(asking?.kind === "text", el => el.on_mouse_down("left", (_e, cx) => cx.timer.after(0, () => list.asks.focus())))
+    .on_key_down((e, cx) => list.key(cx, e, asking))
     .child(titleView(t, state, project, command => list.leave(command)))
     .when(text !== null, el => el.child(div().flex_1().px(10).text_color(t.muted).child(text)))
     .when(text === null, el => el.child(body))

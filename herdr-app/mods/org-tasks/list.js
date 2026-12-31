@@ -1,7 +1,7 @@
 // What a user does in the task list: the cursor, the keys and the changes that follow,
 // each one `ot` command. `asks.js` has what needs an answer, and `list-view.js` draws.
 import { ScrollHandle } from "gpui-base";
-import { focused, notify, run } from "herdr";
+import { notify, run, terminals } from "herdr";
 import { Asks } from "./asks.js";
 import { projectId } from "./board-state.js";
 import { openEditor } from "./editor.js";
@@ -12,15 +12,14 @@ import { keyName, reveal, visibleRows } from "./tree-state.js";
 
 // The keys of `ot tui`: those of the view, then the commands on the task at the cursor.
 const KEYS = {
-  j: (l, cx) => l.step(cx, 1), down: (l, cx) => l.step(cx, 1),
-  k: (l, cx) => l.step(cx, -1), up: (l, cx) => l.step(cx, -1),
+  j: (l, cx) => l.step(cx, 1), k: (l, cx) => l.step(cx, -1),
   enter: (l, cx) => l.toggle(cx), space: (l, cx) => l.toggle(cx),
   "ctrl-d": (l, cx) => l.scrollDetails(cx, 1), "ctrl-u": (l, cx) => l.scrollDetails(cx, -1),
   b: l => l.leave("open-board"), escape: l => l.leave("collapse"),
 };
 const COMMANDS = {
-  l: (l, cx, task) => l.cycle(cx, task, "status", "forward"), right: (l, cx, task) => l.cycle(cx, task, "status", "forward"),
-  h: (l, cx, task) => l.cycle(cx, task, "status", "back"), left: (l, cx, task) => l.cycle(cx, task, "status", "back"),
+  l: (l, cx, task) => l.cycle(cx, task, "status", "forward"),
+  h: (l, cx, task) => l.cycle(cx, task, "status", "back"),
   "shift-right": (l, cx, task) => l.cycle(cx, task, "priority", "forward"), "shift-left": (l, cx, task) => l.cycle(cx, task, "priority", "back"),
   s: (l, cx, task) => l.select(cx, task), "shift-a": (l, cx, task) => l.archive(cx, task),
   "shift-p": (l, cx, task) => l.change(cx, task, "publish"), "shift-u": (l, cx, task) => l.change(cx, task, "unpublish"),
@@ -28,9 +27,10 @@ const COMMANDS = {
   r: (l, cx, task) => l.asks.retitle(cx, task), m: (l, cx, task) => l.asks.place(cx, task), "shift-d": (l, cx, task) => l.asks.remove(cx, task),
   e: (l, cx, task) => l.edit(cx, task.project, task.id), p: (l, cx, task) => l.plan(cx, task), "shift-j": (l, cx, task) => l.openIssues(cx, task),
 };
+const ALIASES = { down: "j", up: "k", right: "l", left: "h" };
 // A held key repeats these only. The others would run many commands, or confirm what
 // they ask.
-const REPEATS = new Set(["j", "k", "down", "up", "ctrl-d", "ctrl-u"]);
+const REPEATS = new Set(["j", "k", "ctrl-d", "ctrl-u"]);
 
 export class List {
   constructor(state, writes, cx) {
@@ -40,6 +40,9 @@ export class List {
     this.asks = new Asks(state, writes, this.handle);
     this.scroll = ScrollHandle.new();
     this.details = ScrollHandle.new();
+    // What the keys and the controls act on: what `shown` gave for the last drawing, or
+    // for a later key that moved the cursor. A reload does not change it.
+    this.drawn = null;
     // The body of the task has selected text.
     this.marked = false;
   }
@@ -55,9 +58,10 @@ export class List {
     return { model, project: projectId(this.state), row: model?.rows?.find(r => r.key === cursor) ?? null };
   }
 
-  // Give `command` the task of `row`, if `ot` can address it.
+  // Give `command` the task of `row`, if `ot` can address it. After a failed read, the
+  // drawing can still be an earlier one.
   act(cx, { row, project }, command) {
-    if (!row) return;
+    if (!row || this.state.reason !== null) return;
     // Else `ot tree` gives the row another key.
     if (row.key === row.id) return command(cx, { ...row, project });
     notify({ title: "Org tasks", body: row.id ? `Another task has the id of "${row.summary}"` : `"${row.summary}" has no id`, level: "info" });
@@ -65,19 +69,23 @@ export class List {
 
   // Follow the cursor, an ended editor and a request for the keyboard.
   sync(cx) {
-    const { state } = this, { cursor, place, seen, editor } = state;
+    const { state } = this, { listed, cursor, place, seen, editor } = state;
     if (state.mode !== "tree") return;
     // The cursor's row shows, and the details of another task start at their top.
-    if (cursor !== seen.cursor || place !== seen.place) {
-      if (place >= 0) this.scroll.scroll_to_item(place);
-      if (cursor !== seen.cursor) this.details.scroll_to_item(0);
-      state.update(cx, { seen: { cursor, place }, ...(cursor === seen.cursor ? {} : { anchor: { y: 0, height: 1 } }) });
+    const other = listed !== seen.listed || cursor !== seen.cursor;
+    if (other || place !== seen.place) {
+      // A list that opens has no rows before its first read.
+      if (listed !== null && place >= 0) this.scroll.scroll_to_item(place);
+      if (other) this.details.scroll_to_item(0);
+      state.update(cx, { seen: { listed, cursor, place }, ...(other ? { anchor: { y: 0, height: 1 } } : {}) });
     }
+    this.asks.sync(cx);
     if (editor) {
-      const typing = focused()?.terminal === editor.address;
-      if (typing && !editor.seen) state.update(cx, { editor: { ...editor, seen: true } });
+      // The editor can lose the keyboard before it ends, such as to the palette.
+      const runs = terminals().some(t => t.address === editor.address);
+      if (runs && !editor.seen) state.update(cx, { editor: { ...editor, seen: true } });
       // The app gives the keyboard to the dialog's frame or to a terminal, not back here.
-      if (!typing && editor.seen) state.update(cx, { editor: null, wantsKeys: true });
+      if (!runs && editor.seen) state.update(cx, { editor: null, wantsKeys: true });
     }
     if (state.wantsKeys) {
       state.update(cx, { wantsKeys: false });
@@ -95,12 +103,11 @@ export class List {
     cx.timer.after(0, () => { if (!this.marked) this.asks.focus(); });
   }
 
-  // `drawn` is on the screen. A reload can have changed the cursor since then; without
-  // one, only an earlier key has.
-  key(cx, e, drawn) {
-    const name = keyName(e), moves = REPEATS.has(name), at = drawn.model === this.state.model ? this.shown() : drawn;
+  // `asked` is the question on the screen.
+  key(cx, e, asked) {
+    const pressed = keyName(e), name = ALIASES[pressed] ?? pressed, moves = REPEATS.has(name), at = this.drawn;
     const act = command => this.act(cx, at, command);
-    if (this.asks.key(cx, name, e.is_held, moves, act) || (e.is_held && !moves)) return;
+    if (this.asks.key(cx, name, e.is_held, moves, act, asked) || (e.is_held && !moves)) return;
     const command = COMMANDS[name], { model, project, row } = at;
     if (KEYS[name]) KEYS[name](this, cx);
     else if (!row && model?.memory && (name === "n" || name === "shift-n")) this.asks.create(cx, { project });
@@ -113,10 +120,10 @@ export class List {
     if (!popover() || command !== "collapse") run(`org-tasks.${command}`);
   }
 
-  // Every change of the cursor or of what is collapsed. It ends a confirmation.
+  // Every change by the user of the cursor or of what is collapsed.
   look(cx, changes) {
-    const { asking } = this.state;
-    this.state.update(cx, { ...changes, asking: asking?.kind === "remove" ? null : asking });
+    this.state.update(cx, changes);
+    this.drawn = this.shown();
   }
 
   goTo(cx, key) {
@@ -150,7 +157,10 @@ export class List {
   }
 
   select(cx, task) {
-    this.writes.add(cx, task, `${task.selected ? "deselect" : "select"} "${task.summary}"`, task.selected ? ["select", "--clear"] : ["select", task.id]);
+    if (!task.selected) return this.change(cx, task, "select");
+    // `ot` takes no task here, so another one can have the selection by now.
+    if (task.project === projectId(this.state) && this.state.model.rows?.some(r => r.id === task.id && r.selected))
+      this.writes.add(cx, task, `deselect "${task.summary}"`, ["select", "--clear"]);
   }
 
   archive(cx, task) {

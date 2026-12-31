@@ -252,33 +252,65 @@ test("a confirmation is for one task and its present subtree", async () => {
     await b.inline(); await ask();
     b.refresh(); await b.settle();
     assert.ok(asks(), "a reload without a change keeps it");
-    const cancels = async (what, f) => {
+    await b.press("escape");
+    const cancels = async (what, f, call = null) => {
       await ask(); await f(); await b.settle();
       assert.ok(!asks(), what);
       await b.press("enter");
-      assert.ok(b.calls().every(c => c.includes("--dry-run")), what);
+      assert.ok(b.calls().every(c => c.includes("--dry-run") || c === call), what);
       broken = false; await b.edit(TASKS);
     };
-    await cancels("a collapse", () => b.click(`toggle-${PARENT}`));
+    await cancels("a collapse", () => b.click(`toggle-${CHILD}`));
     await cancels("a new subtask", () => b.edit(TASKS.replace("**** TODO Deep", heading(4, "TODO", "New", "88888888-8888-4888-8888-888888888888") + "**** TODO Deep")));
     await cancels("a failed reload", () => { broken = true; b.refresh(); });
+    await cancels("the popover", async () => { await (await b.popped()).key("escape"); await b.settle(); b.instance.list.asks.focus(); });
+    await cancels("a hidden widget", async () => { b.block.hidden = true; b.tick(); await b.flush(); await b.inline(); });
+    // A command of any copy, here on another task.
+    await cancels("a new command of the project", async () => {
+      const p = await b.popped();
+      await b.click(`task-${CHILD}`); await b.press("shift-d");
+      assert.ok(asks(), "control");
+      p.instance.list.asks.focus(); await b.press("j", p); await b.press("shift-u", p); await b.press("escape", p);
+      b.instance.list.asks.focus();
+    }, `unpublish ${SECOND}`);
     // The preview comes after the user went on.
     wait = true;
-    for (const key of ["j", "shift-d"]) {
-      await b.click(`task-${CHILD}`); await b.key("shift-d"); await b.key(key); await b.click(`task-${CHILD}`);
-      assert.ok(waiting.length); for (const f of waiting.splice(0)) f();
-      await b.flushQueue();
-      assert.ok(!asks(), `a late preview after ${key}`);
-    }
-    // A new task takes the cursor.
+    await b.click(`task-${CHILD}`); await b.key("shift-d"); await b.key("j"); await b.click(`task-${CHILD}`);
+    waiting.pop()(); await b.flushQueue();
+    assert.ok(!asks(), "a late preview");
+    // No key confirms before the question shows, also when the preview is there.
+    await b.key("shift-d"); await b.key("shift-d");
+    const enter = b.handler("org-tasks-list", "on_key_down");
+    waiting.pop()(); for (let i = 0; i < 20; i++) await null;
+    assert.ok(b.view.asking.text, "control: the preview is there, not drawn");
+    enter({ key: "enter", modifiers: {} }, b.cx); await b.settle();
+    assert.ok(asks());
+    assert.ok(b.calls().every(c => !c.includes("--yes")));
+    await b.press("escape");
+    // The preview waits for the commands before it, and a new task takes the cursor.
     wait = false; slow = true;
     await b.click(`task-${OTHER}`); await b.key("n"); b.typing().type("New"); await b.key("enter");
-    await b.click(`task-${CHILD}`); await b.key("shift-d"); await b.flushQueue();
-    assert.ok(asks(), "control");
+    await b.click(`task-${CHILD}`);
+    const before = b.calls().length;
+    await b.key("shift-d"); await b.flushQueue();
+    assert.ok(b.view.asking && b.calls().length === before);
     slow = false; waiting.pop()(); await b.settle();
-    assert.ok(rows(b).includes("[New]") && !asks());
+    assert.ok(rows(b).includes("[New]") && !b.view.asking);
   }, { selected: CHILD, run: (cwd, _c, args) => broken ? { code: 1, stdout: "", stderr: "no" }
     : (wait && args.includes("--dry-run")) || (slow && args[0] === "create") ? new Promise(r => waiting.push(() => r(otRun(cwd, args)))) : otRun(cwd, args) });
+});
+
+test("the preview of a removal is of the tasks after the unfinished commands", async () => {
+  let finish;
+  await start(async b => {
+    await b.inline(); await b.click(`task-${OTHER}`); await b.key("l");
+    await b.click(`task-${CHILD}`); await b.key("shift-d"); await b.flushQueue();
+    assert.equal(b.calls().length, 1, "the command runs, without a preview");
+    finish(); await b.settle();
+    assert.ok(foot(b).startsWith('Remove "Child": 2 tasks'));
+    await b.press("enter");
+    assert.deepEqual(b.calls().slice(1), ["--dry-run", "--yes"].map(o => `remove ${CHILD} ${o} --prune-blockers`));
+  }, { selected: CHILD, run: (cwd, _c, args) => args[0] === "status" ? new Promise(r => { finish = () => r(otRun(cwd, args)); }) : otRun(cwd, args) });
 });
 
 test("a move chooses a place, and the cursor follows the task", () => start(async b => {
@@ -301,22 +333,37 @@ test("a key and a click act on the task and the project drawn", async () => {
   let root = null;
   await start(async b => {
     await b.inline(); await b.press("j");
-    const press = b.handler("org-tasks-list", "on_key_down"), key = name => press({ key: name, modifiers: {} }, b.cx);
+    let press = b.handler("org-tasks-list", "on_key_down");
+    const key = name => press({ key: name, modifiers: {} }, b.cx);
     writeFileSync(join(b.dir, "TASKS.org"), TASKS.replace(/\*\* TODO Other[^]*(?=\*\* DONE)/, ""));
     await b.reread();
     assert.equal(b.view.cursor, CLOSED, "control: the reload moved the cursor");
     key("s"); await b.settle();
     assert.deepEqual(b.calls(), [`select ${OTHER}`]);
     await b.edit(TASKS);
+    await b.click(`task-${PARENT}`); press = b.handler("org-tasks-list", "on_key_down");
+    key("j"); await b.reread(); key("shift-u"); await b.settle();
+    assert.deepEqual(b.calls().splice(1), [`unpublish ${OTHER}`], "a key that moved the cursor since the drawing counts");
+    await b.click(`task-${CLOSED}`);
     const click = b.handler("org-tasks-select", "on_click"), stale = b.handler("org-tasks-list", "on_key_down");
     root = "/elsewhere"; await b.reread();
     assert.equal(b.view.model.root, root, "control: the same ids in another project");
     stale({ key: "r", modifiers: {} }, b.cx);
     assert.equal(b.view.asking, null, "a question about another project does not open");
     click({}, b.cx); await b.settle();
-    assert.deepEqual(b.calls().slice(1), [`select ${CLOSED}`], "with the root of the drawing");
+    assert.deepEqual(b.calls().slice(2), [`select ${CLOSED}`], "with the root of the drawing");
   }, { run: (cwd, _c, args) => root && args[0] === "tree" ? elsewhere(otRun(cwd, args), cwd, root) : otRun(cwd, args) });
 });
+
+test("Deselect clears only the selection of its own task", () => start(async b => {
+  await b.inline();
+  const click = b.handler("org-tasks-select", "on_click");
+  writeFileSync(join(b.dir, "TASKS.local.org"), `#+SELECTED: ${OTHER}\n`);
+  await b.reread(); click({}, b.cx); await b.settle();
+  assert.deepEqual(b.calls(), []);
+  await b.click(`task-${OTHER}`); await b.click("org-tasks-select"); await b.settle();
+  assert.deepEqual(b.calls(), ["select --clear"], "control");
+}, { selected: PARENT }));
 
 test("a command on a task that ot cannot address says so", () => start(async b => {
   await b.inline();
@@ -326,8 +373,17 @@ test("a command on a task that ot cannot address says so", () => start(async b =
   assert.deepEqual([b.calls().length, b.hcCalls.length, b.view.asking], [0, 0, null]);
 }, { tasks: "* Improvements\n" + heading(2, "TODO", "Parent", PARENT) + "** TODO Other\n" + heading(2, "TODO", "Closed", PARENT) }));
 
-test("a click on a control gives the list the keyboard", () => start(async b => {
+test("a click gives the list the keyboard, or the open prompt, or the text that it selects", () => start(async b => {
   await b.inline();
+  await b.press("r"); const field = b.typing();
+  for (const id of [`task-${OTHER}`, "org-tasks-select"]) { await b.click(id); await b.settle(); assert.equal(b.typing(), field, id); }
+  await b.press("escape");
+  // The text of the body takes the keyboard at the press.
+  const body = b.elements.find(e => e.operations.some(o => o[0] === "on_mouse_up")).operations.find(o => o[0] === "on_mouse_up")[2];
+  for (const text of [null, "deep"]) {
+    b.release(); body({}, b.cx); b.handler(`body-${OTHER}`, "on_selection_change")(text, b.cx); await b.flush();
+    assert.equal(Boolean(b.typing()), text === null, `selected: ${text}`);
+  }
   for (const id of ["org-tasks-select", "org-kanban-pin", `toggle-${PARENT}`]) {
     b.release(); await b.click(id); await b.settle();
     assert.ok(b.typing(), id);
@@ -346,6 +402,18 @@ test("an external edit keeps the cursor on its task, and a gone task keeps the p
   assert.deepEqual(rows(b), ["Parent", "[Closed]"]);
   assert.equal(list.details.y, 0, "another task starts at the top");
 }));
+
+test("the list and the details scroll to the task of a project or a view that opens", async () => {
+  let root = null;
+  await start(async b => {
+    await b.inline(); await b.press("ctrl-d");
+    const { list } = b.instance;
+    root = "/elsewhere"; b.refresh(); await b.settle();
+    assert.equal(list.details.y, 0, "the same task id in another project");
+    await b.press("escape"); list.scroll.revealed = null; await b.inline();
+    assert.equal(list.scroll.revealed, `task-${PARENT}`);
+  }, { run: (cwd, _c, args) => root && args[0] === "tree" ? elsewhere(otRun(cwd, args), cwd, root) : otRun(cwd, args) });
+});
 
 test("the details are beside the list from 900 px at zoom 1", () => start(async b => {
   await b.inline();
@@ -387,7 +455,7 @@ test("a new copy of the widget continues the queue of a closed one", async () =>
 });
 
 test("p edits a new plan from the popover, and the list gets the keyboard back", async () => {
-  let focus = null;
+  let focus = null, running = [];
   await start(async b => {
     const p = await b.popped();
     await b.press("p", p);
@@ -395,13 +463,26 @@ test("p edits a new plan from the popover, and the list gets the keyboard back",
     assert.equal(b.hcCalls[0].slice(-5).join(" "), `edit ${PARENT} --plan --root ${b.dir}`);
     assert.equal(b.overlays.at(-1).layout.content.terminal, "t42");
     assert.ok(p.instance.state.model.rows[0].plan, "control: ot made it");
-    focus = { terminal: "t42", space: "s1" }; b.refocus(); await b.settle();
+    focus = { terminal: "t42", space: "s1" }; running = ["t42"]; b.release(); b.refocus(); await b.settle();
+    focus = { space: "s1" }; b.refocus(); await b.settle();
+    assert.ok(!b.typing(), "the palette over the editor does not end it");
     // The app gives the keyboard to the dialog's frame when the editor ends.
-    b.release(); focus = { space: "s1" };
-    b.refocus(); await b.settle();
+    running = []; b.refocus(); await b.settle();
     assert.ok(b.typing());
     assert.equal(p.instance.state.editor, null);
-  }, { focus: () => focus });
+  }, { focus: () => focus, terminals: () => running });
+});
+
+test("a hidden widget keeps neither the ended commands nor the editor of a new plan", async () => {
+  let finish;
+  await start(async b => {
+    await b.inline(); await b.key("p");
+    b.block.hidden = true; finish(); await b.flushQueue(); b.tick(); await b.flushQueue();
+    assert.deepEqual([b.view.writes, b.button.instance.state.writes].map(w => w.length), [0, 0]);
+    b.block.hidden = false; b.render(); await b.settle();
+    assert.ok(b.view.model.rows[0].plan, "control: ot made it");
+    assert.equal(b.hcCalls.length, 0);
+  }, { run: (cwd, _c, args) => args[0] === "record" ? new Promise(r => { finish = () => r(otRun(cwd, args)); }) : otRun(cwd, args) });
 });
 
 test("the editor of a new plan stays on the project of the plan", async () => {
@@ -498,8 +579,48 @@ test("a project change ends what the list asks", async () => {
     assert.equal(b.view.asking, null, "the same folder finds another project");
     root = null; b.refresh(); await b.settle(); await b.click(`task-${PARENT}`); await b.press("r");
     assert.ok(b.view.asking, "control");
-    b.view.switchTo({ dir: b.dir }); await b.settle();
-    assert.equal(b.view.asking, null);
+    b.release(); root = "/elsewhere"; b.refresh(); await b.settle();
+    assert.deepEqual([b.view.asking, b.typing()], [null, null], "and the keyboard stays where the user is");
     assert.deepEqual(rows(b), ["[Parent]", "Other", "Closed"]);
   }, { run: (cwd, _c, args) => root && args[0] === "tree" ? elsewhere(otRun(cwd, args), cwd, root) : otRun(cwd, args) });
+});
+
+test("the widget keeps its project while the foot row asks something", async () => {
+  let focus = null;
+  await start(async b => {
+    const other = join(b.dir, "other"), poll = async () => { for (let i = 0; i < 3; i++) { b.tick(); await b.settle(); } };
+    mkdirSync(other); writeFileSync(join(other, "TASKS.org"), TASKS);
+    for (const [key, end] of [["r", "enter"], ["m", "escape"]]) {
+      focus = null; await poll(); await b.inline(); if (b.view.mode !== "tree") await b.inline();
+      await b.press(key); if (key === "r") b.typing().type(" 2");
+      focus = { terminal: "t2", space: "s1", cwd: other }; await poll();
+      // The pin does not end it either.
+      for (const pinned of [true, false]) { await b.click("org-kanban-pin"); await poll(); assert.equal(Boolean(b.view.pin), pinned); }
+      assert.deepEqual([b.view.model.root, b.view.asking?.task.id], [b.dir, PARENT], key);
+      await b.press(end); b.tick(); await b.settle();
+      assert.equal(b.view.model.root, other, "then it follows at once");
+    }
+    assert.match(b.file(), /STARTED Parent 2/);
+    assert.deepEqual(b.calls(), [`retitle -- ${PARENT} Parent 2`]);
+  }, { focus: () => focus });
+});
+
+test("a prompt that cannot run its command stays open with its text", async () => {
+  let broken = false, finish;
+  await start(async b => {
+    const stays = async (...keys) => { const n = b.calls().length; for (const key of keys) await b.key(key); await b.flushQueue(); assert.ok(b.view.asking); assert.equal(b.calls().length, n); };
+    await b.inline(); await b.press("r"); b.typing().type(" 2");
+    broken = true; b.refresh(); await b.settle(); await stays("enter");
+    broken = false; b.refresh(); await b.settle();
+    await b.click("org-tasks-select"); await stays("enter");
+    finish(); await b.settle(); await b.press("enter");
+    assert.match(b.file(), /Parent 2/);
+    await b.press("m"); await b.press("j"); await b.click(`task-${PARENT}`); await b.click("org-tasks-select"); await b.click(`task-${OTHER}`); await stays("b");
+    finish(); await b.settle(); await b.press("b");
+    assert.equal(b.calls().at(-1), `move ${PARENT} --before ${OTHER}`);
+    // The drawing from before a failed read.
+    const press = b.handler("org-tasks-list", "on_key_down"), n = b.calls().length;
+    broken = true; await b.reread(); press({ key: "l", modifiers: {} }, b.cx); press({ key: "e", modifiers: {} }, b.cx); await b.settle();
+    assert.deepEqual([b.view.model, b.calls().length, b.hcCalls.length], [null, n, 0]);
+  }, { run: (cwd, _c, args) => broken ? { code: 1, stdout: "", stderr: "no" } : args[0] === "select" ? new Promise(r => { finish = () => r(otRun(cwd, args)); }) : otRun(cwd, args) });
 });

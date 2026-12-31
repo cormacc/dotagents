@@ -26,20 +26,28 @@ export function subtree(rows, key) {
   return JSON.stringify(rows.filter(r => under.has(r.key)));
 }
 
-// The list's state for the rows of a reload, or for `null` after a failed one. What the
-// foot row asks ends with its project, and a confirmation also with a change of what it
-// removes or of the cursor.
-export function adoptRows(state, project, rows) {
-  const { listed, asking } = state, removes = asking?.kind === "remove";
-  if (!rows) return { asking: removes ? null : asking };
-  const next = placeCursor(state, project, rows);
-  const same = !removes || subtree(rows, next.cursor) === asking.subtree;
-  return { ...next, asking: listed === project && same ? asking : null };
+// May the foot row go on asking what it asks? These are all the rules of the design that
+// end a question, except for its own keys.
+export function holds({ asking, listed, left, model, cursor, expanded, writes }) {
+  const { task, kind } = asking;
+  // A view that opens lists its project again, so this ends with the view too.
+  if (listed !== task.project) return false;
+  if (kind !== "remove") return true;
+  // The widget hid, or the popover opened.
+  if (left) return false;
+  // The last read failed, or the widget reads another folder.
+  if (!model?.rows) return false;
+  // The cursor moved, or a task collapsed or expanded.
+  if (cursor !== task.key || JSON.stringify(expanded) !== asking.expanded) return false;
+  // A new command of the project.
+  if (writes.some(r => r.project === task.project && !asking.writes.includes(r))) return false;
+  // A change of what the preview shows.
+  return asking.subtree === null || asking.subtree === subtree(model.rows, task.key);
 }
 
-// The cursor stays on its task, or goes to the task `sought`. When its task is gone, it
-// keeps its place in the list.
-function placeCursor({ listed, cursor, place, expanded, sought }, project, rows) {
+// The list's state for the rows of a reload. The cursor stays on its task, or goes to
+// the task `sought`. When its task is gone, it keeps its place in the list.
+export function placeCursor({ listed, cursor, place, expanded, sought }, project, rows) {
   const same = listed === project, base = same ? expanded : {};
   const row = same ? rows.find(r => r.id && r.id === sought) ?? rows.find(r => r.key === cursor)
     : rows.find(r => r.selected) ?? rows[0];

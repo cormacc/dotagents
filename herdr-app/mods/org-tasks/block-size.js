@@ -4,7 +4,7 @@ import { layout, run, setShared, settings, shared } from "herdr";
 import { heightShare, sameShare, savedShare, shareWeight } from "./board-state.js";
 import { block, blockPx, isExpanded, live, setView, view, windowShape } from "./host.js";
 import { fitHeight } from "./state.js";
-import { ASKED, RELEASED, STALE } from "./store.js";
+import { RELEASED, STALE } from "./store.js";
 
 // Vertical padding around the rows, px at zoom 1.
 export const PAD_Y = 6;
@@ -82,7 +82,7 @@ export class BlockSize {
     const mode = isExpanded() ? view() : "compact";
     // The list starts again each time that it opens.
     if (mode !== this.state.mode)
-      this.state.update(cx, { mode, settled: false, model: null, listed: null, ...STALE, ...RELEASED, ...ASKED });
+      this.state.update(cx, { mode, settled: false, model: null, listed: null, ...STALE, ...RELEASED });
   }
 
   // Keep a dragged height for this window shape, and give the widget the height of
