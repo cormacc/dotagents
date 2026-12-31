@@ -68,7 +68,7 @@ function detailsView(t, { anchor }, list, drawn) {
 }
 
 export function listView(t, state, list, project) {
-  const wide = state.size.width >= WIDE, focused = list.asks.hasKeys();
+  const wide = state.size.width >= WIDE, focused = list.asks.handle.is_focused();
   const rows = list.rows(), drawn = list.shown();
   const listPart = v_flex().id("org-tasks-rows-list").size_full().py(4).overflow_y_scrollbar().mode("hover").track_scroll(list.scroll)
     .children(rows.map(r => rowView(t, state, list, r, drawn.project, focused)))

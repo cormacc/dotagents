@@ -21,7 +21,7 @@ const COMMANDS = {
 
 export class List extends Tasks {
   constructor(state, writes, asks) {
-    super(state, writes, asks, { mode: "tree", keys: KEYS, commands: COMMANDS, repeats: ["j", "k", "ctrl-d", "ctrl-u"] });
+    super(state, writes, asks, { mode: "tree", keys: KEYS, commands: COMMANDS, moves: ["j", "k", "ctrl-d", "ctrl-u"] });
     this.scroll = ScrollHandle.new();
     this.details = ScrollHandle.new();
     // The body of the task has selected text.

@@ -17,7 +17,7 @@ const STATUSES = ["TODO", "STARTED", "WAITING", "DONE", "CANCELLED"];
 // `card` is a card with the `project` that drew it.
 export class Board extends Tasks {
   constructor(state, writes, asks) {
-    super(state, writes, asks, { mode: "board", keys: KEYS, commands: COMMANDS, repeats: ["j", "k", "h", "l"] });
+    super(state, writes, asks, { mode: "board", keys: KEYS, commands: COMMANDS, moves: ["j", "k", "h", "l"] });
     this.scroll = ScrollHandle.new();
     this.scrolls = Object.fromEntries(STATUSES.map(status => [status, ScrollHandle.new()]));
     // The last press became a drag, so its release is no click.
@@ -110,7 +110,7 @@ export class Board extends Tasks {
   // When `ot` refuses, the card is the current one again, unless the user moves first.
   archive(cx, card) {
     if (card.key === this.state.cursor) this.state.update(cx, { sought: card.key });
-    super.archive(cx, card);
+    super.archive(cx, card, cx => this.state.sought === card.key && this.state.update(cx, { sought: null }));
   }
 
   // Move the card `by` columns from the one that the board draws it in.

@@ -249,8 +249,10 @@ export async function app({ props = {}, layout = null, focus, terminals = () => 
       enter(() => focused.operations.find(o => o[0] === "on_key_down")[1](event, cx));
       if (key === "enter" && input === keyboard) enter(() => input.submit?.({}, cx));
       await flush();
-      if (released && !copy.closed) enter(() => frame()?.operations.find(o => o[0] === "on_key_up")?.[1]({ key, modifiers: {} }, cx));
+      // The release goes to what has the keyboard by now, also in another copy.
+      if (released) for (const c of copies) if (!c.closed) c.up({ key, modifiers: {} });
     };
+    copy.up = event => enter(() => frame()?.operations.find(o => o[0] === "on_key_up")?.[1](event, cx));
     // The app draws again only for what the last render read.
     copy.refocus = () => { if (copy.readsFocus) { copy.dirty = true; later(); } };
     copies.push(copy);

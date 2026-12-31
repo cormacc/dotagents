@@ -1,6 +1,7 @@
 // What the task list and the board have in common: the keys, and the commands on the task
 // at the cursor, each one `ot` command. `list.js` and `board.js` add a cursor and keys.
 import { notify, run, terminals } from "herdr";
+import { release, repeats } from "./asks.js";
 import { projectId } from "./board-state.js";
 import { openEditor } from "./editor.js";
 import { popover } from "./host.js";
@@ -21,15 +22,15 @@ const SURPRISE_MS = 500;
 
 export class Tasks {
   // `mode` is the one in which this view shows. `keys` are for the view, `commands` for
-  // the task at the cursor. `repeats` has the keys that only move or scroll.
-  constructor(state, writes, asks, { mode, keys, commands, repeats }) {
+  // the task at the cursor. `moves` has the keys that only move or scroll.
+  constructor(state, writes, asks, { mode, keys, commands, moves }) {
     this.state = state;
     this.writes = writes;
     this.asks = asks;
     this.mode = mode;
     this.keys = keys;
     this.commands = { ...COMMANDS, ...commands };
-    this.repeats = new Set(repeats);
+    this.moves = new Set(moves);
   }
 
   // Give `command` the task of `row`, if `ot` can address it. After a failed read, the
@@ -68,10 +69,10 @@ export class Tasks {
 
   // `asked` is the question on the screen.
   key(cx, e, asked) {
-    const held = this.asks.repeats(e);
+    const held = repeats(e);
     // A palette that closes over an open editor gives the keyboard to the view below.
     if (this.editorRuns()) return;
-    const pressed = keyName(e), name = ALIASES[pressed] ?? pressed, moves = this.repeats.has(name);
+    const pressed = keyName(e), name = ALIASES[pressed] ?? pressed, moves = this.moves.has(name);
     // A held key would run many commands, or confirm what the first one asks.
     if (!moves && (held || (name !== "escape" && Date.now() - this.state.jumped < SURPRISE_MS))) return;
     const at = this.shown(), act = command => this.act(cx, at, command);
@@ -90,6 +91,7 @@ export class Tasks {
       if (command === "open-tree") handOver({ mode: "tree", project: listed, key: cursor });
       closePopover();
     }
+    if (command === "collapse") release({});
     if (!popover() || command !== "collapse") run(`org-tasks.${command}`);
   }
 
@@ -107,8 +109,8 @@ export class Tasks {
       this.writes.add(cx, task, `deselect "${task.summary}"`, ["select", "--clear"]);
   }
 
-  archive(cx, task) {
-    if (task.archivable) this.change(cx, task, "archive", { change: { archive: true } });
+  archive(cx, task, then) {
+    if (task.archivable) this.change(cx, task, "archive", { change: { archive: true }, then });
   }
 
   // `ot` with a command that takes only the task.

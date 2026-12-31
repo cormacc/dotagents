@@ -7,6 +7,24 @@ import { removalText } from "./tree-state.js";
 
 const PLACES = { b: ["--before", "before"], a: ["--after", "after"], i: ["--parent", "inside"] };
 
+// The key that is down in any copy of the mod, and when it was last pressed, ms. A key
+// can change the view, and the next one then gets its repeats.
+let down = { key: null, at: 0 };
+// The longest time between the presses of a held key. Past it, the release went elsewhere.
+const REPEAT_MS = 1000;
+
+// Is this a repeat? On X11 the app does not mark one, but it gives no release before it.
+export function repeats({ key, is_held }) {
+  const now = Date.now(), held = is_held || (key === down.key && now - down.at < REPEAT_MS);
+  down = { key, at: now };
+  return held;
+}
+
+// Without a `key`, for one whose release goes to a terminal.
+export function release({ key = down.key }) {
+  if (key === down.key) down = { key: null, at: 0 };
+}
+
 export class Asks {
   // `handle` has the keyboard while no text is asked.
   constructor(state, writes, handle) {
@@ -15,27 +33,6 @@ export class Asks {
     this.handle = handle;
     // The one text field, because the app keeps each one until the copy closes.
     this.input = null;
-    // The key that is down, as far as this view saw.
-    this.down = null;
-  }
-
-  // On X11 the app does not mark a repeat, but it gives no release before one.
-  repeats({ key, is_held }) {
-    const held = is_held || key === this.down;
-    this.down = key;
-    return held;
-  }
-
-  release({ key }) {
-    if (key === this.down) this.down = null;
-  }
-
-  // Has the view the keyboard, for a drawing? Without it, the release of a key can go
-  // elsewhere, so forget the key.
-  hasKeys() {
-    const focused = this.handle.is_focused();
-    if (!focused) this.down = null;
-    return focused;
   }
 
   focus() {

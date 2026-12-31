@@ -2,6 +2,7 @@
 // title row and the foot row, and the star of the selected task.
 import { div } from "gpui-kit";
 import { Input, h_flex, v_flex } from "gpui-base";
+import { release } from "./asks.js";
 import { recordSize } from "./host.js";
 import { message } from "./state.js";
 import { titleView } from "./title-view.js";
@@ -29,7 +30,7 @@ export function frameView(t, state, view, project, { id, hints, body }) {
     // The app gives this element the keyboard after the handlers of a press.
     .when(asking?.kind === "text", el => el.on_mouse_down("left", (_e, cx) => cx.timer.after(0, () => view.asks.focus())))
     .on_key_down((e, cx) => view.key(cx, e, asking))
-    .on_key_up(e => view.asks.release(e))
+    .on_key_up(e => release(e))
     .child(titleView(t, state, project, command => view.leave(command)))
     .child(text === null ? body : div().flex_1().px(10).text_color(t.muted).child(text))
     .child(footView(t, state, view.asks, hints));

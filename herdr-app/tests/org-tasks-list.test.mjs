@@ -148,7 +148,30 @@ test("Dock and b close the popover and show their view in the widget", () => sta
   assert.ok(b.typing(), "the docked list takes the keyboard");
   await b.press("b", await b.popped());
   assert.deepEqual([Boolean(b.popover()), b.view.mode], [false, "board"]);
+  // The board has the key of the popover's list when it repeats.
+  await b.key("b"); await b.settle();
+  assert.equal(b.view.mode, "tree", "control: a new press");
+  const q = await b.popped(); await q.key("b", false, false); await b.settle();
+  await b.key("b", false, false); await b.settle();
+  assert.equal(b.view.mode, "board", "a repeat");
 }));
+
+test("Dock shows no old rows, and b finds a task that the open board has not read", async () => {
+  let wait = null;
+  await start(async b => {
+    await b.inline(); const p = await b.popped(); await p.click(`task-${OTHER}`);
+    wait = "tree"; await p.click("org-tasks-dock"); await b.flushQueue();
+    assert.deepEqual(rows(b), [], "no click can choose a task that the read then leaves");
+    wait(); await b.settle();
+    assert.equal(rows(b)[1], "[Other]");
+    await b.command("board"); await b.settle();
+    const q = await b.popped();
+    writeFileSync(join(b.dir, "TASKS.org"), TASKS + heading(2, "TODO", "New", "88888888-8888-4888-8888-888888888888"));
+    b.refresh(); b.refresh(); await q.instance.project.load(b.cx); await b.settle();
+    await q.click("task-88888888-8888-4888-8888-888888888888"); await b.press("b", q);
+    assert.equal(b.view.cursor, "88888888-8888-4888-8888-888888888888");
+  }, { run: (cwd, _c, args) => wait === args[0] ? new Promise(r => { wait = () => { wait = null; r(otRun(cwd, args)); }; }) : otRun(cwd, args) });
+});
 
 test("the list and the board have one cursor", () => start(async b => {
   await b.inline(); await b.press("b");

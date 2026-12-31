@@ -625,12 +625,13 @@ test("for half a second after a reload that chose another card, only a move and 
   assert.deepEqual(changes(b), [`archive ${CLOSED}`]);
 }, { tasks: DONES }));
 
-test("a press without a release before it is a repeat, unless the keyboard was elsewhere", () => board(async b => {
+test("a press without a release before it is a repeat, for a second", () => board(async b => {
   await b.click(`card-${ONE}`);
   // X11 gives the presses of a held key without a mark.
   for (let i = 0; i < 3; i++) { await b.key("shift-a", false, false); await b.settle(); }
   assert.deepEqual(changes(b), [`archive ${ONE}`]);
-  b.pass(500); b.unfocus(); b.render(); await b.click(`card-${TWO}`);
+  // The release can go to another window.
+  b.pass(1000); await b.click(`card-${TWO}`);
   await b.keys("shift-a");
   assert.deepEqual(changes(b).slice(1), [`archive ${TWO}`]);
 }, { tasks: DONES }));
@@ -676,6 +677,9 @@ test("after an archive the next card of the column is the current one, at once",
     assert.deepEqual([await archive(), await archive(), await archive()], [more[1], CLOSED, ONE], "the next one, the one before, the first of the board");
     assert.equal(b.calls().filter(c => c.startsWith("archive")).length, 3, "a second quick press archives no unseen card");
     assert.ok(!b.file().includes("DONE"));
+    // An archive that has ended takes no cursor back.
+    writeFileSync(join(b.dir, "TASKS.org"), tasks); b.refresh(); await b.settle();
+    assert.equal(b.current(), ONE);
   }, { tasks, run: (cwd, _command, args) => args[0] === "archive" ? new Promise(r => { finish = () => r(otRun(cwd, args)); }) : otRun(cwd, args) });
 });
 

@@ -68,7 +68,7 @@ function archiveZone(t, over) {
 }
 
 export function boardView(t, state, board, project) {
-  const { drag, size } = state, { columns, project: drawn } = board.shown(), focused = board.asks.hasKeys();
+  const { drag, size } = state, { columns, project: drawn } = board.shown(), focused = board.asks.handle.is_focused();
   const width = columnWidth(size.width, columns.length);
   // The columns are its children, because a scroll handle reveals only those.
   const body = h_flex().id("org-kanban-columns").flex_1().min_h(0).w_full().items_stretch()
