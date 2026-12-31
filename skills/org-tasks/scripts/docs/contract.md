@@ -396,10 +396,10 @@ The kanban board view model. Native hosts render the JSON and keep only presenta
   "selectedId": null,
   "total": 1,
   "columns": [{"status": "TODO", "count": 1,
-               "cards": [{"id": "…", "idPrefix": "9cdc958c", "status": "TODO", "summary": "…",
+               "cards": [{"key": "…", "id": "…", "idPrefix": "9cdc958c", "status": "TODO", "summary": "…",
                           "priority": "A", "tags": ["herdr"],
                           "progress": {"done": 3, "total": 15}, "progressText": "3/15",
-                          "selected": false, "local": false, "blocked": false, "archivable": false}]}],
+                          "selected": false, "local": false, "blocked": false, "plan": false, "archivable": false}]}],
   "files": ["/abs/project/TASKS.org"]
 }
 ```
@@ -412,9 +412,11 @@ The kanban board view model. Native hosts render the JSON and keep only presenta
 | `total` | The number of cards. |
 | `columns` | Always TODO, STARTED, WAITING, DONE and CANCELLED, in that order, also when empty. `count` is the number of `cards`. |
 | `cards` | One for each top-level task in `TASKS.org`, `TASKS.local.org` and the files that they import at file level; archived tasks and subtasks are not cards. Open columns are ordered by priority, A first and unset last, then by file order. Closed columns are ordered by the most recent `CLOSED:` timestamp first. |
+| `cards[].key` | Identity of the card in this result. It is the task's id when no other task has it. Otherwise it is a position, and a command cannot address the task. |
 | `cards[].priority` | The priority letter, or null. |
 | `cards[].progress` / `progressText` | Null without descendants. `total` counts every descendant, including plan tasks from the linked record; `done` counts DONE and CANCELLED. `progressText` is `done/total`. |
 | `cards[].blocked` | True when an open task has an unresolved blocker, by the rule of `ot ready`. |
+| `cards[].plan` | True for a task with a linked change-record. |
 | `cards[].archivable` | True when `ot archive` accepts the task: closed, not local, and with an id that no other task has. |
 
 ### `ot tree`
@@ -429,12 +431,12 @@ The task tree view model, for a task browser that a native host draws. The host 
   "memory": true,
   "selectedId": null,
   "total": 1,
-  "rows": [{"id": "…", "idPrefix": "9cdc958c", "status": "TODO", "summary": "…",
+  "rows": [{"key": "…", "id": "…", "idPrefix": "9cdc958c", "status": "TODO", "summary": "…",
             "priority": "A", "tags": ["herdr"],
             "progress": {"done": 3, "total": 15}, "progressText": "3/15",
-            "selected": false, "local": false, "blocked": false, "archivable": false,
-            "key": "…", "parentKey": null, "depth": 0, "parent": true, "emphasis": false,
-            "removable": false, "plan": true, "issues": 0,
+            "selected": false, "local": false, "blocked": false, "plan": true, "archivable": false,
+            "parentKey": null, "depth": 0, "parent": true, "emphasis": false,
+            "removable": false, "issues": 0,
             "facts": [{"label": "Blocked by", "text": "Another task", "url": "task:…"}],
             "markdown": "Body with **strong** text."}],
   "files": ["/abs/project/TASKS.org"]
@@ -446,11 +448,11 @@ The task tree view model, for a task browser that a native host draws. The host 
 | `title` / `root` / `folder` / `memory` / `selectedId` / `files` | As in [`ot board`](#ot-board), with the title `Tasks :: <folder>`. |
 | `total` | The number of rows. |
 | `rows` | Every task in the order of `ot list`: depth first, subtasks and the tasks of a linked change-record after their parent. A row has the fields of a board card, and those below. |
-| `rows[].key` / `parentKey` | Identity of the row in this result, and of its parent. It is the task's id when no other task has it. Otherwise it is a position, and a command cannot address the task. |
+| `rows[].parentKey` | The `key` of the row's parent, or null. |
 | `rows[].depth` / `parent` | Nesting depth from 0, and true for a row with children. |
 | `rows[].emphasis` | True for the selected task and its descendants. |
 | `rows[].archivable` / `removable` | True when `ot archive`, or `ot remove`, accepts the task. |
-| `rows[].plan` / `issues` | True for a task with a linked change-record; the number of linked issues. |
+| `rows[].issues` | The number of linked issues. |
 | `rows[].facts` | What to show of the task besides its row and body, in order: blockers, plan, issues, dates and source. |
 | `rows[].markdown` | The body as GitHub-Flavored Markdown, after the handoff as a quote, or an empty string. Text of the task is escaped, so it holds no raw HTML. |
 
