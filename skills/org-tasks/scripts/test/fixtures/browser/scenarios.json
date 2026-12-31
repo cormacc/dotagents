@@ -45,17 +45,17 @@
   "columns": [
     {"status": "TODO", "cards": [{"key": "a"}, {"key": "b"}, {"key": "c"}]},
     {"status": "STARTED", "cards": []},
-    {"status": "WAITING", "cards": [{"key": "3", "id": null}, {"key": "e"}]},
-    {"status": "DONE", "cards": [{"key": "f"}]},
+    {"status": "WAITING", "cards": [{"key": "at 3", "id": null}, {"key": "e"}]},
+    {"status": "DONE", "cards": [{"key": "3", "id": "3"}]},
     {"status": "CANCELLED", "cards": []}
   ],
   "board": [
     {"name": "j and k stop at the ends of the column", "card": "b", "keys": ["k", "up", "j", "down", "j", "k"], "cards": ["a", "a", "b", "c", "c", "b"], "near": ["c", "a"]},
-    {"name": "l and h skip an empty column, and stop at the last one with a card", "card": "b", "keys": ["l", "right", "l", "h", "left", "h"], "cards": ["e", "f", "f", "3", "a", "a"], "near": ["b", "c"]},
-    {"name": "a shorter column gives its last card", "card": "c", "keys": ["l"], "cards": ["e"], "near": ["3"]},
+    {"name": "l and h skip an empty column, and stop at the last one with a card", "card": "b", "keys": ["l", "right", "l", "h", "left", "h"], "cards": ["e", "3", "3", "at 3", "a", "a"], "near": ["b", "c"]},
+    {"name": "a shorter column gives its last card", "card": "c", "keys": ["l"], "cards": ["e"], "near": ["at 3"]},
     {"name": "without a current card, a key goes to the first one", "card": null, "keys": ["j"], "cards": ["a"], "near": ["b", "c"]},
     {"name": "L and H name the status beside, without wrapping", "card": "a", "keys": ["H", "L"], "run": [["board/move-card", null], ["board/move-card", "STARTED"]], "cards": ["a", "a"], "near": ["b", "c"]},
-    {"name": "the last column with a card has one status after it", "card": "f", "keys": ["L", "H"], "run": [["board/move-card", "CANCELLED"], ["board/move-card", "WAITING"]], "cards": ["f", "f"], "near": []},
+    {"name": "the last column with a card has one status after it, and a position is no id", "card": "3", "keys": ["L", "H"], "run": [["board/move-card", "CANCELLED"], ["board/move-card", "WAITING"]], "cards": ["3", "3"], "near": []},
     {"name": "the other keys are those of the list, without fold and scroll", "card": "a", "keys": ["enter", "b", " ", "tab", "ctrl+d", "ctrl+u", "shift+right", "A"],
      "run": [["board/toggle"], ["board/toggle"], ["task/cycle-priority", 1], ["task/archive"]], "cards": ["a", "a", "a", "a", "a", "a", "a", "a"], "near": ["b", "c"]}
   ]

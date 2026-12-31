@@ -103,7 +103,8 @@ test("each key runs its ot command on exactly this project, one at a time", () =
   await b.open();
   await b.press("space", "j", "l", "h", ["right", { shift: true }], ["left", { shift: true }]);
   assert.equal(b.calls().length, 1, "the steps wait for each other");
-  await b.press("s", "p", shift("p"));
+  await b.press("s", "e", "p", shift("p"));
+  assert.ok(!b.execCalls.some(c => c[1][0] === "edit"));
   slow.release(); await b.settle();
   assert.deepEqual(b.calls(), ["status --cycle forward -- " + KID, "status --cycle back -- " + KID,
     "priority --cycle forward -- " + KID, "priority --cycle back -- " + KID], "another change of a busy row does nothing");

@@ -15,8 +15,10 @@
   copy that runs it as `:runner`; `:given` is the last number. `:writes` holds the last
   change of each task, by `write-key`, with the `:number` and the `:cmd` of its last
   command and how many are `:left`. `:ended` counts the commands that have ended, and a
-  write has the count at its last end. `:hides` counts how often the widget was hidden, and `:widget-pin` is its pin."
-  {:queue [] :given 0 :writes {} :ended 0 :hides 0 :widget-pin nil})
+  write has the count at its last end. `:hides` counts how often the widget was hidden, and `:widget-pin` is its pin.
+  `:docked` has the `{:project :id}` of the cursor of a popover that gives way to the
+  widget."
+  {:queue [] :given 0 :writes {} :ended 0 :hides 0 :widget-pin nil :docked nil})
 
 (def ^:private remembered
   "How many ends back a write is kept. Each copy hears of an end within a second, and

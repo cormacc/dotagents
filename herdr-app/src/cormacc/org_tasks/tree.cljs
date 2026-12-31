@@ -54,6 +54,8 @@
                 (when (and (some? show-cursor) (some? id))
                   (if (= "board" mode) [:board/show-card show-cursor] [:rows/show cursor show-cursor]))
                 (when (or show-details another) [:details/show])
+                ;; A prompt that has just closed had the keyboard.
+                (when (and wants-keyboard (not prompting)) [:key/forget])
                 (cond
                   (and open (not prompting)) [:prompt/open (:input new-task)]
                   (and open wants-keyboard) [:prompt/focus]
@@ -164,9 +166,8 @@
       :else [action])))
 
 ;; A read can bring other data before the next draw, so the view gives each event what
-;; it was drawn with: the `:project`; for a click the `:id` of its task, if it has one,
-;; and for a key `:lost`, how often a read had moved the cursor to another task; and the
-;; `:selected` task, which decides what `:task/select` does.
+;; it was drawn with: the `:project`; for a click the `:id` of its task, if it has one; and
+;; the `:selected` task, which decides what `:task/select` does.
 
 (defn- on-tasks [{:keys [selected-id]} {:keys [selected]} actions]
   (for [action actions
@@ -180,7 +181,7 @@
     (if (nil? id)
       actions
       (when-some [index (browser/task-index-by-id visible-tasks id)]
-        (into [[:state/merge {:cursor index}]] (on-tasks state drawn actions))))))
+        (into [[:state/merge {:cursor index :away nil}]] (on-tasks state drawn actions))))))
 
 (defn- key-actions [{:keys [mode new-task move-task remove-confirmation] :as state} key asks]
   (let [actions (when-not (m/message state)
@@ -202,21 +203,27 @@
                   (when (some #(kind? :moving %) actions) actions))
       :else actions)))
 
+(def ^:private surprise
+  "How long, in ms, the keys do nothing after something other than the user has given the
+  cursor another task: the user pressed them for the task before." 500)
+
 (defn- press-key
-  "The cursor can have moved since the draw by an earlier key. But when a read has
-  changed the project or the task at the cursor, the key does nothing, except Esc. No
-  key acts under an open editor: a palette that closes over it gives the keyboard to
-  the list."
-  [{:keys [new-task lost editor host] :as state} {:keys [project asks] :as drawn} key held]
+  "The project can have changed since the draw. A move, a scroll and Esc need no certain
+  task. No key acts under an open editor: a palette that closes over it gives the keyboard
+  to the list."
+  [{:keys [new-task surprised-at editor host] :as state} {:keys [project asks] :as drawn} key held]
   (when-let [actions (when-not (and editor (contains? (:terminals host) (:terminal editor)))
                        (key-actions state key asks))]
     ;; A selected text in the details can have the keyboard.
     (into [[:event/stop] [:keyboard/take]]
-          (cond
-            (and held (not-any? #(kind? :repeats %) actions)) []
-            (or new-task (= "escape" key)) actions
-            (or (not= project (m/project-id state)) (not= lost (:lost drawn))) []
-            :else (on-tasks state drawn actions)))))
+          (let [moves (some #(kind? :repeats %) actions)
+                ;; The clock can go back.
+                surprised (< -1 (- (:now host) surprised-at) surprise)]
+            (cond
+              (and held (not moves)) []
+              (or new-task (= "escape" key)) actions
+              (or (not= project (m/project-id state)) (and surprised (not moves))) []
+              :else (on-tasks state drawn actions))))))
 
 (def registry
   (merge browser/actions

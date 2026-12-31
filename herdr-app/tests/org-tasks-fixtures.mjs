@@ -214,6 +214,9 @@ export async function app({ props = {}, button = false, layout = null, focus, pa
     },
   };
   const context = vm.createContext({ console, Promise, Set, String, performance, decodeURIComponent, window: { viewport_size: () => viewport } });
+  let late = 0;
+  const began = Date.now();
+  vm.runInContext("Date", context).now = () => began + late;
   const mod = new vm.SourceTextModule(BUNDLE, { context });
   await mod.link(name => new vm.SyntheticModule(Object.keys(exports[name]), function () {
     for (const [key, value] of Object.entries(exports[name])) this.setExport(key, value);
@@ -314,8 +317,9 @@ export async function app({ props = {}, button = false, layout = null, focus, pa
   const [tick, poll, refresh] = [1000, 5000, 30000].map(ms => () => fire(ms));
   const command = async c => { dispatch(c); for (let i = 0; i < 4; i++) await flush(); frame(); };
   // A key goes up from the element that has the keyboard. Without one, the terminal
-  // has it.
-  const key = async (k, { held = false, ...modifiers } = {}) => {
+  // has it. So does its release, which can find the keyboard elsewhere; without UP, the
+  // user holds the key.
+  const key = async (k, { held = false, up = true, ...modifiers } = {}) => {
     frame();
     for (const copy of copies) {
       if (!copy.live()) continue;
@@ -329,10 +333,19 @@ export async function app({ props = {}, button = false, layout = null, focus, pa
       // An Input lets Enter through, and its own event comes after the key event.
       prompt?.handlers.submit();
       for (let i = 0; i < 3; i++) await flush();
+      if (up) release(k, modifiers);
       return;
     }
     typed.push(k);
   };
+  const release = (k, modifiers = {}) => {
+    frame();
+    for (const items of copies.filter(c => c.live()).map(c => c.outer.shown.flat()))
+      if (keyboard && items.some(e => e.operations.some(o => (o[0] === "track_focus" || o[0] === "state") && o[1] === keyboard)))
+        items.flatMap(e => e.operations).find(o => o[0] === "on_key_up")?.[1]({ key: k, modifiers }, cx);
+  };
+  // The clock of the mod goes on by MS.
+  const wait = ms => { late += ms; };
   const input = () => (assert.ok(keyboard instanceof Input, "a prompt has the keyboard"), keyboard);
   // Something else takes the keyboard: the terminal of a pane, or a palette.
   const blur = async () => { terminal = null; keyboard = null; frame(); await flush(); };
@@ -342,7 +355,7 @@ export async function app({ props = {}, button = false, layout = null, focus, pa
   const hold = () => { held = []; return () => { const runs = held; held = null; for (const run of runs) run(); }; };
   const setScrolled = x => { scrolled = x; };
   const setViewport = v => { viewport = v; };
-  return { sharedState, setViewport, setScrolled, view, render, settle, tick, poll, refresh, command, click, event, element: find, popover, key, typed, input, blur, endTerminal,
+  return { sharedState, setViewport, setScrolled, view, render, settle, tick, poll, refresh, command, click, event, element: find, popover, key, release, wait, typed, input, blur, endTerminal,
            closeOverlay: close, closeCopy, frame, copies, urls, shown, flush, cx, overlays, notes, hcCalls, execCalls, runs, watched, watches, cancels, timers, entities, hold, setVisible, elements: drawnElements };
 }
 

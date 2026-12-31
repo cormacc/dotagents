@@ -13,9 +13,10 @@ async function board(f, { cards = CARDS, kids = [], open = "board", selected = n
   const s = { cards, kids, selected, error: false, refuse: false, gate: null }, writes = [], layout = layoutWith(false, size);
   const change = (id, more) => { s.cards = s.cards.map(c => c.id === id ? { ...c, ...more, archivable: (more.status ?? c.status) === "DONE" } : c); };
   const run = async (_dir, _command, args) => {
+    if (s.still) await new Promise(() => {});
     if (args[0] === "edit") return compact("/a", { opened: false });
     if (/^(tree|board|compact)$/.test(args[0])) return s.error ? { code: 1, stdout: "", stderr: "bad" } : compact("/a", {
-      selectedId: s.selected,
+      selectedId: s.selected, selectedCard: s.kids.find(k => k.id === s.selected)?.parentKey ?? s.selected,
       columns: STATUSES.map(status => ({ status, cards: s.cards.filter(c => c.status === status).map(c => ({ ...c, selected: c.id === s.selected })) })),
       rows: s.cards.flatMap(c => [{ ...c, depth: 0, facts: [], parent: s.kids.some(k => k.parentKey === c.key) }, ...s.kids.filter(k => k.parentKey === c.key)]) });
     const words = args.slice(args.lastIndexOf("--") + 1);
@@ -76,7 +77,13 @@ test("the list and the board have one cursor", async () => {
     assert.deepEqual([b.view.mode, b.current(), b.typed], ["tree", "c", []]);
     assert.equal(b.view["visible-tasks"].length, 8, "what was expanded still is");
   }, { kids: [KID], open: "tree", selected: "w" });
-  await board(async b => assert.equal(b.current(), "w", "the board starts at the selection"), { selected: "w" });
+  await board(async b => assert.equal(b.current(), "b", "the board starts at the card of the selection"), { kids: [KID], selected: "kid" });
+  await board(async b => {
+    await b.open("select"); await b.press("j", "enter", "j", "b");
+    assert.deepEqual(b.marked(), ["card-b"], "that of the popover, in a widget that has none");
+    await b.press("j", "j"); await b.open("select"); await b.press("j"); b.s.still = true; await b.press("b");
+    assert.deepEqual(b.marked(), ["card-b"], "and in an open board, before a read");
+  }, { kids: [KID], open: null });
   await board(async b => {
     b.element("body-a").operations.find(o => o[0] === "on_selection_change")[1]({ text: "body" }, b.cx);
     await b.open("board"); await b.blur(); await b.click("card-b"); await b.settle(); await b.press("k");
@@ -97,16 +104,6 @@ test("a read keeps the current card, and goes to the next one, the one before or
   assert.equal(b.current(), "c", "the first of the board");
 }));
 
-test("a key does not act on a card that a read has made the current one", () => board(async b => {
-  await b.press("l", "l");
-  const press = b.element("org-kanban").operations.find(o => o[0] === "on_key_down")[1];
-  b.s.cards = CARDS.filter(c => c.id !== "x"); b.refresh();
-  const draw = b.late(); await new Promise(r => setTimeout(r, 5));
-  assert.equal(b.current(), "y", "control: the read has ended");
-  press({ key: "a", key_char: "A", modifiers: {} }, b.cx); draw(); await b.settle();
-  assert.deepEqual(b.writes, []);
-}));
-
 test("two quick steps count from where the first one puts the card", () => board(async b => {
   const go = b.hold(), draw = b.late();
   await b.key("l", { shift: true }); await b.key("l", { shift: true }); draw(); await b.settle();
@@ -117,21 +114,30 @@ test("two quick steps count from where the first one puts the card", () => board
   assert.deepEqual([b.writes[1], b.current()], ["status --new-status WAITING -- a", "a"]);
 }));
 
-test("an archived card gives its place at once, by key and by mouse, and a refusal brings it back", () => board(async b => {
+test("an archived card gives its place at once, by key and by mouse, and the next one waits", () => board(async b => {
   await b.press("l", "l", "j");
   let go = b.hold();
-  const press = b.element("org-kanban").operations.find(o => o[0] === "on_key_down")[1];
-  await b.press(shift("a"));
-  press({ key: "a", key_char: "A", modifiers: { shift: true } }, b.cx); await b.settle(); // the app has not painted yet
+  await b.press(shift("a"), shift("a"));
   assert.deepEqual([b.current(), b.column("DONE"), b.writes], ["z", ["x", "z"], ["archive y"]]);
-  await go();
+  await go(); b.wait(500);
   await b.press(shift("a"));
   assert.equal(b.current(), "x", "at the end of the column");
-  b.s.refuse = true; go = b.hold();
+  go = b.hold();
   await b.event("card-x", "on_hover", true); await b.click("archive-x"); await b.settle();
   assert.equal(b.current(), "a", "the column is empty");
   await go();
-  assert.deepEqual([b.column("DONE"), b.notes.length], [["x"], 1]);
+  assert.deepEqual(b.writes, ["archive y", "archive z", "archive x"]);
+}));
+
+test("a refused archive gives the card back the cursor, unless the user has moved", () => board(async b => {
+  const refused = async (...moves) => {
+    const go = b.hold();
+    await b.press(shift("a")); await b.read(); await b.press(...moves); await go(); b.wait(500);
+    return b.current();
+  };
+  b.s.refuse = true; await b.press("l", "l", "j");
+  assert.deepEqual([await refused(), b.column("DONE"), b.notes.length], ["y", ["x", "y", "z"], 1]);
+  assert.equal(await refused("k", "j"), "z");
 }));
 
 test("the board scrolls to the current card when it changes or moves, but not back after the user", () => board(async b => {
@@ -146,6 +152,7 @@ test("the board scrolls to the current card when it changes or moves, but not ba
   assert.equal(asked(done).at(-1), 3, "and `ot` puts it last");
   const before = b.shown.length;
   todo.y += 50; await b.read(); await b.read({ cards: b.s.cards.toReversed() });
+  await b.read({ error: true }); await b.read({ error: false });
   assert.equal(b.shown.length, before);
   await b.press("j");
   assert.equal(asked(done).at(-1), 1);
@@ -163,6 +170,15 @@ test("a click makes a card the current one, a drag does not, and both give the b
   await b.press("k", "j"); assert.deepEqual([b.current(), b.typed], ["z", []], "a drag that ends outside the board");
   await b.blur(); await b.event("card-a", "on_hover", true); await b.click("select-a"); await b.settle();
   await b.press("k"); assert.deepEqual([b.current(), b.typed], ["y", []]);
+}));
+
+test("a step by key waits for a drag of the same card", () => board(async b => {
+  const go = b.hold();
+  await b.event("org-kanban", "on_size_change", { width: 1000, height: 600 });
+  await b.click("card-a", { to: 250, outside: true }); await b.settle(); await b.press(shift("l"));
+  assert.deepEqual(b.column("WAITING"), ["a", "w"]);
+  await go();
+  assert.deepEqual(b.writes, ["status a STARTED", "status --new-status WAITING -- a"]);
 }));
 
 test("a prompt on the board keeps its card, and a new task is the current card", () => board(async b => {
@@ -189,8 +205,8 @@ test("the board has the keyboard after the editor of a new plan, and no key acts
 
 test("a card that ot cannot name says so, and the keys still leave it", () => board(async b => {
   await b.press(shift("l"), "s", "e", "j");
-  assert.deepEqual([b.writes, b.notes.filter(n => /this one has none/.test(n.body)).length, b.current()], [[], 3, "b"]);
-}, { cards: [card(null, "TODO", { key: "0", summary: "Card 0" }), card("b", "TODO")] }));
+  assert.deepEqual([b.writes, b.notes.filter(n => /this one has none/.test(n.body)).length, b.marked()], [[], 3, ["card-0"]]);
+}, { cards: [card(null, "TODO", { key: "at 0", summary: "Card at 0" }), card("0", "TODO")] }));
 
 test("a board without cards takes the first task", () => board(async b => {
   await b.press("j", "l", shift("l"), "s", "n"); b.input().set_value("First"); await b.press("enter");

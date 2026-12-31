@@ -294,6 +294,13 @@
 (defn row [{:keys [tasks]} id]
   (first (filter #(= id (:id %)) tasks)))
 
+(defn top-id
+  "The id of the top-level task that has the task ID, or is it."
+  [state id]
+  (if-some [up (:parentId (row state id))]
+    (recur state up)
+    id))
+
 (defn refusal
   "Why no command can run, on the task ID if there is one, or nil."
   [state id]

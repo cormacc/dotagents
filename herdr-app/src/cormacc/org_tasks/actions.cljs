@@ -70,7 +70,7 @@
 (defn- list-state
   "The list, or the cards of the board, for what was just read. The first one of a project
   opens at the selected task."
-  [{:keys [mode tree-project reveal cursor lost show-cursor] :as state} {:keys [model] :as read}]
+  [{:keys [mode tree-project reveal cursor surprised-at opens show-cursor host] :as state} {:keys [model] :as read}]
   (let [after (merge state read)]
     (cond
       (= "compact" mode) nil
@@ -81,20 +81,26 @@
         (merge none (foot/kept state (merge after none))))
       :else
       (let [project (m/project-id after)
+            id (browser/cursor-id state)
             ;; Without a cursor, there is nothing to stay on.
-            same (and (= project tree-project) (some? (browser/cursor-id state)))
-            target (when (= project (:project reveal)) (:id reveal))
-            rows (m/rows (:rows model))
-            opened (cond
-                     (and same (= "board" mode)) (board/with-cards after target)
-                     (= "board" mode) (board/open-cards after)
-                     same (browser/reload-tasks state rows (:selectedId model) target)
-                     :else (browser/open-tasks state rows (:selectedId model)))
-            list (merge (select-keys opened [:tasks :selected-id :visible-tasks :expanded :cursor :columns])
-                        {:tree-project project :reveal nil
-                         :lost (if (= (browser/cursor-id state) (browser/cursor-id opened)) lost (inc lost))
+            same (and (= project tree-project) (some? id))
+            revealed (when (= project (:project reveal)) (:id reveal))
+            before (merge after (when-not same {:visible-tasks [] :expanded #{} :cursor 0 :away nil}))
+            board (= "board" mode)
+            rows (if board (board/rows after) (m/rows (:rows model)))
+            target (first (filter #(m/row {:tasks rows} %)
+                                  [revealed
+                                   (when-not same (get model (if board :selectedCard :selectedId)))]))
+            opened (if board
+                     (board/with-cards before target)
+                     (browser/reload-tasks before rows (:selectedId model) target))
+            now-id (browser/cursor-id opened)
+            other (or (not= project tree-project) (not= id now-id))
+            list (merge (select-keys opened [:tasks :selected-id :visible-tasks :expanded :cursor :columns :away])
+                        {:tree-project project :reveal nil :opens false
+                         :surprised-at (if (and other (not opens) (not= now-id revealed)) (:now host) surprised-at)
                          :show-cursor (cond
-                                        (or (nil? (:model state)) (not same) target (:show-cursor opened)) true
+                                        (or opens target (not same) (and board other)) true
                                         (some? show-cursor) show-cursor
                                         :else cursor)})]
         (merge list (foot/kept state (merge after list)))))))
@@ -212,9 +218,23 @@
         (open-popover state (:root model) machine)))))
 
 (defn dock
-  "Show VIEW in the widget instead of the popover."
-  [_ view]
-  [[:popover/close] [:view/open view]])
+  "Show VIEW in the widget instead of the popover, with the cursor of the popover."
+  [state view]
+  (let [id (browser/cursor-id state)]
+    [[:shared/merge {:docked {:project (m/project-id state)
+                              :id (if (= "board" view) (m/top-id state id) id)}}]
+     [:popover/close]
+     [:view/open view]]))
+
+(defn focus-widget
+  "The widget takes the keyboard, and the cursor of a popover that `dock` closed."
+  [{:keys [docked tree-project] :as state}]
+  (let [{:keys [project id]} docked]
+    (into [[:shared/merge {:docked nil}] [:state/merge {:wants-keyboard true}]]
+          (cond
+            (nil? id) nil
+            (and (= project tree-project) (m/row state id)) [[:tree/reveal-task id]]
+            :else [[:state/merge {:reveal docked}] [:project/load-idle]]))))
 
 ;; Block size and mode
 
@@ -284,7 +304,7 @@
 (defn adopt-size
   "Follow the size that the layout has for the block, which a click, a key, a drag of
   the border or a restart sets."
-  [{:keys [px settled host] :as state}]
+  [{:keys [px settled host visible-tasks] :as state}]
   (let [{:keys [layout block]} host
         now (mode state)
         layout-px (-> (core/find-node layout block) :size :px)]
@@ -293,7 +313,13 @@
       ;; Each mode has its own `ot` command, so the model of the other one goes.
       [[:state/merge (merge (foot/kept state (assoc state :mode now))
                             {:mode now :settled false :drag nil :hovered nil
-                             :busy nil :model nil :missed true :text-selected false})]]
+                             :busy nil :model nil :missed true :text-selected false
+                             :opens true :away nil}
+                            ;; The board has only top-level tasks.
+                            (when (= "board" now)
+                              {:cursor (or (browser/task-index-by-id
+                                            visible-tasks (m/top-id state (browser/cursor-id state)))
+                                           0)}))]]
 
       (or (not= "compact" now) (nil? px) (nil? layout-px)) nil
       ;; Until the layout has the last fit, another size is only an old one.
@@ -378,7 +404,7 @@
          (or (nil? card) (nil? to)) nil
          (= to m/archive) [:card/archive card]
          (not= to status) [:card/write card (str "move \"" (:summary card) "\" to " to)
-                           ["status" (:id card) to] {:status to}])))))
+                           ["status" (:id card) to] {:status to :queues true}])))))
 
 (defn select-card [_ {:keys [id summary] :as card}]
   [[:card/write card (str "select \"" summary "\"") ["select" id] {}]])
@@ -406,6 +432,7 @@
    :popover/toggle-hidden toggle-hidden-popover
    :popover/found found
    :popover/dock dock
+   :view/focus focus-widget
    :view/open open-view
    :view/collapse collapse
    :view/toggle toggle-view

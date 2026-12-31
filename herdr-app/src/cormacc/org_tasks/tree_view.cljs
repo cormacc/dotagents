@@ -146,12 +146,12 @@
 
 (defn events
   "The events of the view of the list or the board."
-  [{:keys [selected-id lost remove-confirmation] :as state}]
+  [{:keys [selected-id remove-confirmation] :as state}]
   {:size-change [[:board/size [:event/size]]]
    ;; Not `:keyboard/take`: after a press, the app gives the keyboard to its window. A
    ;; selection of text ends in a click too.
    :click [[:state/merge {:wants-keyboard true}]]
-   :key-down [[:tree/key {:project (m/project-id state) :lost lost :selected selected-id
+   :key-down [[:tree/key {:project (m/project-id state) :selected selected-id
                           :asks (when (:task-id remove-confirmation) (:number remove-confirmation))}
                [:event/key] [:event/held]]]})
 

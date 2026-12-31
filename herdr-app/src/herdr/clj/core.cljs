@@ -66,7 +66,7 @@
   "What the app says now, for the actions."
   []
   {:focus (focused) :panes (panes) :spaces (spaces) :layout (layout)
-   :zoom (zoom) :visible (visible) :shape (shape)})
+   :zoom (zoom) :visible (visible) :shape (shape) :now (js/Date.now)})
 
 (defn environment
   "What the app says that a view depends on."
@@ -173,10 +173,17 @@
   (doseq [[k v] (js/Object.entries attrs)] (call el k v))
   el)
 
+;; The key that is down. On X11 the app gives a held key as presses without a release and
+;; without `is_held`.
+(def ^:private pressed (atom nil))
+
 (def ^:private listeners
   {"click" (fn [^js el f] (.on_click el f))
    "hover" (fn [^js el f] (.on_hover el f))
-   "key-down" (fn [^js el f] (.on_key_down el f))
+   "key-down" (fn [^js el f]
+                (-> el
+                    (.on_key_down (fn [^js e cx] (f e cx) (reset! pressed (.-key e))))
+                    (.on_key_up (fn [^js e _] (when (= (.-key e) @pressed) (reset! pressed nil))))))
    "link-click" (fn [^js el f] (.on_link_click el f))
    "selection-change" (fn [^js el f] (.on_selection_change el f))
    "mouse-down" (fn [^js el f] (.on_mouse_down el "left" f))
@@ -351,6 +358,9 @@
    :host/notify (fn [_ _ toast] (notify toast))
    ;; The app opens http and https only.
    :host/open-url (fn [ctx _ url] (.open_url ^js (-> ctx :dispatch-data :cx) url))
+   ;; For a view that gets the keyboard: the release of the last key can have gone to
+   ;; another one.
+   :key/forget (fn [_ _] (reset! pressed nil))
    :event/stop (fn [ctx _] (.stop_propagation ^js (-> ctx :dispatch-data :cx)))})
 
 (defn- point [^js p] {:x (.-x p) :y (.-y p)})
@@ -379,7 +389,7 @@
 (def ^:private placeholders
   {:event/key (fn [{:keys [event]}] (key-pattern event))
    ;; The key repeats because the user holds it.
-   :event/held (fn [{:keys [event]}] (boolean (.-is_held ^js event)))
+   :event/held (fn [{:keys [event]}] (or (boolean (.-is_held ^js event)) (= (.-key ^js event) @pressed)))
    :event/value (fn [{:keys [event]}] event)
    :event/size (fn [{:keys [event]}] {:width (.-width ^js event) :height (.-height ^js event)})
    :event/height (fn [{:keys [event]}] (.-height ^js event))

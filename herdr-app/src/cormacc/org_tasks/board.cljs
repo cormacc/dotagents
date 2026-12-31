@@ -10,42 +10,40 @@
 (defn- cards [columns]
   (m/rows (mapcat :cards columns)))
 
-(defn open-cards
-  "STATE with the cards of its board on first sight of the project."
-  [{:keys [model] :as state}]
-  (let [columns (m/columns state)]
-    (assoc (browser/open-tasks state (cards columns) (:selectedId model)) :columns columns)))
+(defn rows "The cards of the board as it is now." [state]
+  (cards (m/columns state)))
 
 (defn with-cards
   "STATE with the cards of its board as they are now. The current one is the first that is
-  there of: the card TARGET, the top-level task of the cursor, the cards near it when the
-  board was last drawn, and the first card."
-  [{:keys [model tasks] drawn :columns :as state} target]
+  there of: the card TARGET, the one that an unfinished archive took from the cursor, the
+  card of the cursor, those near it when the board was last drawn, and the first card."
+  [{:keys [model away] drawn :columns :as state} target]
   (let [columns (m/columns state)
         rows (cards columns)
         id (browser/cursor-id state)
-        above (conj (browser/ancestor-ids tasks id) id)
-        top (:id (first (filter #(and (nil? (:parentId %)) (contains? above (:id %))) tasks)))
         near (map :key (browser/cards-near drawn id))
-        current (first (filter #(m/row {:tasks rows} %) (concat [target top] near (map :id rows))))]
+        current (first (filter #(m/row {:tasks rows} %) (concat [target away id] near (map :id rows))))
+        left (if (= current id) away id)]
     (assoc (browser/reload-tasks state rows (:selectedId model) current)
            :columns columns
-           :show-cursor (when (not= current id) true))))
+           :away (when (:archive (m/write-of state left)) left))))
 
 (defn- follow
-  "After a command of any copy, before `ot` confirms it: an archived card is gone at once."
-  [{:keys [mode model columns lost] :as state}]
+  "After a command of any copy, before `ot` confirms it: an archived card is gone at once,
+  and comes back when `ot` refuses."
+  [{:keys [mode model columns host] :as state}]
   (when (and (= "board" mode) (:memory model) (not= columns (m/columns state)))
-    (let [{:keys [show-cursor] :as after} (with-cards state nil)]
+    (let [after (with-cards state nil)]
       [[:state/merge (with-meta
-                       (merge (select-keys after [:columns :tasks :visible-tasks :cursor])
-                              (when show-cursor {:show-cursor true :lost (inc lost)}))
+                       (merge (select-keys after [:columns :tasks :visible-tasks :cursor :away])
+                              (when (not= (browser/cursor-id state) (browser/cursor-id after))
+                                {:show-cursor true :surprised-at (:now host)}))
                        {:nexus/skip-interpolation true})]])))
 
 (defn- to-card [find-card]
   (fn [{:keys [visible-tasks] :as state} delta]
     (when-let [card (find-card (m/columns state) (browser/cursor-id state) delta)]
-      [[:state/merge {:cursor (browser/task-index-by-id visible-tasks (:key card))}]
+      [[:state/merge {:cursor (browser/task-index-by-id visible-tasks (:key card)) :away nil}]
        [:tree/scroll-to-cursor]])))
 
 (defn- move-card [state delta]

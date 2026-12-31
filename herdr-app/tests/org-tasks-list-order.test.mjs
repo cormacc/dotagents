@@ -54,7 +54,7 @@ async function list(f, { hidden = false, remote = false, rows = TASKS, open = tr
   if (open) { await a.command("tree"); await b.settle(); assert.ok(a.element("org-tree"), "control: the list is open"); }
   await f(b);
 }
-const D = ["d", { shift: true }], held = k => [k, { held: true }];
+const D = ["d", { shift: true }], held = k => [k, { held: true }], down = k => [k, { up: false }];
 const typed = (key, more = {}) => ({ key, key_char: key.length === 1 ? key : undefined, modifiers: {}, ...more });
 const removes = b => b.writes.filter(w => w.startsWith("remove --yes"));
 
@@ -64,6 +64,15 @@ test("a held key moves, but changes nothing", () => list(async b => {
   assert.match(b.foot(), /^Remove "B"/, "control: the question is there");
   await b.press("escape", held("l"), held("s"), held("j"));
   assert.deepEqual([b.cursor(), b.writes.length], ["C", 1]);
+}));
+
+test("on X11 a press without a release is a held key, but not after the keyboard was elsewhere", () => list(async b => {
+  await b.press(down("s"), down("s"), down("j"), down("j"));
+  assert.deepEqual([b.writes.length, b.cursor()], [1, "C"]);
+  const editors = () => b.hcCalls.length;
+  await b.press("k", "j", down("e")); assert.equal(editors(), 1);
+  await b.endTerminal(); await b.settle(); await b.press("e");
+  assert.equal(editors(), 2);
 }));
 
 test("a removal is of the subtree that its impact is of", () => list(async b => {
@@ -170,7 +179,7 @@ test("a click and a key act on the project that the view shows", () => list(asyn
     act(event); draw(); await b.settle();
     assert.deepEqual(b.writes, []);
   }
-  await b.press("s");
+  b.release("s"); b.wait(500); await b.press("s");
   assert.deepEqual(b.writes, ["select --clear --root /b --"], "control: and then on the new one");
 }));
 
@@ -180,10 +189,11 @@ test("a key does not act on a task that a read has put under the cursor", () => 
     b.s.rows = rows; b.refresh();
     const draw = b.late(); await new Promise(r => setTimeout(r, 5));
     assert.equal(b.cursor(), rows[0].id, "control: the read has ended");
-    press(typed("A")); press(typed("n")); draw(); await b.settle();
-    assert.deepEqual([b.writes, b.view["new-task"]], [[], null]);
+    press(typed("A")); draw(); await b.settle();
+    b.wait(490); await b.press("n");
+    assert.deepEqual([b.writes, b.view["new-task"]], [[], null], "nor for half a second");
   }
-  await b.press(["a", { shift: true }]);
+  b.wait(10); await b.press(["a", { shift: true }]);
   assert.deepEqual(b.writes, ["archive Y --root /a"], "control");
 }, { rows: [] }));
 
@@ -243,7 +253,7 @@ test("the end of the copy that runs a command does not stop the queue", () => li
 
 test("each command of a copy that ends is accounted for once", () => list(async b => {
   const go = b.hold();
-  await b.press("l", "l"); b.s.root = "/b"; await b.go("/b", "next"); await b.press("j", "l", "l");
+  await b.press("l", "l"); b.s.root = "/b"; await b.go("/b", "next"); b.wait(500); await b.press("j", "l", "l");
   const { runner } = b.view.queue[0];
   b.closeCopy(b.copies.find(c => c.instance.copy === runner)); await go();
   const left = b.copies.find(c => c.props.part === "button").instance.state;
@@ -366,7 +376,7 @@ test("the widget does not follow the focus while the foot row asks something", (
     b.s.root = "/b"; b.tick(); await b.settle();
     assert.equal(b.view.dir, "/b", "and then it follows");
     b.s.root = "/a"; await b.go("/a", "p");
-    await b.click("task-B"); await b.settle();
+    await b.click("task-B"); await b.settle(); b.wait(500);
   }
 }));
 

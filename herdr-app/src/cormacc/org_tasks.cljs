@@ -32,13 +32,15 @@
    ;; shows, its cards are the list, and `:columns` has them as they were last drawn.
    :tasks [] :visible-tasks [] :expanded #{} :cursor 0 :selected-id nil :tree-project nil :columns []
    :new-task nil :move-task nil :remove-confirmation nil :previews 0
-   ;; `{:project :id}` of the task that the cursor goes to when a read has it, and how
-   ;; often a read has given the cursor another task.
-   :reveal nil :lost 0
+   ;; `{:project :id}` of the task that the cursor goes to when a read has it; when the
+   ;; cursor last got another task, but not from the user; and the card that an unfinished
+   ;; archive took from the cursor, until the user moves it.
+   :reveal nil :surprised-at 0 :away nil
    ;; The task that the details are of, and where their scroll marker is.
    :details-id nil :details-scroll 0
-   ;; `:show-cursor` is true, or the row that the cursor had before a read.
-   :show-cursor nil :show-details false
+   ;; `:show-cursor` is true, or the row that the cursor had before a read. `:opens` is true
+   ;; from the start or a change of `:mode` until a read, which then scrolls to the cursor.
+   :opens true :show-cursor nil :show-details false
    ;; `:text-selected` is true while a text of the details is selected, which then
    ;; needs the keyboard for the copy key.
    :wants-keyboard false :text-selected false :prompting false
@@ -58,7 +60,7 @@
    :host effects/host
    :environment effects/environment
    :drawn-state #(dissoc % :source :candidate :busy :request :watched :missed :queue :given :ended :heard :hides :widget-pin
-                         :columns :dragged :tasks :tree-project :reveal :previews :details-id :wants-keyboard :text-selected
+                         :docked :surprised-at :away :opens :columns :dragged :tasks :tree-project :reveal :previews :details-id :wants-keyboard :text-selected
                          :prompting :editor :show-cursor :show-details)
    :view view/widget
    :sync {:keys [:queue :ended :as-of :hides :pin :mode :px :settled :share :shape :missed :cursor :visible-tasks
@@ -73,7 +75,7 @@
               "pin" [[:project/toggle-pin]]
               "tree" [[:view/toggle "tree"]]
               "board" [[:view/toggle "board"]]
-              "focus" [[:state/merge {:wants-keyboard true}]]}})
+              "focus" [[:view/focus]]}})
 
 (defn- popover [{:keys [root machine]}]
   (effects/popover-shown)
@@ -81,7 +83,8 @@
     (-> widget
         (update :state merge {:popover true :mode "tree" :wants-keyboard true
                               :dir root :machine machine :pin {:root root :machine machine}})
-        (update :commands dissoc "pin")
+        ;; It closes when the widget gets the focus.
+        (update :commands dissoc "pin" "focus")
         (assoc :passing true :close effects/popover-gone))))
 
 ;; This copy acts for a widget that is hidden, or that has not started because it has
