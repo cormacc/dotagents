@@ -33,10 +33,10 @@ export class List extends Tasks {
     return model?.rows ? visibleRows(model.rows, expanded) : [];
   }
 
-  // What a drawing shows: the model, its project and the cursor's row.
+  // The project and the cursor's row.
   shown() {
     const { model, cursor } = this.state;
-    return { model, project: projectId(this.state), row: model?.rows?.find(r => r.key === cursor) ?? null };
+    return { project: projectId(this.state), row: model?.rows?.find(r => r.key === cursor) ?? null };
   }
 
   // The cursor's row shows, and the details of another task start at their top.
@@ -61,7 +61,7 @@ export class List extends Tasks {
 
   goTo(cx, key) {
     const { model, expanded } = this.state;
-    if (model?.rows?.some(r => r.key === key)) this.look(cx, reveal(model.rows, expanded, key));
+    if (model?.rows?.some(r => r.key === key)) this.state.update(cx, reveal(model.rows, expanded, key));
   }
 
   step(cx, by) {
@@ -74,7 +74,7 @@ export class List extends Tasks {
     if (!model?.rows?.find(r => r.key === key)?.parent) return;
     const expanded = { ...old, [key]: !old[key] }, place = visibleRows(model.rows, expanded).findIndex(r => r.key === cursor);
     // The cursor does not stay in a part that collapses.
-    this.look(cx, place < 0 ? reveal(model.rows, expanded, key) : { expanded, place });
+    this.state.update(cx, place < 0 ? reveal(model.rows, expanded, key) : { expanded, place });
   }
 
   // Half a page. The app scrolls only to a child, so an empty one moves to the page.

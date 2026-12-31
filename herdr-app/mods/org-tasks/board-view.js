@@ -13,8 +13,8 @@ const FACTS_HEIGHT = 20;
 
 const HINTS = "j/k card   h/l column   H/L move   Enter list   s select   n/N new   r retitle   A archive   e edit   p plan   Esc close";
 
-function cardView(t, state, board, focused, card) {
-  const { key, id, summary } = card, { project, row } = board.drawn, drawn = { ...card, project }, here = key === row?.key;
+function cardView(t, state, board, focused, project, card) {
+  const { key, id, summary } = card, drawn = { ...card, project }, here = key === state.cursor;
   // A press on a control starts no drag of its card, and the keyboard needs the press too.
   const stay = (_e, cx) => { cx.stop_propagation(); board.asks.focus(); };
   const busy = !board.writes.free(drawn), dragging = Boolean(state.drag?.at);
@@ -39,14 +39,14 @@ function cardView(t, state, board, focused, card) {
         .when(card.archivable, el => el.child(control(t, `archive-${id}`, "Archive", cx => board.archive(cx, drawn)).on_mouse_down("left", stay)))));
 }
 
-function columnView(t, state, board, focused, { status, cards }, width) {
+function columnView(t, state, board, focused, project, { status, cards }, width) {
   return v_flex().id(`column-${status}`).flex_none().w(width).h_full()
     .when(state.drag?.over === status, el => el.bg(t.selected))
     .child(h_flex().flex_none().h(28).px(10).gap(6).items_center().text_size(11.5).font_medium()
       .child(div().text_color(statusColor(t, status)).child(status))
       .child(div().text_color(t.muted).child(String(cards.length))))
     .child(v_flex().id(`cards-${status}`).flex_1().min_h(0).px(6).pb(8).gap(6)
-      .overflow_y_scrollbar().mode("hover").track_scroll(board.scrolls[status]).children(cards.map(c => cardView(t, state, board, focused, c))));
+      .overflow_y_scrollbar().mode("hover").track_scroll(board.scrolls[status]).children(cards.map(c => cardView(t, state, board, focused, project, c))));
 }
 
 // The dragged title, beside the pointer on the side that has more room: the
@@ -68,11 +68,11 @@ function archiveZone(t, over) {
 }
 
 export function boardView(t, state, board, project) {
-  const { drag, size } = state, { columns } = board.drawn = board.shown(), focused = board.asks.handle.is_focused();
+  const { drag, size } = state, { columns, project: drawn } = board.shown(), focused = board.asks.hasKeys();
   const width = columnWidth(size.width, columns.length);
   // The columns are its children, because a scroll handle reveals only those.
   const body = h_flex().id("org-kanban-columns").flex_1().min_h(0).w_full().items_stretch()
-    .overflow_x_scrollbar().track_scroll(board.scroll).children(columns.map(c => columnView(t, state, board, focused, c, width)));
+    .overflow_x_scrollbar().track_scroll(board.scroll).children(columns.map(c => columnView(t, state, board, focused, drawn, c, width)));
   return frameView(t, state, board, project, { id: "org-kanban", hints: HINTS, body }).relative()
     .on_scroll_wheel((_e, cx) => board.wheel(cx))
     .on_window_mouse_move((e, cx) => board.move(cx, e))

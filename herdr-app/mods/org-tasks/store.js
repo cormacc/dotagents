@@ -47,10 +47,12 @@ export class State {
   place = -1;
   // What `neighbours` gives for the current card.
   near = null;
-  // { project, key }: the top-level task where a view that opens has its cursor, or null.
+  // { project, key }: the task where a view that opens has its cursor, or null.
   opens = null;
   // The id of the task that gets the cursor when a reload has it.
   sought = null;
+  // When a reload gave the cursor another task than the user knew of, ms.
+  jumped = 0;
   // The cursor that the scroll areas of the list follow already.
   seen = { listed: null, cursor: null, place: -1 };
   // The same for the board, { listed, cursor, status, index } or null, and whether the user
@@ -80,10 +82,11 @@ export class State {
   // new object instead of a changed one. The app refuses this in a render. A question
   // goes with the change that ends it, and the current card with the change that removes it.
   update(cx, changes) {
-    const changed = Object.keys(changes).some(k => this[k] !== changes[k]);
+    const changed = Object.keys(changes).some(k => this[k] !== changes[k]), { listed, cursor, sought } = this;
     Object.assign(this, changes);
     if (this.mode === "board" && ["model", "writes", "cursor"].some(k => k in changes))
-      Object.assign(this, placeCard(this), changes.model ? { sought: null } : {});
+      Object.assign(this, placeCard(this));
+    if (changes.model && listed !== null && (this.listed !== listed || this.cursor !== cursor) && this.cursor !== sought) this.jumped = Date.now();
     if (this.asking && !holds(this)) this.asking = null;
     if (changed) cx.notify();
   }

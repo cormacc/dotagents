@@ -15,6 +15,27 @@ export class Asks {
     this.handle = handle;
     // The one text field, because the app keeps each one until the copy closes.
     this.input = null;
+    // The key that is down, as far as this view saw.
+    this.down = null;
+  }
+
+  // On X11 the app does not mark a repeat, but it gives no release before one.
+  repeats({ key, is_held }) {
+    const held = is_held || key === this.down;
+    this.down = key;
+    return held;
+  }
+
+  release({ key }) {
+    if (key === this.down) this.down = null;
+  }
+
+  // Has the view the keyboard, for a drawing? Without it, the release of a key can go
+  // elsewhere, so forget the key.
+  hasKeys() {
+    const focused = this.handle.is_focused();
+    if (!focused) this.down = null;
+    return focused;
   }
 
   focus() {
@@ -39,7 +60,7 @@ export class Asks {
   // Does the foot row take the key `name`? `moves` is true for a key that only moves or
   // scrolls. `act` gives a command the task at the cursor. `asked` is the question that
   // shows.
-  key(cx, name, held, moves, act, asked) {
+  key(cx, name, moves, act, asked) {
     const { asking } = this.state;
     if (!asking) return false;
     if (asking.kind === "text") {
@@ -47,7 +68,7 @@ export class Asks {
       if (name === "escape") this.end(cx);
       return true;
     }
-    if (!name || (held && !moves)) return true;
+    if (!name) return true;
     if (asking.kind === "remove") {
       const { task, text } = asking, confirms = name === "shift-d" || name === "enter";
       if (confirms && (asked !== asking || text === null)) return true;

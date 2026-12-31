@@ -141,8 +141,10 @@ test("tree shows the list in the widget, board changes it, and each collapses it
 }));
 
 test("Dock and b close the popover and show their view in the widget", () => start(async b => {
-  await (await b.popped()).click("org-tasks-dock"); await b.settle();
-  assert.deepEqual([Boolean(b.popover()), b.view.mode], [false, "tree"]);
+  // The list of the widget has a cursor of its own by now.
+  await b.inline();
+  const p = await b.popped(); await p.click(`toggle-${PARENT}`); await p.click(`task-${CHILD}`); await p.click("org-tasks-dock"); await b.settle();
+  assert.deepEqual([Boolean(b.popover()), b.view.mode, rows(b)], [false, "tree", ["Parent", "[Child]", "Second", "Other", "Closed"]]);
   assert.ok(b.typing(), "the docked list takes the keyboard");
   await b.press("b", await b.popped());
   assert.deepEqual([Boolean(b.popover()), b.view.mode], [false, "board"]);
@@ -192,7 +194,7 @@ test("each key of a change runs its ot command", () => start(async b => {
     ["s", OTHER, `select ${OTHER}`], ["s", OTHER, "select --clear"], ["shift-u", OTHER, `unpublish ${OTHER}`], ["shift-p", OTHER, `publish ${OTHER}`],
     ["shift-a", OTHER, null], ["shift-a", CLOSED, `archive ${CLOSED}`],
   ]) {
-    await b.click(`task-${at}`); await b.key(key, true);
+    await b.click(`task-${at}`); await b.key(key, true, true);
     assert.deepEqual(b.calls(), done, `a held ${key} runs nothing`);
     await b.press(key);
     if (call) done.push(call);
@@ -350,29 +352,19 @@ test("a move chooses a place, and the cursor follows the task", () => start(asyn
 // The result of `ot` as another project gives it, such as a clone with the same ids.
 const elsewhere = (r, cwd, root) => ({ ...r, stdout: r.stdout.replaceAll(JSON.stringify(cwd), JSON.stringify(root)) });
 
-test("a key and a click act on the task and the project drawn", async () => {
+test("after a reload that changed the cursor's task, a key waits and a click acts on what was drawn", async () => {
   let root = null;
   await start(async b => {
     await b.inline(); await b.press("j");
-    let press = b.handler("org-tasks-list", "on_key_down");
-    const key = name => press({ key: name, modifiers: {} }, b.cx);
     writeFileSync(join(b.dir, "TASKS.org"), TASKS.replace(/\*\* TODO Other[^]*(?=\*\* DONE)/, ""));
     await b.reread();
     assert.equal(b.view.cursor, CLOSED, "control: the reload moved the cursor");
-    key("s"); await b.settle();
-    assert.deepEqual(b.calls(), [`select ${OTHER}`]);
-    await b.edit(TASKS);
-    await b.click(`task-${PARENT}`); press = b.handler("org-tasks-list", "on_key_down");
-    key("j"); await b.reread(); key("shift-u"); await b.settle();
-    assert.deepEqual(b.calls().splice(1), [`unpublish ${OTHER}`], "a key that moved the cursor since the drawing counts");
-    await b.click(`task-${CLOSED}`);
-    const click = b.handler("org-tasks-select", "on_click"), stale = b.handler("org-tasks-list", "on_key_down");
+    await b.press("s"); await b.click(`task-${PARENT}`); b.pass(500);
+    const click = b.handler("org-tasks-select", "on_click");
     root = "/elsewhere"; await b.reread();
     assert.equal(b.view.model.root, root, "control: the same ids in another project");
-    stale({ key: "r", modifiers: {} }, b.cx);
-    assert.equal(b.view.asking, null, "a question about another project does not open");
-    click({}, b.cx); await b.settle();
-    assert.deepEqual(b.calls().slice(2), [`select ${CLOSED}`], "with the root of the drawing");
+    await b.key("shift-u"); click({}, b.cx); await b.settle();
+    assert.deepEqual(b.calls(), [`select ${PARENT}`], "with the root of the drawing");
   }, { run: (cwd, _c, args) => root && args[0] === "tree" ? elsewhere(otRun(cwd, args), cwd, root) : otRun(cwd, args) });
 });
 
@@ -662,7 +654,7 @@ test("a project change ends what the list asks", async () => {
     await b.inline(); await b.press("r");
     root = "/elsewhere"; b.refresh(); await b.settle();
     assert.equal(b.view.asking, null, "the same folder finds another project");
-    root = null; b.refresh(); await b.settle(); await b.click(`task-${PARENT}`); await b.press("r");
+    root = null; b.refresh(); await b.settle(); b.pass(500); await b.click(`task-${PARENT}`); await b.press("r");
     assert.ok(b.view.asking, "control");
     b.release(); root = "/elsewhere"; b.refresh(); await b.settle();
     assert.deepEqual([b.view.asking, b.typing()], [null, null], "and the keyboard stays where the user is");
@@ -676,7 +668,7 @@ test("the widget keeps its project while the foot row asks something", async () 
     const other = join(b.dir, "other"), poll = async () => { for (let i = 0; i < 3; i++) { b.tick(); await b.settle(); } };
     mkdirSync(other); writeFileSync(join(other, "TASKS.org"), TASKS);
     for (const [key, end] of [["r", "enter"], ["m", "escape"]]) {
-      focus = null; await poll(); await b.inline(); if (b.view.mode !== "tree") await b.inline();
+      focus = null; await poll(); await b.inline(); if (b.view.mode !== "tree") await b.inline(); b.pass(500);
       await b.press(key); if (key === "r") b.typing().type(" 2");
       focus = { terminal: "t2", space: "s1", cwd: other }; await poll();
       // The pin does not end it either.

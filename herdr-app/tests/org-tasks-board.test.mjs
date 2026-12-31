@@ -547,24 +547,27 @@ test("the current card, the keyboard and the selected task have their own marks"
   assert.deepEqual([w.filter(x => x === "★").length, w[w.indexOf("★") + 1]], [1, "Work"]);
 }, { selected: WORK }));
 
-test("L and H move the card at once, queue, and stop at the ends", async () => {
+test("the board starts at the top-level task of a selected subtask", () => board(async b => {
+  assert.equal(b.current(), WORK);
+}, { selected: TWO, tasks: "* Improvements\n" + heading(2, "TODO", "One", ONE) + heading(2, "STARTED", "Work", WORK) + heading(3, "TODO", "Two", TWO) }));
+
+test("L and H move the card at once, queue, also after a drag, and stop at the ends", async () => {
   const waiting = [];
   const run = (cwd, _command, args) => args[0] === "status" ? new Promise(r => waiting.push(() => r(otRun(cwd, args)))) : otRun(cwd, args);
   await board(async b => {
     const settle = () => new Promise(r => setTimeout(r, 20));
     await b.click(`card-${ONE}`);
-    await b.key("shift-h"); await b.key("shift-l", true);
+    await b.key("shift-h"); await b.key("shift-l", true, true);
     assert.equal(waiting.length, 0, "no column before it, and a held key");
-    // Both keys go to one drawing.
-    const press = b.handler("org-kanban", "on_key_down"), L = { key: "l", modifiers: { shift: true } };
-    press(L, b.cx); press(L, b.cx);
+    b.drag(ONE, over("STARTED"), 200); await b.key("shift-l"); await b.key("shift-l");
     await b.key("shift-right");
-    assert.deepEqual([b.drawn().WAITING, b.current()], [["One"], ONE], "also with a later step of the priority");
+    assert.deepEqual([b.drawn().DONE, b.current()], [["One", "Closed"], ONE], "also with a later step of the priority");
     await b.key("r"); assert.equal(b.view.asking, null, "another change waits for none");
     await b.key("h"); assert.equal(b.current(), WORK, "the keys follow the columns as drawn");
-    waiting.shift()(); await settle(); waiting.shift()(); await b.settle();
-    assert.deepEqual(b.calls().filter(c => c !== "board"), [`status ${ONE} STARTED`, `status ${ONE} WAITING`, `priority ${ONE} --cycle forward`]);
-    assert.match(b.file(), /WAITING .*One/);
+    for (let i = 0; i < 3; i++) { waiting.shift()(); await settle(); }
+    await b.settle();
+    assert.deepEqual(b.calls().filter(c => c !== "board"), [`status ${ONE} STARTED`, `status ${ONE} WAITING`, `status ${ONE} DONE`, `priority ${ONE} --cycle forward`]);
+    assert.match(b.file(), /DONE .*One/);
   }, { run });
 });
 
@@ -607,15 +610,61 @@ test("a new task is the current card also after another change before the reload
   }, { run });
 });
 
-test("a key acts on the card drawn", () => board(async b => {
+const changes = b => b.calls().filter(c => c !== "board");
+const DONES = "* Improvements\n" + heading(2, "TODO", "Work", WORK) + heading(2, "DONE", "One", ONE) + heading(2, "DONE", "Two", TWO) + heading(2, "DONE", "Closed", CLOSED);
+
+test("for half a second after a reload that chose another card, only a move and Esc act", () => board(async b => {
   await b.click(`card-${ONE}`);
-  const press = b.handler("org-kanban", "on_key_down");
-  writeFileSync(join(b.dir, "TASKS.org"), "* Improvements\n" + heading(2, "TODO", "Two", TWO));
-  await b.reread();
+  writeFileSync(join(b.dir, "TASKS.org"), DONES.replace(heading(2, "DONE", "One", ONE), ""));
+  b.refresh(); await b.settle();
   assert.equal(b.current(), TWO, "control: the reload moved the cursor");
-  press({ key: "u", modifiers: { shift: true } }, b.cx); await b.settle();
-  assert.deepEqual(b.calls().filter(c => c !== "board"), [`unpublish ${ONE}`]);
-}));
+  await b.keys("shift-a", "n", "b");
+  assert.deepEqual([changes(b), b.view.asking, b.view.mode], [[], null, "board"]);
+  await b.keys("j"); assert.equal(b.current(), CLOSED);
+  b.pass(500); await b.keys("shift-a");
+  assert.deepEqual(changes(b), [`archive ${CLOSED}`]);
+}, { tasks: DONES }));
+
+test("a press without a release before it is a repeat, unless the keyboard was elsewhere", () => board(async b => {
+  await b.click(`card-${ONE}`);
+  // X11 gives the presses of a held key without a mark.
+  for (let i = 0; i < 3; i++) { await b.key("shift-a", false, false); await b.settle(); }
+  assert.deepEqual(changes(b), [`archive ${ONE}`]);
+  b.unfocus(); b.render(); await b.click(`card-${TWO}`);
+  await b.keys("shift-a");
+  assert.deepEqual(changes(b).slice(1), [`archive ${TWO}`]);
+}, { tasks: DONES }));
+
+test("a refused archive makes the card the current one again, unless the user moved", async () => {
+  let refuse;
+  const run = (cwd, _command, args) => args[0] === "archive" ? new Promise(r => { refuse = () => r({ code: 1, stdout: "", stderr: "no" }); }) : otRun(cwd, args);
+  await board(async b => {
+    for (const [moves, at] of [[[], ONE], [["j", "k"], TWO]]) {
+      await b.click(`card-${ONE}`); await b.key("shift-a");
+      assert.equal(b.current(), TWO, "control: the next card");
+      for (const key of moves) await b.key(key);
+      refuse(); await b.settle();
+      assert.deepEqual([b.current(), b.drawn().DONE.length], [at, 3]);
+    }
+    // The current card is another one.
+    b.hover(ONE); await b.click(`archive-${ONE}`); refuse(); await b.settle();
+    assert.equal(b.current(), TWO);
+  }, { run, tasks: DONES });
+});
+
+test("the editor does not open on a card with an unfinished command", async () => {
+  let finish;
+  await board(async b => {
+    await b.click(`card-${ONE}`); await b.keys("p");
+    const opened = () => b.calls().filter(c => c.startsWith("edit")).length;
+    assert.equal(opened(), 1, "control: that of a new plan opens");
+    await b.key("shift-l"); await b.key("e"); await b.key("p"); await b.flush();
+    assert.equal(opened(), 1);
+    finish(); await b.settle(); await b.keys("e", "p");
+    assert.equal(opened(), 3);
+  }, { run: (cwd, _command, args) => args[0] === "edit" ? { code: 0, stderr: "", stdout: JSON.stringify({ ok: true, result: { opened: true } }) }
+    : args[0] === "status" ? new Promise(r => { finish = () => r(otRun(cwd, args)); }) : otRun(cwd, args) });
+});
 
 test("after an archive the next card of the column is the current one, at once", async () => {
   let finish;

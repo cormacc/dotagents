@@ -128,14 +128,14 @@ export function successor(columns, near) {
 
 // The part of the state that a change of the cards decides: the current card is the same
 // one, a new one (`sought`), or the successor. A board that opens starts at the card that
-// the list had, else at the selected task.
+// the list had, else at that of the selected task.
 export function placeCard(state) {
-  const { listed, opens, cursor, sought, near } = state, columns = boardColumns(state), project = projectId(state);
+  const { listed, opens, cursor, sought, near, model } = state, columns = boardColumns(state), project = projectId(state);
   // A failed read says nothing about the cards.
   if (!columns.length) return {};
   const cards = columns.flatMap(c => c.cards), has = key => cards.some(c => c.key === key);
-  const start = () => opens?.project === project && has(opens.key) ? opens.key : (cards.find(c => c.selected) ?? cards[0])?.key;
-  const stay = () => cards.find(c => c.id && c.id === sought)?.key ?? (has(cursor) ? cursor : successor(columns, near));
-  const key = (listed === project ? stay() : start()) ?? null;
-  return { listed: project, opens: null, cursor: key, top: key, near: neighbours(columns, key) };
+  const start = () => opens?.project === project && has(opens.key) ? opens.key : has(model.selectedCard) ? model.selectedCard : cards[0]?.key;
+  const same = listed === project, found = same && has(sought);
+  const key = (found ? sought : !same ? start() : has(cursor) ? cursor : successor(columns, near)) ?? null;
+  return { listed: project, opens: null, sought: same && !found ? sought : null, cursor: key, top: key, near: neighbours(columns, key) };
 }

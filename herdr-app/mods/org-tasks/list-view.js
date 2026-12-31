@@ -53,7 +53,7 @@ function detailsView(t, { anchor }, list, drawn) {
     .child(div().absolute().left(0).top(anchor.y).w(1).h(anchor.height));
   if (!row) return area;
   const facts = [[row.status, statusColor(t, row.status)], [row.priority, t.muted], [row.tags.join(" "), t.muted], [row.idPrefix, t.dim]].filter(([text]) => text);
-  const controls = [["select", row.selected ? "Deselect" : "Select", row.id, (cx, task) => list.select(cx, task)], ["edit", "Edit", row.id, (cx, task) => list.edit(cx, project, task.id)],
+  const controls = [["select", row.selected ? "Deselect" : "Select", row.id, (cx, task) => list.select(cx, task)], ["edit", "Edit", row.id, (cx, task) => list.editTask(cx, task)],
                     ["plan", "Plan", row.plan, (cx, task) => list.plan(cx, task)], ["archive", "Archive", row.archivable, (cx, task) => list.archive(cx, task)]];
   return area
     .child(div().flex_none().w_full().text_size(15).font_semibold().text_color(t.foreground).child(row.summary))
@@ -68,8 +68,8 @@ function detailsView(t, { anchor }, list, drawn) {
 }
 
 export function listView(t, state, list, project) {
-  const wide = state.size.width >= WIDE, focused = list.asks.handle.is_focused();
-  const rows = list.rows(), drawn = list.drawn = list.shown();
+  const wide = state.size.width >= WIDE, focused = list.asks.hasKeys();
+  const rows = list.rows(), drawn = list.shown();
   const listPart = v_flex().id("org-tasks-rows-list").size_full().py(4).overflow_y_scrollbar().mode("hover").track_scroll(list.scroll)
     .children(rows.map(r => rowView(t, state, list, r, drawn.project, focused)))
     .when(rows.length === 0, el => el.child(div().px(10).text_color(t.muted).child("No tasks. Press n for a new one.")));

@@ -11,10 +11,15 @@ let opening = false;
 export const opened = () => { overlay = props().overlay; };
 export const closed = () => { overlay = null; };
 
-// The task `{ project, key }` that the popover leaves to the board, which is in another copy.
+// The task `{ mode, project, key }` that the popover leaves to that view of the widget, which
+// is another copy.
 let handed = null;
 export const handOver = task => { handed = task; };
-export const takeOver = () => { const task = handed; handed = null; return task; };
+export function takeOver(mode) {
+  const task = handed?.mode === mode ? handed : null;
+  if (task) handed = null;
+  return task;
+}
 
 export function closePopover() {
   if (overlay) closeOverlay(overlay);

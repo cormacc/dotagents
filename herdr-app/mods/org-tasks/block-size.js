@@ -80,8 +80,9 @@ export class BlockSize {
 
   // Each mode has its own `ot` command, so the model of the other one goes.
   adoptMode(cx) {
-    const mode = isExpanded() ? view() : "compact", handed = mode === "board" ? takeOver() : null;
-    if (handed) this.state.update(cx, { listed: null, cursor: null, opens: handed });
+    const mode = isExpanded() ? view() : "compact", handed = takeOver(mode);
+    // The list places its cursor only at a read.
+    if (handed) this.state.update(cx, { listed: null, cursor: null, opens: handed, ...STALE });
     const { listed, top, opens } = this.state;
     // The list and the board have one cursor, which starts again after the compact rows.
     if (mode !== this.state.mode)

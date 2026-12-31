@@ -12,14 +12,16 @@ const COMMANDS = {
   s: (v, cx, task) => v.select(cx, task), "shift-a": (v, cx, task) => v.archive(cx, task),
   "shift-p": (v, cx, task) => v.change(cx, task, "publish"), "shift-u": (v, cx, task) => v.change(cx, task, "unpublish"),
   n: (v, cx, task) => v.asks.create(cx, task, "sibling"), "shift-n": (v, cx, task) => v.asks.create(cx, task, "child"),
-  r: (v, cx, task) => v.asks.retitle(cx, task), e: (v, cx, task) => v.edit(cx, task.project, task.id), p: (v, cx, task) => v.plan(cx, task),
+  r: (v, cx, task) => v.asks.retitle(cx, task), e: (v, cx, task) => v.editTask(cx, task), p: (v, cx, task) => v.plan(cx, task),
 };
 const ALIASES = { down: "j", up: "k", right: "l", left: "h" };
 
+// How long the user can press a key for the task that a reload has just replaced, ms.
+const SURPRISE_MS = 500;
+
 export class Tasks {
   // `mode` is the one in which this view shows. `keys` are for the view, `commands` for
-  // the task at the cursor. A held key repeats those of `repeats` only: the others would
-  // run many commands, or confirm what they ask.
+  // the task at the cursor. `repeats` has the keys that only move or scroll.
   constructor(state, writes, asks, { mode, keys, commands, repeats }) {
     this.state = state;
     this.writes = writes;
@@ -28,15 +30,6 @@ export class Tasks {
     this.keys = keys;
     this.commands = { ...COMMANDS, ...commands };
     this.repeats = new Set(repeats);
-    // What the keys and the controls act on: what `shown` of the view gave for the last
-    // drawing, or for a later key that changed the view. A reload does not change it.
-    this.drawn = null;
-  }
-
-  // Every change by the user of what the view shows.
-  look(cx, changes) {
-    this.state.update(cx, changes);
-    this.drawn = this.shown();
   }
 
   // Give `command` the task of `row`, if `ot` can address it. After a failed read, the
@@ -75,22 +68,26 @@ export class Tasks {
 
   // `asked` is the question on the screen.
   key(cx, e, asked) {
+    const held = this.asks.repeats(e);
     // A palette that closes over an open editor gives the keyboard to the view below.
     if (this.editorRuns()) return;
-    const pressed = keyName(e), name = ALIASES[pressed] ?? pressed, moves = this.repeats.has(name), at = this.drawn;
-    const act = command => this.act(cx, at, command);
-    if (this.asks.key(cx, name, e.is_held, moves, act, asked) || (e.is_held && !moves)) return;
-    const command = this.commands[name], { model, project, row } = at;
+    const pressed = keyName(e), name = ALIASES[pressed] ?? pressed, moves = this.repeats.has(name);
+    // A held key would run many commands, or confirm what the first one asks.
+    if (!moves && (held || (name !== "escape" && Date.now() - this.state.jumped < SURPRISE_MS))) return;
+    const at = this.shown(), act = command => this.act(cx, at, command);
+    if (this.asks.key(cx, name, moves, act, asked)) return;
+    const command = this.commands[name], { project, row } = at;
     if (this.keys[name]) this.keys[name](this, cx);
-    else if (!row && model?.memory && (name === "n" || name === "shift-n")) this.asks.create(cx, { project });
+    else if (!row && this.state.model?.memory && (name === "n" || name === "shift-n")) this.asks.create(cx, { project });
     else if (command) act((cx, task) => command(this, cx, task));
   }
 
   // Close the view. The popover also hands `command` over when it is not to close only.
   leave(command) {
-    const { listed, top } = this.state;
+    const { listed, cursor, top } = this.state;
     if (popover()) {
-      if (command === "open-board") handOver({ project: listed, key: top });
+      if (command === "open-board") handOver({ mode: "board", project: listed, key: top });
+      if (command === "open-tree") handOver({ mode: "tree", project: listed, key: cursor });
       closePopover();
     }
     if (!popover() || command !== "collapse") run(`org-tasks.${command}`);
@@ -126,9 +123,14 @@ export class Tasks {
     });
   }
 
+  // An unfinished command can still change the file.
+  editTask(cx, task, ...options) {
+    if (this.writes.free(task)) this.edit(cx, task.project, task.id, ...options);
+  }
+
   plan(cx, task) {
-    const open = cx => this.edit(cx, task.project, task.id, "--plan");
-    if (task.plan) open(cx);
-    else this.writes.add(cx, task, `create a plan for "${task.summary}"`, ["record", "create", task.id], { then: open });
+    if (task.plan) this.editTask(cx, task, "--plan");
+    else this.writes.add(cx, task, `create a plan for "${task.summary}"`, ["record", "create", task.id],
+                         { then: cx => this.edit(cx, task.project, task.id, "--plan") });
   }
 }

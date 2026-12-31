@@ -51,7 +51,7 @@ const COLOURS = ["bg", "text_color", "border_color"];
 // each popover, `popover()`.
 export async function app({ props = {}, layout = null, focus, terminals = () => [], panes, spaces = [{ id: "s1", machine: null }], bindings = [], zoom = 1, run: runOt = otArgs, readText = async () => "#!/usr/bin/env bash\n", checking = false, button = false, hc = async () => ({ code: 0, stdout: JSON.stringify({ address: "t42" }), stderr: "" }) }) {
   const overlays = [], closedOverlays = [], notes = [], opened = [], hcCalls = [], execCalls = [], runs = [], watched = [], watches = [], cancels = [];
-  let visible = true, scrolled = 0, viewport = { width: 1600, height: 900 }, held = false, pendingExec = [];
+  let visible = true, scrolled = 0, viewport = { width: 1600, height: 900 }, held = false, pendingExec = [], skipped = 0;
   // The focus handle or text field that has the keyboard, or null for a terminal.
   let keyboard = null;
   const sharedState = {}, copies = [], inputs = [];
@@ -141,7 +141,7 @@ export async function app({ props = {}, layout = null, focus, terminals = () => 
       checking: () => checking, window: () => (checking ? null : { visible }),
     },
   };
-  const context = vm.createContext({ console, JSON, Promise, Set, String, window: { viewport_size: () => viewport } });
+  const context = vm.createContext({ console, JSON, Promise, Set, String, Date: { now: () => Date.now() + skipped }, window: { viewport_size: () => viewport } });
   // Keep the promise, so that two modules that import a third one share it.
   const cache = new Map();
   const load = (specifier, parent) => {
@@ -232,18 +232,24 @@ export async function app({ props = {}, layout = null, focus, terminals = () => 
       copy.handler(id, "on_click");
       for (const op of ["on_mouse_down", "on_mouse_up", "on_click"]) { point(id, op); await flush(); }
     };
-    // A press of `name`, such as "shift-d", which must reach this copy.
-    copy.key = async (name, is_held = false) => {
+    // The frame of this copy, which gets the keys, or undefined without the keyboard.
+    const frame = () => {
       copy.render();
-      const mods = name.split("-"), key = mods.pop(), has = m => mods.includes(m);
       const inputs = copy.elements.flatMap(e => e.operations.filter(o => o[0] === "input").map(o => o[1]));
-      const focused = copy.elements.find(e => e.operations.some(o => o[0] === "track_focus" && (o[1] === keyboard || inputs.includes(keyboard))));
+      return copy.elements.find(e => e.operations.some(o => o[0] === "track_focus" && (o[1] === keyboard || inputs.includes(keyboard))));
+    };
+    // A press of `name`, such as "shift-d", which must reach this copy, and its release, which
+    // goes to what has the keyboard then. A held key gives only presses, without `is_held` on X11.
+    copy.key = async (name, is_held = false, released = !is_held) => {
+      const mods = name.split("-"), key = mods.pop(), has = m => mods.includes(m);
+      const focused = frame();
       assert.ok(focused, `the view has the keyboard for ${name}`);
       const event = { key, is_held, modifiers: { control: has("ctrl"), shift: has("shift"), alt: has("alt"), platform: has("cmd") } };
       const input = keyboard;
       enter(() => focused.operations.find(o => o[0] === "on_key_down")[1](event, cx));
       if (key === "enter" && input === keyboard) enter(() => input.submit?.({}, cx));
       await flush();
+      if (released && !copy.closed) enter(() => frame()?.operations.find(o => o[0] === "on_key_up")?.[1]({ key, modifiers: {} }, cx));
     };
     // The app draws again only for what the last render read.
     copy.refocus = () => { if (copy.readsFocus) { copy.dirty = true; later(); } };
@@ -304,7 +310,9 @@ export async function app({ props = {}, layout = null, focus, terminals = () => 
   const refresh = every(30000);
   // Read again, but do not draw the result.
   const reread = async () => { refresh(); for (let i = 0; i < 20; i++) await null; };
-  return { sharedState, inputs, reread, view, settle, hold, flush, cx, overlays, closedOverlays, notes, opened, hcCalls, execCalls, runs, watched, watches, cancels,
+  // Let `ms` pass.
+  const pass = ms => { skipped += ms; };
+  return { pass, sharedState, inputs, reread, view, settle, hold, flush, cx, overlays, closedOverlays, notes, opened, hcCalls, execCalls, runs, watched, watches, cancels,
            render: main.render, click: main.click, key: main.key, handler: main.handler, element: main.element, elements: main.elements, timers: main.timers, get instance() { return main.instance; }, button: tabRow,
            tick: every(1000), poll: every(5000), refresh, command: async c => { dispatch(c); await flush(); },
            popover: () => copies.find(c => !c.closed && c.props.part === "popover") ?? null, close, typing: () => keyboard, release: () => { keyboard = null; }, refocus: () => copies.forEach(c => c.closed || c.refocus()),

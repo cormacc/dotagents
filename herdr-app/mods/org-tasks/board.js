@@ -5,9 +5,9 @@ import { ARCHIVE, DRAG_START, boardColumns, cardBeside, columnBeside, dropTarget
 import { scaled, zoom } from "./host.js";
 import { Tasks } from "./tasks.js";
 
+const go = (beside, by) => (b, cx) => b.goTo(cx, beside(boardColumns(b.state), b.state.cursor, by));
 const KEYS = {
-  j: (b, cx) => b.goTo(cx, cardBeside(b.drawn.columns, b.drawn.row?.key, 1)), k: (b, cx) => b.goTo(cx, cardBeside(b.drawn.columns, b.drawn.row?.key, -1)),
-  l: (b, cx) => b.goTo(cx, columnBeside(b.drawn.columns, b.drawn.row?.key, 1)), h: (b, cx) => b.goTo(cx, columnBeside(b.drawn.columns, b.drawn.row?.key, -1)),
+  j: go(cardBeside, 1), k: go(cardBeside, -1), l: go(columnBeside, 1), h: go(columnBeside, -1),
   enter: b => b.leave("open-tree"), b: b => b.leave("open-tree"), escape: b => b.leave("collapse"),
 };
 const COMMANDS = { "shift-l": (b, cx, card) => b.shift(cx, card, 1), "shift-h": (b, cx, card) => b.shift(cx, card, -1) };
@@ -24,10 +24,10 @@ export class Board extends Tasks {
     this.dragged = false;
   }
 
-  // What a drawing shows: the model, its project and columns, and the current card.
+  // The project, its columns, and the current card.
   shown() {
-    const { model, cursor } = this.state, columns = boardColumns(this.state);
-    return { model, project: projectId(this.state), columns, row: findCard(columns, cursor)?.card ?? null };
+    const columns = boardColumns(this.state);
+    return { project: projectId(this.state), columns, row: findCard(columns, this.state.cursor)?.card ?? null };
   }
 
   // The scroll areas show the current card when it changes. A reload that moves it does
@@ -51,7 +51,7 @@ export class Board extends Tasks {
   }
 
   goTo(cx, key) {
-    if (key != null && findCard(boardColumns(this.state), key)) this.look(cx, { cursor: key });
+    if (key != null && findCard(boardColumns(this.state), key)) this.state.update(cx, { cursor: key, sought: null });
   }
 
   hover(cx, id, over) {
@@ -107,12 +107,18 @@ export class Board extends Tasks {
     else this.put(cx, dropped, to);
   }
 
+  // When `ot` refuses, the card is the current one again, unless the user moves first.
+  archive(cx, card) {
+    if (card.key === this.state.cursor) this.state.update(cx, { sought: card.key });
+    super.archive(cx, card);
+  }
+
   // Move the card `by` columns from the one that the board draws it in.
   shift(cx, card, by) {
-    const { columns } = this.drawn, to = columns[findCard(columns, card.key).column + by]?.status;
+    const columns = boardColumns(this.state), to = columns[findCard(columns, card.key).column + by]?.status;
     if (!to) return;
     this.put(cx, card, to, true);
-    this.look(cx, { scrolled: false });
+    this.state.update(cx, { scrolled: false });
   }
 
   put(cx, card, to, step = false) {
