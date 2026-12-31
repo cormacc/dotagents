@@ -264,5 +264,9 @@
             patched (reduce (fn [lines {:keys [start end replacement]}]
                               (vec (concat (subvec lines 0 start) replacement (subvec lines end))))
                             content-lines
-                            (sort-by :start > edits))]
+                            ;; From the end of the file, so that no edit moves
+                            ;; the lines of a later one. A drawer inserted at the
+                            ;; end of a task has the start line of its first
+                            ;; child, whose heading must be replaced first.
+                            (sort-by (juxt :start :end) #(compare %2 %1) edits))]
         (str/join "\n" patched)))))
