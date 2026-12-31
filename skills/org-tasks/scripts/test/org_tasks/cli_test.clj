@@ -339,7 +339,10 @@
     (let [{:keys [out err exit]} (capture #(apply cli/-main args))]
       (is (= 2 exit) args)
       (is (not (str/includes? out "Commands:")))
-      (is (str/includes? (str out err) "Unknown command: "))))
+      (is (str/includes? (str out err) "Unknown command: bogus"))
+      (when (some #{"json"} args)
+        (is (= {:code "unknown-command" :message "Unknown command: bogus"}
+               (select-keys (:error (json/parse-string err true)) [:code :message]))))))
   (is (str/includes? (:out (capture #(cli/-main "--no-color"))) "Commands:") "options alone still give the help"))
 
 (deftest list-json-includes-resolved-root
