@@ -269,9 +269,10 @@
     :summary ["" "Show the task tree (--format json for its view model, with details as Markdown)"]}
    {:cmds ["edit"]               :fn edit/edit-cmd
     :spec {:plan {:desc "Open the linked change-record instead" :coerce :boolean}
-           :file {:desc "Open this file of the project instead of a task" :ref "<path>"}}
+           :file {:desc "Open this file of the project instead of a task" :ref "<path>"}
+           :window {:desc "Open it in an editor window that is open already, and report if there is one" :coerce :boolean}}
     :args->opts [:id]
-    :summary ["<id> [--plan] | --file <path>" "Open a task, its change-record or a project file in a terminal editor"]}
+    :summary ["(<id> [--plan] | --file <path>) [--window]" "Open a task, its change-record or a project file in an editor"]}
    {:cmds ["archive"]            :fn archive-publish/archive-cmd
     :spec include-content-spec :args->opts [:id]
     :tui-key :archive
