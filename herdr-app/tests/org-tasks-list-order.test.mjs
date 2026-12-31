@@ -66,12 +66,16 @@ test("a held key moves, but changes nothing", () => list(async b => {
   assert.deepEqual([b.cursor(), b.writes.length], ["C", 1]);
 }));
 
-test("on X11 a press without a release is a held key, but not after the keyboard was elsewhere", () => list(async b => {
+test("on X11 a press without a release is a held key, for a second", () => list(async b => {
   await b.press(down("s"), down("s"), down("j"), down("j"));
   assert.deepEqual([b.writes.length, b.cursor()], [1, "C"]);
+  await b.press("b", down("b")); assert.equal(b.view.mode, "tree", "control: two presses");
+  await b.press(down("b")); assert.equal(b.view.mode, "tree", "a repeat, in the view that came");
+  b.wait(1000);
   const editors = () => b.hcCalls.length;
   await b.press("k", "j", down("e")); assert.equal(editors(), 1);
-  await b.endTerminal(); await b.settle(); await b.press("e");
+  // The release went to the editor.
+  await b.endTerminal(); await b.settle(); b.wait(1000); await b.press("e");
   assert.equal(editors(), 2);
 }));
 

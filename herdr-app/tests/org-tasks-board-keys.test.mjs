@@ -138,6 +138,12 @@ test("a refused archive gives the card back the cursor, unless the user has move
   b.s.refuse = true; await b.press("l", "l", "j");
   assert.deepEqual([await refused(), b.column("DONE"), b.notes.length], ["y", ["x", "y", "z"], 1]);
   assert.equal(await refused("k", "j"), "z");
+  // The user can also move with the popover.
+  await b.press("k"); const go = b.hold();
+  await b.press(shift("a")); b.wait(500);
+  await b.open("select"); await b.press("k", "k", "k", "k", "k", "k", "b"); const at = b.current(); await go();
+  assert.deepEqual([b.view.mode, b.current()], ["board", at]);
+  assert.notEqual(at, "y", "control");
 }));
 
 test("the board scrolls to the current card when it changes or moves, but not back after the user", () => board(async b => {

@@ -69,6 +69,8 @@ test("select opens the project's list in a dialog, and closes it however it was 
   assert.equal(b.copies.length, 2, "the next command opens again");
   await b.popover.click("org-tasks-close"); await b.flush();
   assert.equal(b.copies.length, 1);
+  // The terminal gets the release of Esc.
+  for (let i = 0; i < 2; i++) { await b.open(); await b.press("escape"); await b.flush(); assert.equal(b.copies.length, 1); }
 }));
 
 test("select closes the popover when the widget is hidden, which gets no command", () => tasks(async b => {

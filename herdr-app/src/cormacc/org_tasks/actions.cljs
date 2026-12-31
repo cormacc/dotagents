@@ -230,7 +230,7 @@
   "The widget takes the keyboard, and the cursor of a popover that `dock` closed."
   [{:keys [docked tree-project] :as state}]
   (let [{:keys [project id]} docked]
-    (into [[:shared/merge {:docked nil}] [:state/merge {:wants-keyboard true}]]
+    (into [[:shared/merge {:docked nil}] [:state/merge {:wants-keyboard true :away nil}]]
           (cond
             (nil? id) nil
             (and (= project tree-project) (m/row state id)) [[:tree/reveal-task id]]

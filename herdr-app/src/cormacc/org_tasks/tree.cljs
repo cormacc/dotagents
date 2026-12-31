@@ -54,8 +54,6 @@
                 (when (and (some? show-cursor) (some? id))
                   (if (= "board" mode) [:board/show-card show-cursor] [:rows/show cursor show-cursor]))
                 (when (or show-details another) [:details/show])
-                ;; A prompt that has just closed had the keyboard.
-                (when (and wants-keyboard (not prompting)) [:key/forget])
                 (cond
                   (and open (not prompting)) [:prompt/open (:input new-task)]
                   (and open wants-keyboard) [:prompt/focus]
@@ -132,7 +130,7 @@
   [[(if popover :popover/dock :view/open) (if (= "board" mode) "tree" "board")]])
 
 (defn- leave [{:keys [popover]}]
-  [(if popover [:popover/close] [:view/collapse])])
+  [[:key/forget] (if popover [:popover/close] [:view/collapse])])
 
 ;; Keys and clicks
 

@@ -173,17 +173,28 @@
   (doseq [[k v] (js/Object.entries attrs)] (call el k v))
   el)
 
-;; The key that is down. On X11 the app gives a held key as presses without a release and
-;; without `is_held`.
+;; The `:key` that is down in any copy of the mod, when it was last pressed, `:at` ms, and
+;; whether that press was a repeat, `:held`.
+;; On X11 the app gives a held key as presses without a release and without `is_held`.
 (def ^:private pressed (atom nil))
+(def ^:private repeat-ms
+  "The longest time between the presses of a held key. Past it, the release went
+  elsewhere." 1000)
+
+(defn- held? [^js e]
+  (let [{:keys [key at]} @pressed]
+    (or (boolean (.-is_held e))
+        (and (= key (.-key e)) (< (- (js/Date.now) at) repeat-ms)))))
 
 (def ^:private listeners
   {"click" (fn [^js el f] (.on_click el f))
    "hover" (fn [^js el f] (.on_hover el f))
    "key-down" (fn [^js el f]
                 (-> el
-                    (.on_key_down (fn [^js e cx] (f e cx) (reset! pressed (.-key e))))
-                    (.on_key_up (fn [^js e _] (when (= (.-key e) @pressed) (reset! pressed nil))))))
+                    (.on_key_down (fn [^js e cx]
+                                    (reset! pressed {:key (.-key e) :at (js/Date.now) :held (held? e)})
+                                    (f e cx)))
+                    (.on_key_up (fn [^js e _] (when (= (.-key e) (:key @pressed)) (reset! pressed nil))))))
    "link-click" (fn [^js el f] (.on_link_click el f))
    "selection-change" (fn [^js el f] (.on_selection_change el f))
    "mouse-down" (fn [^js el f] (.on_mouse_down el "left" f))
@@ -358,8 +369,7 @@
    :host/notify (fn [_ _ toast] (notify toast))
    ;; The app opens http and https only.
    :host/open-url (fn [ctx _ url] (.open_url ^js (-> ctx :dispatch-data :cx) url))
-   ;; For a view that gets the keyboard: the release of the last key can have gone to
-   ;; another one.
+   ;; For a key that gives the keyboard to a terminal, which then gets its release.
    :key/forget (fn [_ _] (reset! pressed nil))
    :event/stop (fn [ctx _] (.stop_propagation ^js (-> ctx :dispatch-data :cx)))})
 
@@ -389,7 +399,7 @@
 (def ^:private placeholders
   {:event/key (fn [{:keys [event]}] (key-pattern event))
    ;; The key repeats because the user holds it.
-   :event/held (fn [{:keys [event]}] (or (boolean (.-is_held ^js event)) (= (.-key ^js event) @pressed)))
+   :event/held (fn [_] (:held @pressed))
    :event/value (fn [{:keys [event]}] event)
    :event/size (fn [{:keys [event]}] {:width (.-width ^js event) :height (.-height ^js event)})
    :event/height (fn [{:keys [event]}] (.-height ^js event))
