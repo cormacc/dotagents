@@ -1,5 +1,6 @@
 // The state of the widget: all that its parts decide from and draw, in one object.
 // The parts keep nothing else, except handles of the app such as a folder watch.
+import { placeCard } from "./board-state.js";
 import { holds } from "./tree-state.js";
 
 export class State {
@@ -33,19 +34,29 @@ export class State {
   // The size of the board or the list, px at zoom 1; it is known after the first layout.
   size = { width: 0, height: 0 };
   hovered = null;
-  // { project, id, summary, from, at, over }: `at` is null until the press is a drag.
+  // A card with its `project`, and { from, at, over }: `at` is null until the press is a drag.
   drag = null;
 
-  // The project whose rows the cursor is in.
+  // The project whose rows or cards the cursor is in.
   listed = null;
-  // The keys of the expanded rows, the cursor's row and its place in the visible rows.
-  expanded = {};
+  // The key of the cursor's row or card, and of its top-level task.
   cursor = null;
+  top = null;
+  // The keys of the expanded rows, and the cursor's place in the visible rows.
+  expanded = {};
   place = -1;
+  // What `neighbours` gives for the current card.
+  near = null;
+  // { project, key }: the top-level task where a view that opens has its cursor, or null.
+  opens = null;
   // The id of the task that gets the cursor when a reload has it.
   sought = null;
-  // The cursor that the scroll areas follow already.
+  // The cursor that the scroll areas of the list follow already.
   seen = { listed: null, cursor: null, place: -1 };
+  // The same for the board, { listed, cursor, status, index } or null, and whether the user
+  // scrolled since then.
+  revealed = null;
+  scrolled = false;
   // The part of the details that a scroll shows.
   anchor = { y: 0, height: 1 };
   // What the foot row asks about `task`, a row with its `project`: { task, kind } with
@@ -57,7 +68,7 @@ export class State {
   left = false;
   // The terminal of `ot edit`, and whether the app has listed it.
   editor = null;
-  // The list takes the keyboard when it shows.
+  // The list or the board takes the keyboard when it shows.
   wantsKeys = false;
 
   // The commands of all copies that this copy's model does not have yet, in order.
@@ -67,10 +78,12 @@ export class State {
 
   // The only way to change the state: it draws again when a value is new, so give a
   // new object instead of a changed one. The app refuses this in a render. A question
-  // goes with the change that ends it.
+  // goes with the change that ends it, and the current card with the change that removes it.
   update(cx, changes) {
     const changed = Object.keys(changes).some(k => this[k] !== changes[k]);
     Object.assign(this, changes);
+    if (this.mode === "board" && ["model", "writes", "cursor"].some(k => k in changes))
+      Object.assign(this, placeCard(this), changes.model ? { sought: null } : {});
     if (this.asking && !holds(this)) this.asking = null;
     if (changed) cx.notify();
   }

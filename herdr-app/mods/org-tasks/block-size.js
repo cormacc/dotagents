@@ -3,6 +3,7 @@
 import { layout, run, setShared, settings, shared } from "herdr";
 import { heightShare, sameShare, savedShare, shareWeight } from "./board-state.js";
 import { block, blockPx, isExpanded, live, setView, view, windowShape } from "./host.js";
+import { takeOver } from "./popover.js";
 import { fitHeight } from "./state.js";
 import { RELEASED, STALE } from "./store.js";
 
@@ -22,7 +23,7 @@ function applyShare() {
   return share;
 }
 
-// The button copy opened the list, and the widget has not taken the keyboard yet.
+// The button copy opened the widget, and the widget has not taken the keyboard yet.
 let opened = false;
 
 // Show a hidden widget with the view `name`. The button copy does this for the widget,
@@ -30,7 +31,7 @@ let opened = false;
 export function openHidden(name) {
   if (live()) return;
   setView(name);
-  opened = name === "tree";
+  opened = true;
   run("layout.show", { id: block() });
   if (!isExpanded()) applyShare();
 }
@@ -48,7 +49,7 @@ export class BlockSize {
 
   open(cx, name = view()) {
     if (name !== view()) setView(name);
-    this.state.update(cx, { wantsKeys: name === "tree" });
+    this.state.update(cx, { wantsKeys: true });
     if (!isExpanded()) this.state.update(cx, { share: applyShare() });
   }
 
@@ -69,7 +70,7 @@ export class BlockSize {
   // a turn of the window or a restart sets.
   sync(cx) {
     this.adoptMode(cx);
-    if (opened && this.state.mode === "tree") {
+    if (opened && this.state.mode !== "compact") {
       opened = false;
       this.state.update(cx, { wantsKeys: true });
     }
@@ -79,10 +80,13 @@ export class BlockSize {
 
   // Each mode has its own `ot` command, so the model of the other one goes.
   adoptMode(cx) {
-    const mode = isExpanded() ? view() : "compact";
-    // The list starts again each time that it opens.
+    const mode = isExpanded() ? view() : "compact", handed = mode === "board" ? takeOver() : null;
+    if (handed) this.state.update(cx, { listed: null, cursor: null, opens: handed });
+    const { listed, top, opens } = this.state;
+    // The list and the board have one cursor, which starts again after the compact rows.
     if (mode !== this.state.mode)
-      this.state.update(cx, { mode, settled: false, model: null, listed: null, ...STALE, ...RELEASED });
+      this.state.update(cx, { mode, settled: false, model: null, listed: null, revealed: null, ...STALE, ...RELEASED,
+                              opens: mode === "compact" ? null : listed ? { project: listed, key: top } : opens });
   }
 
   // Keep a dragged height for this window shape, and give the widget the height of

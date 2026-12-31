@@ -1,5 +1,5 @@
-// What the foot row of the list asks about one task: a line of text, the confirmation
-// of a removal, or the place for a move. `list-view.js` draws it.
+// What the foot row of the list and the board asks about one task: a line of text, the confirmation
+// of a removal, or the place for a move. `frame-view.js` draws it.
 import { InputState } from "gpui-base";
 import { notify } from "herdr";
 import { runIn } from "./ot.js";

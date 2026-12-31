@@ -12,11 +12,12 @@ export function visibleRows(rows, expanded) {
   });
 }
 
-// Put the cursor on the row `key` and expand its parents.
+// Put the cursor on the row `key` and expand its parents. `top` is the last of these.
 export function reveal(rows, expanded, key) {
   const all = { ...expanded }, above = new Map(rows.map(r => [r.key, r.parentKey]));
-  for (let k = above.get(key); k != null; k = above.get(k)) all[k] = true;
-  return { cursor: key, expanded: all, place: visibleRows(rows, all).findIndex(r => r.key === key) };
+  let top = key;
+  for (let k = above.get(key); k != null; k = above.get(k)) { all[k] = true; top = k; }
+  return { cursor: key, top, expanded: all, place: visibleRows(rows, all).findIndex(r => r.key === key) };
 }
 
 // May the foot row go on asking what it asks? These are all the rules of the design that
@@ -39,18 +40,19 @@ export function holds({ asking, listed, left, model, cursor, expanded, writes })
 }
 
 // The list's state for the rows of a reload. The cursor stays on its task, or goes to
-// the task `sought`. When its task is gone, it keeps its place in the list.
-export function placeCursor({ listed, cursor, place, expanded, sought }, project, rows) {
-  const same = listed === project, base = same ? expanded : {};
+// the task `sought`. When its task is gone, it keeps its place in the list. A list that
+// opens starts at the card that the board had, else at the selected task.
+export function placeCursor({ listed, cursor, place, expanded, sought, opens }, project, rows) {
+  const same = listed === project, base = same ? expanded : {}, now = { listed: project, sought: null, opens: null };
   const row = same ? rows.find(r => r.id && r.id === sought) ?? rows.find(r => r.key === cursor)
-    : rows.find(r => r.selected) ?? rows[0];
-  if (row) return { listed: project, sought: null, ...reveal(rows, base, row.key) };
+    : (opens?.project === project && rows.find(r => r.key === opens.key)) || (rows.find(r => r.selected) ?? rows[0]);
+  if (row) return { ...now, ...reveal(rows, base, row.key) };
   const visible = visibleRows(rows, base), at = Math.max(0, Math.min(place, visible.length - 1));
-  return { listed: project, sought: null, expanded: base, place: at, cursor: visible[at]?.key ?? null };
+  return visible.length ? { ...now, ...reveal(rows, base, visible[at].key) } : { ...now, expanded: base, place: at, cursor: null, top: null };
 }
 
-// The keys of the list by name, such as "shift-j" and "ctrl-d"; null with a modifier
-// that the list does not use.
+// The keys of the list and the board by name, such as "shift-j" and "ctrl-d"; null with a
+// modifier that they do not use.
 export function keyName({ key, modifiers: { control, shift, alt, platform } }) {
   return alt || platform ? null : `${control ? "ctrl-" : ""}${shift ? "shift-" : ""}${key}`;
 }

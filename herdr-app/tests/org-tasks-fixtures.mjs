@@ -204,6 +204,9 @@ export async function app({ props = {}, layout = null, focus, terminals = () => 
       copy.stopped = false;
       // Only what got the press gets the click.
       if (op === "on_mouse_down") copy.pressed = new Set();
+      // The window gives each release to its observers, also for a click.
+      if (op === "on_mouse_up") for (const el of copy.elements) for (const [, , f] of el.operations.filter(o => o[0] === "on_window_mouse_up"))
+        enter(() => f({ position: { x: 0, y: 0 }, local_position: { x: 0, y: 0 }, bounds: { x: 0, y: 0, width: 1000, height: 600 } }, cx));
       let takes = op === "on_mouse_down";
       for (const el of path.reverse().filter(el => op !== "on_click" || copy.pressed.has(idOf(el)))) {
         if (op === "on_mouse_down" && !copy.stopped) copy.pressed.add(idOf(el));
@@ -235,7 +238,7 @@ export async function app({ props = {}, layout = null, focus, terminals = () => 
       const mods = name.split("-"), key = mods.pop(), has = m => mods.includes(m);
       const inputs = copy.elements.flatMap(e => e.operations.filter(o => o[0] === "input").map(o => o[1]));
       const focused = copy.elements.find(e => e.operations.some(o => o[0] === "track_focus" && (o[1] === keyboard || inputs.includes(keyboard))));
-      assert.ok(focused, `the list has the keyboard for ${name}`);
+      assert.ok(focused, `the view has the keyboard for ${name}`);
       const event = { key, is_held, modifiers: { control: has("ctrl"), shift: has("shift"), alt: has("alt"), platform: has("cmd") } };
       const input = keyboard;
       enter(() => focused.operations.find(o => o[0] === "on_key_down")[1](event, cx));

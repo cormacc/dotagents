@@ -6,6 +6,7 @@
 // chooses the project, watches its task files, and presents and edits the tasks.
 import { View } from "gpui-kit";
 import { checking, layout, nextCommand, props, settings, terminals, theme, window } from "herdr";
+import { Asks } from "./asks.js";
 import { BlockSize, openHidden } from "./block-size.js";
 import { Board } from "./board.js";
 import { boardView } from "./board-view.js";
@@ -36,8 +37,9 @@ export default class OrgTasks extends View {
     if (!this.button) {
       this.project = new Project(this.state);
       this.size = new BlockSize(this.state);
-      this.board = new Board(this.state, this.writes);
-      this.list = new List(this.state, this.writes, cx);
+      const asks = new Asks(this.state, this.writes, cx.focus_handle());
+      this.board = new Board(this.state, this.writes, asks);
+      this.list = new List(this.state, this.writes, asks);
     }
     // `herdr-app check` runs init too, and must run no `ot`.
     if (checking()) return;
@@ -121,6 +123,7 @@ export default class OrgTasks extends View {
     }
     this.writes.sync(cx);
     this.list.sync(cx);
+    this.board.sync(cx);
     this.project.catchUp(cx);
   }
 

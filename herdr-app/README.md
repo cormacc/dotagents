@@ -65,10 +65,23 @@ The board shows each top-level task of the project as a card, in one column for 
 - Expand and collapse :: Expand or Collapse in the widget's title row, the Board button, `org-tasks.board`, or the palette. The button is highlighted while the board shows. `org-tasks.board` also shows a hidden widget, through the button's copy, because the app sends no command to a hidden one; `org-tasks.pin` does nothing then. A pull of more than 48 px on the compact widget's top border expands it too. A hidden widget reads nothing and holds no folder watch; it reloads when it shows. Hiding it ends a drag, but not the changes that you made before.
 - Board or list :: List and Board in the title row change the view, as do `org-tasks.tree` and `org-tasks.board`. Expand and a pull of the border open the view that you used last, which the mod keeps in `shared.json` under `org-tasks.view`.
 - Height :: drag the board's top border. The height is a share of the space that the panes and the board have together, half at first. The mod keeps one share for a portrait window and one for a landscape window, in the app's `shared.json` under `org-tasks.board-shares`, so it survives a collapse, a turn of the window and an app restart. A board that you dragged almost shut opens again at 15%.
-- Overflow :: each column scrolls. The board scrolls sideways when it is narrower than five columns of 160 px.
+- Overflow :: each column scrolls. The board scrolls sideways when it is narrower than five columns of 160 px. Both scroll to a new current card, but a reload does not take back what you scrolled.
+- Keyboard :: the board takes the keyboard and gives it back as the list does. The current card has a filled background, and a coloured border while the board has the keyboard. A click on a card makes it the current one. The selected task has a star.
+- One cursor :: the board opens at the top-level task of the list's cursor, and the list opens at the current card. The current card stays the same one when it moves to another column. When its task is gone, the next card of the column follows, else the one before it, else the first card of the board.
 - Move :: drag a card to another column. The board runs `ot status <id> <STATUS>`. A release outside a column, or on the card's own column, changes nothing. A card with an unfinished command cannot be dragged. The changes of one project run one after another, because two `ot` commands that change one file at the same time can lose a change; `ot` has no lock against other programs. The end of the app drops the changes that still wait.
 - Select and Archive :: controls in the card under the pointer. Only a card that `ot` can archive has Archive; while you drag such a card, an Archive drop zone shows at the foot of the board. Archiving asks no confirmation; `ot unarchive` reverses it.
 - Errors :: when `ot` refuses a command, a notification gives its message and the board reloads.
+
+| Key | Effect |
+|---|---|
+| `j`, `k`, `down`, `up` | Next or previous card of the column. |
+| `l`, `h`, `right`, `left` | Nearest column with a card, at the same height or at its last card. |
+| `L`, `H` | Move the card one column. Presses queue, and stop at the first and last columns. |
+| `Enter`, `b` | Show the task in the list. |
+| `shift-right`, `shift-left`, `s`, `n`, `N`, `r`, `A`, `P`, `U`, `e`, `p` | As in the [list](#task-list). |
+| `Esc` | Cancel a prompt, else collapse the widget. |
+
+A held key repeats only `j`, `k`, `h`, `l` and the arrows. On X11 the app does not tell a held key from new presses, so there each key repeats. The rules of the list for prompts, unfinished commands, failed reads and the editor hold here too.
 
 Known limit: on Linux and Windows with client-drawn window buttons, the shipped `sheet-tabs` mod draws them at its own right edge, so the Board button is to the right of Close.
 

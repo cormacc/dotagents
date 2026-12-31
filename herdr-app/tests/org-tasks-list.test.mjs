@@ -82,7 +82,7 @@ test("each way to close the popover leaves the next select to open one", () => s
     await shut(await b.popped());
     await b.settle();
     assert.ok(!b.popover(), String(shut));
-    assert.ok(!b.typing());
+    assert.equal(Boolean(b.typing()), b.view.mode === "board", "only the board takes the keyboard");
   }
   assert.equal(b.view.mode, "board", "a view of the widget replaces the popover");
 }));
@@ -102,10 +102,11 @@ test("a widget that never showed: select opens the popover, and its write outliv
   assert.match(b.file(), /STARTED Other/);
 }, { hidden: true }));
 
-test("tree shows a widget that never showed, with the keyboard", () => start(async b => {
-  await b.inline();
-  assert.deepEqual([b.block.hidden, b.view.mode, Boolean(b.typing())], [false, "tree", true]);
-}, { hidden: true }));
+for (const mode of ["tree", "board"])
+  test(`${mode} shows a widget that never showed, with the keyboard`, () => start(async b => {
+    await b.command(mode); await b.settle();
+    assert.deepEqual([b.block.hidden, b.view.mode, Boolean(b.typing())], [false, mode, true]);
+  }, { hidden: true }));
 
 test("select without task memory gives the reason", () => start(async b => {
   await b.command("select"); await b.settle();
@@ -128,7 +129,7 @@ test("tree shows the list in the widget, board changes it, and each collapses it
   assert.equal(await mode("tree"), "tree");
   assert.ok(b.typing(), "it takes the keyboard");
   assert.equal(await mode("board"), "board");
-  assert.ok(!b.typing());
+  assert.ok(b.typing(), "so does the board");
   assert.equal(await mode("tree"), "tree");
   assert.equal(await mode("tree"), "compact");
   assert.equal(await mode("expand"), "tree", "the last view");
@@ -146,6 +147,24 @@ test("Dock and b close the popover and show their view in the widget", () => sta
   await b.press("b", await b.popped());
   assert.deepEqual([Boolean(b.popover()), b.view.mode], [false, "board"]);
 }));
+
+test("the list and the board have one cursor", () => start(async b => {
+  await b.inline(); await b.press("b");
+  assert.deepEqual([b.view.mode, b.view.cursor], ["board", PARENT], "the card of the list's subtask");
+  await b.press("h");
+  assert.equal(b.view.cursor, OTHER);
+  await b.press("enter");
+  assert.deepEqual([b.view.mode, rows(b)], ["tree", ["Parent", "[Other]", "Closed"]]);
+  // The popover is another copy.
+  for (const [under, key, card] of [["tree", "k", PARENT], ["board", "j", OTHER]]) {
+    assert.equal(b.view.mode, under);
+    const p = await b.popped(); await p.click(`task-${SECOND}`); await b.press(key, p); await b.press("b", p);
+    assert.deepEqual([b.view.mode, b.view.cursor], ["board", card], under);
+  }
+  await b.press("r"); await b.press("escape"); assert.equal(b.view.mode, "board", "Esc ends the prompt only");
+  await b.press("escape");
+  assert.deepEqual([b.view.mode, b.typing()], ["compact", null]);
+}, { selected: DEEP }));
 
 test("the list starts at the selected task, with only its parents expanded", () => start(async b => {
   await b.inline();

@@ -1,17 +1,15 @@
 // Draws the task list and the details of the task under its cursor.
 import { div, svg } from "gpui-kit";
-import { Input, TextView, h_flex, v_flex } from "gpui-base";
+import { TextView, h_flex, v_flex } from "gpui-base";
 import { control } from "./button.js";
-import { recordSize } from "./host.js";
-import { message, statusColor } from "./state.js";
-import { titleView } from "./title-view.js";
+import { frameView, star } from "./frame-view.js";
+import { statusColor } from "./state.js";
 
 // From this width the details are beside the list, not under it.
 const WIDE = 900;
 // The list's part of the width or the height.
 const LIST_PART = "45%";
 const ROW_HEIGHT = 26;
-const FOOT_HEIGHT = 28;
 const INDENT = 16;
 const LABEL_WIDTH = 78;
 
@@ -33,7 +31,7 @@ function rowView(t, state, list, row, project, focused) {
     .child(h_flex().min_w(0).flex_1().gap(7).items_center()
       .child(div().flex_none().text_size(11).text_color(statusColor(t, status)).child(status))
       .when(Boolean(priority), el => el.child(fact(priority, t.muted)))
-      .when(selected, el => el.child(div().flex_none().text_color(t.accent).child("★")))
+      .when(selected, el => el.child(star(t)))
       .child(div().min_w(0).flex_1().truncate().text_color(faint ? t.muted : t.foreground).child(summary))
       .when(Boolean(progressText), el => el.child(fact(progressText, t.muted)))
       .when(blocked, el => el.child(fact("blocked", t.muted))));
@@ -69,20 +67,9 @@ function detailsView(t, { anchor }, list, drawn) {
         .on_selection_change(s => list.markText(s)).on_link_click((url, cx) => list.open(cx, url, project)))));
 }
 
-function footView(t, { asking }, list) {
-  const foot = h_flex().id("org-tasks-foot").flex_none().h(FOOT_HEIGHT).w_full().px(10).gap(8).items_center()
-    .border_t(1).border_color(t.border).text_size(11.5);
-  const text = (s, color) => div().min_w(0).truncate().text_color(color).child(s);
-  if (asking?.kind === "text") return foot.child(div().flex_none().max_w("40%").truncate().text_color(t.muted).child(asking.label))
-    .child(Input.new(list.asks.input).flex_1().h(22).px(6).rounded(5).border(1).border_color(t.accent).bg(t.background).text_size(12).text_color(t.foreground));
-  if (asking?.text) return foot.child(text(`Remove "${asking.task.summary}": ${asking.text}? D or Enter removes, Esc cancels.`, t.blocked));
-  if (asking?.kind === "place") return foot.child(text(`Move "${asking.task.summary}": j/k choose a place, then b before, a after, i inside. Esc cancels.`, t.foreground));
-  return foot.child(text(HINTS, t.muted));
-}
-
 export function listView(t, state, list, project) {
-  const text = message(state), wide = state.size.width >= WIDE, focused = list.handle.is_focused();
-  const { asking } = state, rows = list.rows(), drawn = list.drawn = list.shown();
+  const wide = state.size.width >= WIDE, focused = list.asks.handle.is_focused();
+  const rows = list.rows(), drawn = list.drawn = list.shown();
   const listPart = v_flex().id("org-tasks-rows-list").size_full().py(4).overflow_y_scrollbar().mode("hover").track_scroll(list.scroll)
     .children(rows.map(r => rowView(t, state, list, r, drawn.project, focused)))
     .when(rows.length === 0, el => el.child(div().px(10).text_color(t.muted).child("No tasks. Press n for a new one.")));
@@ -90,13 +77,5 @@ export function listView(t, state, list, project) {
     .child((wide ? div().w(LIST_PART).h_full() : div().h(LIST_PART).w_full()).flex_none().child(listPart))
     .child(div().flex_1().min_w(0).min_h(0).border_color(t.border).when(wide, el => el.border_l(1)).when(!wide, el => el.border_t(1))
       .child(detailsView(t, state, list, drawn)));
-  return v_flex().id("org-tasks-list").size_full().overflow_hidden().text_size(12.5).track_focus(list.handle)
-    .on_size_change((size, cx) => recordSize(state, cx, size))
-    // The app gives this element the keyboard after the handlers of a press.
-    .when(asking?.kind === "text", el => el.on_mouse_down("left", (_e, cx) => cx.timer.after(0, () => list.asks.focus())))
-    .on_key_down((e, cx) => list.key(cx, e, asking))
-    .child(titleView(t, state, project, command => list.leave(command)))
-    .when(text !== null, el => el.child(div().flex_1().px(10).text_color(t.muted).child(text)))
-    .when(text === null, el => el.child(body))
-    .child(footView(t, state, list));
+  return frameView(t, state, list, project, { id: "org-tasks-list", hints: HINTS, body });
 }
