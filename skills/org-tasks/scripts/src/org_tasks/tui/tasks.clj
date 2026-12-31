@@ -266,6 +266,15 @@
         n (max 1 (min total (quot (+ width board-gap) (+ board-min-column board-gap))))]
     [(max 0 (- current (dec n))) n (quot (- width (* board-gap (dec n))) n)]))
 
+(defn cursor-scroll
+  "The tree scroll that shows the row CURSOR and moves the least."
+  [state cursor]
+  (let [body-h (max 1 (- (tree-pane-height state) 2))
+        scroll (min cursor (or (:tree-scroll state) 0))]
+    (if (>= cursor (+ scroll body-h))
+      (max 0 (- cursor body-h -1))
+      scroll)))
+
 (defn reload-state
   "Reload tasks from disk, preserving the operator's view.
   Collapse state, details scroll, message, and dimensions carry over. Cursor
@@ -279,10 +288,5 @@
                          :task-memory-path (get-in result [:files :tasks])
                          :depths (task-depths tasks))
                   (browser/reload-tasks tasks (:selectedId result)))
-        cursor (if (:board? state) (top-level-cursor state) (:cursor state))
-        body-h (max 1 (- (tree-pane-height state) 2))
-        scroll (min cursor (:tree-scroll state 0))]
-    (assoc state :cursor cursor :tree-scroll
-           (if (>= cursor (+ scroll body-h))
-             (max 0 (- cursor body-h -1))
-             scroll))))
+        cursor (if (:board? state) (top-level-cursor state) (:cursor state))]
+    (assoc state :cursor cursor :tree-scroll (cursor-scroll state cursor))))

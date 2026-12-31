@@ -155,15 +155,8 @@
         [:tree/scroll-to-cursor]])
 
      :tree/scroll-to-cursor
-     (fn [{:keys [cursor tree-scroll] :as state}]
-       (let [body-h (max 1 (- (tasks/tree-pane-height state) 2))
-             cursor (or cursor 0)
-             scroll (or tree-scroll 0)]
-         [[:state/assoc :tree-scroll
-           (cond
-             (< cursor scroll) cursor
-             (>= cursor (+ scroll body-h)) (max 0 (- cursor body-h -1))
-             :else scroll)]]))
+     (fn [state]
+       [[:state/assoc :tree-scroll (tasks/cursor-scroll state (or (:cursor state) 0))]])
 
      :board/toggle
      (fn [{:keys [board?]}]
