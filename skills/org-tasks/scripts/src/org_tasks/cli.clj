@@ -127,9 +127,13 @@
                     :spec (registry/effective-spec entry)}
              args->opts (assoc :args->opts args->opts)))
          registry/commands)
-   ;; Catch-all → top-level help. Must be last.
-   {:cmds [] :fn (fn [{:keys [opts] :as result}]
+   ;; Catch-all → top-level help, or an error for a command that this version does not
+   ;; have: a caller that wants JSON must not read the help as its answer. Must be last.
+   {:cmds [] :fn (fn [{:keys [opts args] :as result}]
                    (validate-options! opts registry/global-spec nil)
+                   (when (seq args)
+                     (out/emit-error opts {:code "unknown-command"
+                                           :message (str "Unknown command: " (str/join " " args))} 2))
                    (help-cmd result))}))
 
 ;; ── Error handling ────────────────────────────────────────────────
