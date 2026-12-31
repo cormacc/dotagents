@@ -37,7 +37,7 @@ async function tasks(f, { machine = null, selected = "", text = TASKS, layout = 
       },
       open: async () => { await b.settle(); await a.command("select"); await b.settle(); return a.popover; },
       press: async (...keys) => { for (const k of keys) await a.key(...[k].flat()); },
-      calls: () => a.execCalls.map(c => (c[0] === "sh" ? c[1].slice(3) : c[1]).join(" ").replace(` --root ${dir} --format json`, "")).filter(c => !/^(compact|tree|board) /.test(c)),
+      calls: () => a.execCalls.map(c => (c[0] === "sh" ? c[1].slice(3) : c[1]).join(" ").replace(` --root ${dir} --format json`, "")).filter(c => !/^(compact|tree|board|edit) /.test(c)),
       file: () => readFileSync(join(dir, "TASKS.org"), "utf8"),
     };
     await b.settle();
@@ -55,7 +55,7 @@ const cursor = view => view.state()["visible-tasks"][view.state().cursor]?.id;
 test("select opens the project's list in a dialog, and closes it however it was opened or closed", () => tasks(async b => {
   await b.open();
   const spec = b.overlays[0];
-  assert.deepEqual([spec.kind, spec.width, spec.height, spec.modal], ["dialog", 0.8, 0.8, undefined]);
+  assert.deepEqual([spec.kind, spec.width, spec.height, spec.modal], ["dialog", 0.8, 0.8, true]);
   assert.ok(!spec.mod, "Esc of a dialog of one mod goes to the app, not to the mod");
   assert.deepEqual(drawn(b.popover), [ONE, TWO, CLOSED], "all is collapsed");
   await b.command("select"); await b.flush();
@@ -255,6 +255,18 @@ test("the list has the keyboard after the editor, reads again, and stays on its 
   assert.equal(b.view["visible-tasks"][b.view.cursor].id, CLOSED);
   assert.deepEqual(b.typed, []);
 }));
+
+test("a local file opens in an editor window, without a terminal, and an error says so", () => {
+  let answer = { code: 0, stderr: "", stdout: JSON.stringify({ ok: true, result: { opened: true } }) };
+  return tasks(async b => {
+    await b.command("tree"); await b.settle(); await b.press("e"); await b.settle();
+    assert.equal(b.execCalls.at(-1)[1].join(" "), `edit ${ONE} --root ${b.dir} --window --format json`);
+    answer = { code: 1, stdout: "", stderr: "broken" }; await b.press("e"); await b.settle();
+    assert.equal(b.notes.length, 1);
+    assert.deepEqual([b.hcCalls.length, b.overlays.length], [0, 0]);
+    await b.press("j"); assert.equal(cursor(b.view === b.popover ? b.popover : { state: () => b.view }), TWO, "the list goes on");
+  }, { run: (cwd, _c, args) => args[0] === "edit" ? answer : otRun(cwd, args) });
+});
 
 test("an editor that does not start says so", () => tasks(async b => {
   await b.open(); await b.press("e"); await b.flush();

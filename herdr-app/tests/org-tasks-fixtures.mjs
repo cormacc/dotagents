@@ -30,10 +30,11 @@ export function project(selected) {
 
 // Real deps live under the real home; the runner points HOME at a scratch folder
 // and puts a quota-fixture `bb` first on PATH, naming the real one ORCH_TEST_BB.
+// With an editor that has no window, `ot edit --window` never reaches the user's own.
 export function otRun(cwd, args) {
   const bin = process.env.ORCH_TEST_BB ? `${dirname(process.env.ORCH_TEST_BB)}:` : "";
   const r = spawnSync(OT, args, { cwd, encoding: "utf8",
-                       env: { ...process.env, HOME: userInfo().homedir, PATH: `${bin}${process.env.PATH}` } });
+                       env: { ...process.env, HOME: userInfo().homedir, OT_EDITOR: "vim", PATH: `${bin}${process.env.PATH}` } });
   return { code: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 

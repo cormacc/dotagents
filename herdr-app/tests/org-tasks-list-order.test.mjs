@@ -21,6 +21,7 @@ async function list(f, { hidden = false, remote = false, rows = TASKS, open = tr
       if (s.gate?.of.test(args[0])) await s.gate.promise;
       return read;
     }
+    if (args[0] === "edit") return compact(s.root, { opened: false });
     writes.push(args.join(" ").replace(" --format json", ""));
     if (s.gate?.of.test(args.join(" "))) await s.gate.promise;
     if (s.refuse) return { code: 1, stdout: "", stderr: "no" };
@@ -315,6 +316,21 @@ test("select opens the popover for a hidden widget, whose changes then run", () 
   b.s.error = true; await b.command("select"); await b.settle();
   assert.match(b.notes.at(-1).body, /bad/);
 }, { hidden: true, open: false }));
+
+test("select for a hidden widget opens the project of its pin", () => list(async b => {
+  for (const [pinned, root] of [[true, "/a"], [false, "/b"]]) {
+    block(b.layout).hidden = false; await b.settle(); await b.command("pin"); await b.settle();
+    assert.equal(Boolean(b.view.pin), pinned, "control");
+    block(b.layout).hidden = true; b.tick(); await b.settle();
+    b.s.cwd = "/b"; b.s.pane = "next"; b.s.root = root;
+    const before = b.execCalls.length;
+    await b.command("select"); await b.settle();
+    assert.equal(b.execCalls[before][2].cwd, root);
+    assert.equal(b.copies.at(-1).props.root, root);
+    await b.command("select"); await b.settle();
+    Object.assign(b.s, { cwd: "/a", pane: "p", root: "/a" });
+  }
+}));
 
 test("only the last select of a hidden widget opens the popover", () => list(async b => {
   let go = b.hold(/^compact/);

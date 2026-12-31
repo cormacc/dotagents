@@ -7111,7 +7111,7 @@ var free_QMARK_ = function(state, p__175) {
   }
   ;
 };
-var shared2 = { "queue": [], "given": 0, "writes": {}, "ended": 0, "hides": 0 };
+var shared2 = { "queue": [], "given": 0, "writes": {}, "ended": 0, "hides": 0, "widget-pin": null };
 var remembered = 100;
 var write_card = /* @__PURE__ */ (() => {
   const impl183_1 = (function(p__184, p__185, what, args, change, p__186) {
@@ -7598,13 +7598,14 @@ var toggle_hidden_popover = function(p__25) {
   const state_5 = map___1_4;
   const host_6 = get(map___1_4, "host");
   const finding_7 = get(map___1_4, "finding");
-  const finding_10 = finding_7 + 1;
-  const map___8_11 = focused_project(state_5);
-  const map___8_12 = truth_(sequential_QMARK_(map___8_11)) ? truth_(vector_QMARK_(map___8_11)) ? map___8_11 : seq_to_map_for_destructuring(map___8_11) : map___8_11;
-  const dir_13 = get(map___8_12, "dir");
-  const machine_14 = get(map___8_12, "machine");
-  const reason_15 = get(map___8_12, "reason");
-  return actions2(["state/merge", { "finding": finding_10 }], truth_(live_QMARK_(state_5)) ? null : truth_(get(host_6, "popover")) ? ["popover/close"] : truth_(reason_15) ? toast3("info", reason_15) : ["ot/find", { "finding": finding_10, "args": load_args("compact"), "dir": dir_13, "machine": machine_14 }]);
+  const widget_pin_8 = get(map___1_4, "widget-pin");
+  const finding_11 = finding_7 + 1;
+  const map___9_12 = truth_(widget_pin_8) ? { "dir": get(widget_pin_8, "root"), "machine": get(widget_pin_8, "machine") } : focused_project(state_5);
+  const map___9_13 = truth_(sequential_QMARK_(map___9_12)) ? truth_(vector_QMARK_(map___9_12)) ? map___9_12 : seq_to_map_for_destructuring(map___9_12) : map___9_12;
+  const dir_14 = get(map___9_13, "dir");
+  const machine_15 = get(map___9_13, "machine");
+  const reason_16 = get(map___9_13, "reason");
+  return actions2(["state/merge", { "finding": finding_11 }], truth_(live_QMARK_(state_5)) ? null : truth_(get(host_6, "popover")) ? ["popover/close"] : truth_(reason_16) ? toast3("info", reason_16) : ["ot/find", { "finding": finding_11, "args": load_args("compact"), "dir": dir_14, "machine": machine_15, "pin": widget_pin_8 }]);
 };
 var found = function(p__26, p__27) {
   const map___1_5 = p__26;
@@ -7616,16 +7617,17 @@ var found = function(p__26, p__27) {
   const finding_11 = get(map___3_10, "finding");
   const dir_12 = get(map___3_10, "dir");
   const machine_13 = get(map___3_10, "machine");
-  const result_14 = get(map___3_10, "result");
-  const map___15_17 = parse(result_14, null);
-  const map___15_18 = truth_(sequential_QMARK_(map___15_17)) ? truth_(vector_QMARK_(map___15_17)) ? map___15_17 : seq_to_map_for_destructuring(map___15_17) : map___15_17;
-  const read_19 = map___15_18;
-  const model_20 = get(map___15_18, "model");
-  const message_21 = message(merge(read_19, { "dir": dir_12, "machine": machine_13 }));
+  const pin_14 = get(map___3_10, "pin");
+  const result_15 = get(map___3_10, "result");
+  const map___16_18 = parse(result_15, pin_14);
+  const map___16_19 = truth_(sequential_QMARK_(map___16_18)) ? truth_(vector_QMARK_(map___16_18)) ? map___16_18 : seq_to_map_for_destructuring(map___16_18) : map___16_18;
+  const read_20 = map___16_19;
+  const model_21 = get(map___16_19, "model");
+  const message_22 = message(merge(read_20, { "dir": dir_12, "machine": machine_13 }));
   if (truth_(!_EQ_(finding_11, get(state_7, "finding")) || (() => {
-    const or_22_23 = live_QMARK_(state_7);
-    if (truth_(or_22_23)) {
-      return or_22_23;
+    const or_23_24 = live_QMARK_(state_7);
+    if (truth_(or_23_24)) {
+      return or_23_24;
     } else {
       return get(host_8, "popover");
     }
@@ -7633,10 +7635,10 @@ var found = function(p__26, p__27) {
   })())) {
     return null;
   } else {
-    if (truth_(message_21)) {
-      return [toast3("info", message_21)];
+    if (truth_(message_22)) {
+      return [toast3("info", message_22)];
     } else {
-      return open_popover(state_7, get(model_20, "root"), machine_13);
+      return open_popover(state_7, get(model_21, "root"), machine_13);
     }
     ;
   }
@@ -7784,7 +7786,9 @@ var sync_layout = function(p__37) {
   const map___1_3 = p__37;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const popover_5 = get(map___1_4, "popover");
-  return into(truth_(popover_5) ? [] : [["share/keep"], ["size/adopt"]], [["writes/hear"], ["project/catch-up"], ["editor/sync"], ["foot/sync"], ["tree/sync"], ["writes/run"]]);
+  const pin_6 = get(map___1_4, "pin");
+  const widget_pin_7 = get(map___1_4, "widget-pin");
+  return into(truth_(popover_5) ? [] : !_EQ_(pin_6, widget_pin_7) ? [["shared/merge", { "widget-pin": pin_6 }], ["share/keep"], ["size/adopt"]] : [["share/keep"], ["size/adopt"]], [["writes/hear"], ["project/catch-up"], ["editor/sync"], ["foot/sync"], ["tree/sync"], ["writes/run"]]);
 };
 var fit_rows = function(p__38, height) {
   const map___1_3 = p__38;
@@ -8048,26 +8052,52 @@ var run_ot_then = function(action) {
     }));
   };
 };
+var edit_in_window = async function(args, dir, machine) {
+  if (truth_(machine)) {
+    return { "opened": false };
+  } else {
+    const args_3 = into(args, ["--window", "--format", "json"]);
+    const map___1_4 = parse(await run_ot({ "args": args_3, "dir": dir }), null);
+    const map___1_5 = truth_(sequential_QMARK_(map___1_4)) ? truth_(vector_QMARK_(map___1_4)) ? map___1_4 : seq_to_map_for_destructuring(map___1_4) : map___1_4;
+    const reason_6 = get(map___1_5, "reason");
+    const model_7 = get(map___1_5, "model");
+    return { "reason": reason_6, "opened": get(model_7, "opened") };
+  }
+  ;
+};
 var edit = function(ctx, p__53, args, dir, machine) {
   const map___1_3 = p__53;
   const map___1_4 = truth_(sequential_QMARK_(map___1_3)) ? truth_(vector_QMARK_(map___1_3)) ? map___1_3 : seq_to_map_for_destructuring(map___1_3) : map___1_3;
   const dispatch_BANG__5 = get(map___1_4, "dispatch!");
   return task_BANG_(ctx, (async function(cx) {
-    const argv_8 = truth_(machine) ? flatten(remote_ot(args)) : into([local_ot()], args);
-    const map___6_9 = await open_terminal_BANG_(argv_8, dir, machine);
-    const map___6_10 = truth_(sequential_QMARK_(map___6_9)) ? truth_(vector_QMARK_(map___6_9)) ? map___6_9 : seq_to_map_for_destructuring(map___6_9) : map___6_9;
-    const terminal_11 = get(map___6_10, "terminal");
-    const error_12 = get(map___6_10, "error");
-    if (truth_(terminal_11)) {
-      return dispatch_BANG__5(cx, [["state/merge", { "editor": { "terminal": terminal_11, "seen": false } }]]);
+    const map___6_8 = await edit_in_window(args, dir, machine);
+    const map___6_9 = truth_(sequential_QMARK_(map___6_8)) ? truth_(vector_QMARK_(map___6_8)) ? map___6_8 : seq_to_map_for_destructuring(map___6_8) : map___6_8;
+    const reason_10 = get(map___6_9, "reason");
+    const opened_11 = get(map___6_9, "opened");
+    if (truth_(reason_10)) {
+      return notify2(toast("error", `${"Cannot open the editor: "}${reason_10 ?? ""}`));
     } else {
-      return notify2(toast("error", `${"Could not start ot: "}${error_12 ?? ""}`));
+      if (truth_(opened_11)) {
+        return null;
+      } else {
+        const argv_14 = truth_(machine) ? flatten(remote_ot(args)) : into([local_ot()], args);
+        const map___12_15 = await open_terminal_BANG_(argv_14, dir, machine);
+        const map___12_16 = truth_(sequential_QMARK_(map___12_15)) ? truth_(vector_QMARK_(map___12_15)) ? map___12_15 : seq_to_map_for_destructuring(map___12_15) : map___12_15;
+        const terminal_17 = get(map___12_16, "terminal");
+        const error_18 = get(map___12_16, "error");
+        if (truth_(terminal_17)) {
+          return dispatch_BANG__5(cx, [["state/merge", { "editor": { "terminal": terminal_17, "seen": false } }]]);
+        } else {
+          return notify2(toast("error", `${"Could not start ot: "}${error_18 ?? ""}`));
+        }
+        ;
+      }
     }
     ;
   }));
 };
 var open_popover2 = function(_, __1, data) {
-  return reset_BANG_(popover, openOverlay2({ "kind": "dialog", "width": 0.8, "height": 0.8, "layout": { "type": "block", "content": { "mod": "org-tasks", "props": assoc(data, "part", "popover") } } }));
+  return reset_BANG_(popover, openOverlay2({ "kind": "dialog", "modal": true, "width": 0.8, "height": 0.8, "layout": { "type": "block", "content": { "mod": "org-tasks", "props": assoc(data, "part", "popover") } } }));
 };
 var close_popover = function(_, __1) {
   closeOverlay((() => {
@@ -9037,8 +9067,8 @@ var button = function(p__174) {
 // out/cormacc/org_tasks.mjs
 var initial_state = { "watched": null, "show-cursor": null, "remove-confirmation": null, "details-scroll": 0, "request": 0, "move-task": null, "dir": null, "previews": 0, "missed": true, "candidate": null, "reveal": null, "lost": 0, "mode": "compact", "px": null, "cursor": 0, "show-details": false, "selected-id": null, "text-selected": false, "source": null, "pin": null, "size": null, "busy": null, "hovered": null, "tasks": [], "visible-tasks": [], "settled": false, "details-id": null, "reason": null, "as-of": 0, "share": null, "prompting": false, "tree-project": null, "shape": null, "machine": null, "wants-keyboard": false, "editor": null, "expanded": /* @__PURE__ */ new Set([]), "drag": null, "new-task": null, "heard": null, "model": null };
 var registry6 = merge(registry3, registry2, registry5);
-var widget2 = { "system": system, "placeholders": placeholders2, "name": "org-tasks", "state": initial_state, "sync": { "keys": ["queue", "ended", "as-of", "hides", "mode", "px", "settled", "share", "shape", "missed", "cursor", "visible-tasks", "new-task", "remove-confirmation", "wants-keyboard", "editor", "show-cursor", "show-details"], "actions": [["layout/sync"]] }, "actions": registry6, "timers": [[1e3, [["project/when-awake", ["project/follow"]]]], [3e4, [["project/when-awake", ["project/refresh-local"]]]], [5e3, [["project/when-awake", ["project/poll-remote"]]]]], "drawn-state": (function(_PERCENT_1) {
-  return dissoc(_PERCENT_1, "source", "candidate", "busy", "request", "watched", "missed", "queue", "given", "ended", "heard", "hides", "tasks", "tree-project", "reveal", "previews", "details-id", "wants-keyboard", "text-selected", "prompting", "editor", "show-cursor", "show-details");
+var widget2 = { "system": system, "placeholders": placeholders2, "name": "org-tasks", "state": initial_state, "sync": { "keys": ["queue", "ended", "as-of", "hides", "pin", "mode", "px", "settled", "share", "shape", "missed", "cursor", "visible-tasks", "new-task", "remove-confirmation", "wants-keyboard", "editor", "show-cursor", "show-details"], "actions": [["layout/sync"]] }, "actions": registry6, "timers": [[1e3, [["project/when-awake", ["project/follow"]]]], [3e4, [["project/when-awake", ["project/refresh-local"]]]], [5e3, [["project/when-awake", ["project/poll-remote"]]]]], "drawn-state": (function(_PERCENT_1) {
+  return dissoc(_PERCENT_1, "source", "candidate", "busy", "request", "watched", "missed", "queue", "given", "ended", "heard", "hides", "widget-pin", "tasks", "tree-project", "reveal", "previews", "details-id", "wants-keyboard", "text-selected", "prompting", "editor", "show-cursor", "show-details");
 }), "host": host, "commands": { "select": [["popover/toggle"]], "pin": [["project/toggle-pin"]], "tree": [["view/toggle", "tree"]], "board": [["view/toggle", "board"]], "focus": [["state/merge", { "wants-keyboard": true }]] }, "effects": registry4, "shared": shared2, "environment": environment2, "view": widget };
 var popover2 = function(p__195) {
   const map___1_3 = p__195;

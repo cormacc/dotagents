@@ -90,14 +90,29 @@
                  (let [result (js-await (run-ot request))]
                    (dispatch! cx [[action (assoc request :result result)]]))))))
 
+(defn- ^:async edit-in-window
+  "`{:opened}`, or `{:reason}`. A window of this computer does not reach the files of
+  another machine."
+  [args dir machine]
+  (if machine
+    {:opened false}
+    (let [args (into args ["--window" "--format" "json"])
+          {:keys [reason model]} (m/parse (js-await (run-ot {:args args :dir dir})) nil)]
+      {:reason reason :opened (:opened model)})))
+
 (defn- edit [ctx {:keys [dispatch!]} args dir machine]
   (core/task! ctx
     (^:async fn [cx]
-      (let [argv (if machine (flatten (m/remote-ot args)) (into [(local-ot)] args))
-            {:keys [terminal error]} (js-await (core/open-terminal! argv dir machine))]
-        (if terminal
-          (dispatch! cx [[:state/merge {:editor {:terminal terminal :seen false}}]])
-          (notify (m/toast "error" (str "Could not start ot: " error))))))))
+      (let [{:keys [reason opened]} (js-await (edit-in-window args dir machine))]
+        (cond
+          reason (notify (m/toast "error" (str "Cannot open the editor: " reason)))
+          opened nil
+          :else
+          (let [argv (if machine (flatten (m/remote-ot args)) (into [(local-ot)] args))
+                {:keys [terminal error]} (js-await (core/open-terminal! argv dir machine))]
+            (if terminal
+              (dispatch! cx [[:state/merge {:editor {:terminal terminal :seen false}}]])
+              (notify (m/toast "error" (str "Could not start ot: " error))))))))))
 
 (defn- open-popover
   "`openOverlay` returns before the popover starts, so a second command cannot open
@@ -105,7 +120,7 @@
   and Esc must end a prompt first."
   [_ _ data]
   (reset! popover
-          (openOverlay {:kind "dialog" :width 0.8 :height 0.8
+          (openOverlay {:kind "dialog" :modal true :width 0.8 :height 0.8
                         :layout {:type "block"
                                  :content {:mod "org-tasks" :props (assoc data :part "popover")}}})))
 
@@ -119,7 +134,7 @@
   (reset! popover (:overlay (props))))
 
 (defn popover-gone
-  "Esc and a click beside it can close the popover without an action."
+  "The app can close the popover without an action."
   []
   (reset! popover nil))
 

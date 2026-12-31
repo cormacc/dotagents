@@ -54,11 +54,11 @@
    :placeholders effects/placeholders
    :host effects/host
    :environment effects/environment
-   :drawn-state #(dissoc % :source :candidate :busy :request :watched :missed :queue :given :ended :heard :hides
+   :drawn-state #(dissoc % :source :candidate :busy :request :watched :missed :queue :given :ended :heard :hides :widget-pin
                          :tasks :tree-project :reveal :previews :details-id :wants-keyboard :text-selected
                          :prompting :editor :show-cursor :show-details)
    :view view/widget
-   :sync {:keys [:queue :ended :as-of :hides :mode :px :settled :share :shape :missed :cursor :visible-tasks
+   :sync {:keys [:queue :ended :as-of :hides :pin :mode :px :settled :share :shape :missed :cursor :visible-tasks
                  :new-task :remove-confirmation :wants-keyboard :editor :show-cursor :show-details]
           :actions [[:layout/sync]]}
    ;; The first picks up focus changes without a command; file changes arrive

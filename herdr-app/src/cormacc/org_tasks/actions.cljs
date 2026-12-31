@@ -183,21 +183,23 @@
     :else (open-popover state (:root (or pin model)) machine)))
 
 (defn toggle-hidden-popover
-  "The same for a hidden widget, by the button, on the project of the focused terminal.
-  Each command supersedes the search of the one before."
-  [{:keys [host finding] :as state}]
+  "The same for a hidden widget, by the button, on the project of the widget's pin, else
+  on that of the focused terminal. Each command supersedes the search of the one before."
+  [{:keys [host finding widget-pin] :as state}]
   (let [finding (inc finding)
-        {:keys [dir machine reason]} (focused-project state)]
+        {:keys [dir machine reason]} (if widget-pin
+                                       {:dir (:root widget-pin) :machine (:machine widget-pin)}
+                                       (focused-project state))]
     (actions
      [:state/merge {:finding finding}]
      (cond
        (m/live? state) nil
        (:popover host) [:popover/close]
        reason (toast "info" reason)
-       :else [:ot/find {:finding finding :args (load-args "compact") :dir dir :machine machine}]))))
+       :else [:ot/find {:finding finding :args (load-args "compact") :dir dir :machine machine :pin widget-pin}]))))
 
-(defn found [{:keys [host] :as state} {:keys [finding dir machine result]}]
-  (let [{:keys [model] :as read} (m/parse result nil)
+(defn found [{:keys [host] :as state} {:keys [finding dir machine pin result]}]
+  (let [{:keys [model] :as read} (m/parse result pin)
         message (m/message (merge read {:dir dir :machine machine}))]
     ;; The widget can show by now, or another command have opened the popover.
     (when-not (or (not= finding (:finding state)) (m/live? state) (:popover host))
@@ -295,8 +297,12 @@
       settled [[:state/merge {:settled false}]
                (if (> layout-px (+ px pull)) [:share/apply] (resize state {:px px}))])))
 
-(defn sync-layout [{:keys [popover]}]
-  (into (if popover [] [[:share/keep] [:size/adopt]])
+(defn sync-layout [{:keys [popover pin widget-pin]}]
+  (into (cond
+          popover []
+          ;; The button needs it while the widget is hidden.
+          (not= pin widget-pin) [[:shared/merge {:widget-pin pin}] [:share/keep] [:size/adopt]]
+          :else [[:share/keep] [:size/adopt]])
         [[:writes/hear] [:project/catch-up] [:editor/sync] [:foot/sync] [:tree/sync] [:writes/run]]))
 
 (defn fit-rows [{:keys [host] :as state} height]
