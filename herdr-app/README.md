@@ -101,8 +101,10 @@ The board shows each top-level task of the project as a card, in one column for 
 - Expand and collapse :: Expand, Board or Collapse in the widget's title row, the Board button, `org-tasks.board`, or the palette. The button is highlighted while the board shows. `org-tasks.board` also shows a hidden widget, through the button's copy, because the app sends no command to a hidden one; `org-tasks.select` opens the popover then, and `org-tasks.pin` does nothing. A pull of more than 48 px on the compact widget's top border expands it too. A hidden widget reads nothing and holds no folder watch; it reloads when it shows. Hiding it ends a drag, but not the changes that you made before.
 - Height :: drag the board's top border. The height is a share of the space that the panes and the board have together, half at first. The mod keeps one share for a portrait window and one for a landscape window, in the app's `shared.json` under `org-tasks.board-shares`, so it survives a collapse, a turn of the window and an app restart. A board that you dragged almost shut opens again at 15%.
 - Overflow :: each column scrolls. The board scrolls sideways when it is narrower than five columns of 160 px.
+- Keys :: the board takes the keyboard when you open it or click in it, and gives it back to the terminal when it collapses. The current card has the background of a selection, and an accent border while the board has the keyboard. `j`, `k`, `h`, `l` and the arrows go to another card; `L` and `H` move the card one column; `Enter` and `b` show its task in the list; `Esc` collapses the widget. `Shift` with the right or left arrow, `s`, `n`, `N`, `r`, `A`, `P`, `U`, `e` and `p` do what they do in the list, and the foot row asks what they need. The other keys of the list do nothing. A held key repeats only a move to another card.
+- Current card :: a click makes a card the current one. List and board have one cursor: the board shows the top-level task of a subtask. A reload keeps the card, also in another column. When its task is gone, the next card of the column is the current one, else the one before it, else the first of the board. The board scrolls to the current card when it changes, but a reload does not undo your scrolling.
 - Move :: drag a card to another column. The board runs `ot status <id> <STATUS>`. A release outside a column, or on the card's own column, changes nothing. A card with an unfinished command cannot be dragged. The changes of one project run one after another, because two `ot` commands that change one file at the same time can lose a change; `ot` has no lock against other programs. The end of the app drops the changes that still wait.
-- Select and Archive :: controls in the card under the pointer. Only a card that `ot` can archive has Archive; while you drag such a card, an Archive drop zone shows at the foot of the board. Archiving asks no confirmation; `ot unarchive` reverses it.
+- Select and Archive :: controls in the card under the pointer. The selected task has a star. Only a card that `ot` can archive has Archive; while you drag such a card, an Archive drop zone shows at the foot of the board. Archiving asks no confirmation; `ot unarchive` reverses it.
 - Errors :: when `ot` refuses a command, a notification gives its message and the board reloads.
 
 Known limit: on Linux and Windows with client-drawn window buttons, the shipped `sheet-tabs` mod draws them at its own right edge, so the Board button is to the right of Close.
@@ -114,7 +116,7 @@ Known limit: on Linux and Windows with client-drawn window buttons, the shipped 
 1. Once, run `npm ci --ignore-scripts` in the repository root. The build also needs Java for the first download of the Clojure libraries that [deps.edn](deps.edn) pins.
 2. After you change a source, run `bb scripts/herdr-app-build.bb` and commit `main.js` with the source. `bb scripts/herdr-app-build.bb check` fails when they differ, and `bb test` runs it.
 
-The mod shares [browser.cljc](../skills/org-tasks/scripts/src/org_tasks/browser.cljc) with `ot tui`: the visible rows, the cursor, the prompts, the pure actions and the key table of the task list. The build compiles it too, so a change of that file needs a new `main.js`, and `check` covers it. `ot` runs the same file in Babashka. One set of scenarios, [scenarios.json](../skills/org-tasks/scripts/test/fixtures/browser/scenarios.json), runs in both. In shared code a map or set is not callable; use `get` and `contains?`.
+The mod shares [browser.cljc](../skills/org-tasks/scripts/src/org_tasks/browser.cljc) with `ot tui`: the visible rows, the cursor, the prompts, the pure actions, the ways between the cards of the board, and the key tables of the list and the board. The build compiles it too, so a change of that file needs a new `main.js`, and `check` covers it. `ot` runs the same file in Babashka. One set of scenarios, [scenarios.json](../skills/org-tasks/scripts/test/fixtures/browser/scenarios.json), runs in both. In shared code a map or set is not callable; use `get` and `contains?`.
 
 | Namespace | Contents |
 |---|---|
@@ -125,9 +127,10 @@ The mod shares [browser.cljc](../skills/org-tasks/scripts/src/org_tasks/browser.
 | `cormacc.org-tasks.effects` | The calls to `ot`, the folder watch and the saved heights |
 | `cormacc.org-tasks.view` | Pure functions from the state to hiccup |
 | `cormacc.org-tasks.tree` | Pure actions of the task list, in addition to the shared ones |
+| `cormacc.org-tasks.board` | The current card of the board: pure actions, in addition to those of the list |
 | `cormacc.org-tasks.foot` | What the foot row asks: a prompt, a move, a removal |
 | `cormacc.org-tasks.tree-view` | The hiccup of the task list |
-| `org-tasks.browser`, in `skills/org-tasks` | What the task list has in common with `ot tui` |
+| `org-tasks.browser`, in `skills/org-tasks` | What the task list and the board have in common with `ot tui` |
 | `cormacc.org-tasks.model` | Pure rules that the others share |
 
 `herdr.clj.core` must not know a mod: put what only org-tasks needs in `cormacc.org-tasks`. A test fails when `herdr.clj.core` requires or names it. The docstring of `herdr.clj.core` describes how to define a mod.

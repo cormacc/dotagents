@@ -55,7 +55,7 @@ async function board(f, { machine = null, size = SIZE, dir = null, ...opts } = {
         return out;
       },
       highlighted: () => (a.render(), a.elements.filter(e => e.operations.some(o => o[0] === "bg" && o[1] === "#dddddd"))
-        .map(e => e.operations.find(o => o[0] === "id")?.[1]).filter(id => id !== "org-tasks-board")),
+        .map(e => e.operations.find(o => o[0] === "id")?.[1]).filter(id => id !== "org-tasks-board" && !id.startsWith("card-"))),
       // The changes that no reload has confirmed.
       unfinished: () => Object.values(a.view.writes).filter(w => w.left > 0 || w.ended > a.view["as-of"]).length,
       calls: () => a.execCalls.map(c => (c[0] === "sh" ? c[1].slice(3) : c[1]).join(" ").replace(` --root ${dir}`, "").replace(" --format json", "")),
@@ -224,7 +224,7 @@ test("a write never reaches a parent project when the task file is gone", async 
 test("a drag ends when a reload of the same folder finds another project", async () => {
   let root = "/w/sub";
   const run = (_cwd, _command, args) => ({ code: 0, stderr: "", stdout: JSON.stringify({ ok: true, result: args[0] !== "board" ? {} : { root, memory: true, title: "Board", files: [],
-    columns: STATUSES.map(status => ({ status, cards: status === "TODO" ? [{ id: ONE, summary: "One", tags: [] }] : [] })) } }) });
+    columns: STATUSES.map(status => ({ status, cards: status === "TODO" ? [{ id: ONE, key: ONE, summary: "One", tags: [] }] : [] })) } }) });
   await board(async b => {
     for (const [next, count] of [["/w/sub", 1], ["/w", 0]]) {
       b.press(ONE); b.move(over("DONE"), 200);
@@ -292,7 +292,7 @@ test("the writes of another project do not wait, and each keeps its own project"
 test("a card drawn for an earlier project starts nothing", async () => {
   let root = "/w/sub";
   const run = (_cwd, _command, args) => ({ code: 0, stderr: "", stdout: JSON.stringify({ ok: true, result: args[0] !== "board" ? {} : { root, memory: true, title: "Board", files: [],
-    columns: STATUSES.map(status => ({ status, cards: status === "DONE" ? [{ id: ONE, summary: "One", tags: [], archivable: true }] : [] })) } }) });
+    columns: STATUSES.map(status => ({ status, cards: status === "DONE" ? [{ id: ONE, key: ONE, summary: "One", tags: [], archivable: true }] : [] })) } }) });
   await board(async b => {
     b.hover(ONE);
     const on = (id, op) => { b.render(); return b.elements.find(e => e.operations.some(o => o[0] === "id" && o[1] === id)).operations.find(o => o[0] === op).at(-1); };
@@ -446,7 +446,7 @@ test("the button copy opens a hidden widget, which gets no command, and else lea
     const layout = layoutWith(true, size);
     const a = await app({ props: { part: "button" }, layout, focus: () => null, panes: () => [] });
     await a.command(command);
-    assert.deepEqual(a.runs.map(r => r[0]).filter(n => n.startsWith("org")), command === "tree" ? ["org-tasks.focus"] : []);
+    assert.deepEqual(a.runs.map(r => r[0]).filter(n => n.startsWith("org")), ["org-tasks.focus"]);
     apply(layout, a.runs);
     assert.deepEqual([JSON.stringify(block(layout).size), block(layout).hidden], ['{"weight":1}', false]);
     assert.equal(a.sharedState["org-tasks.view"], command);
@@ -521,6 +521,27 @@ test("a drag of the compact border opens the board past a threshold and else spr
   assert.equal(JSON.stringify(block(layout).size), '{"weight":1}');
 });
 
+test("each key of the board runs its ot command on the current card", () => board(async b => {
+  await b.command("tree"); await b.settle(); await b.command("board"); await b.settle();
+  const from = b.calls().length, changes = () => b.calls().slice(from).filter(c => !/^(board|tree)/.test(c));
+  const shift = k => [k, { shift: true }];
+  const press = async (...keys) => { for (const k of keys) await b.key(...[k].flat()); };
+  await press(shift("h"), shift("l"), shift("l"));
+  assert.deepEqual(b.drawn().WAITING, ["One"], "at once, and not from the first status to the last");
+  await press(["right", { shift: true }]);
+  assert.deepEqual(b.drawn().WAITING, ["One"], "a step of the priority leaves it there");
+  await b.settle(); await b.settle();
+  await press("s"); await b.settle();
+  assert.ok(words(b.render()).includes("★"));
+  await press("s", shift("a"), shift("j"), shift("d"), "m"); await b.settle();
+  assert.deepEqual(changes(), [`status --new-status STARTED -- ${ONE}`, `status --new-status WAITING -- ${ONE}`,
+    `priority --cycle forward -- ${ONE}`, `select -- ${ONE}`, "select --clear --"], "it is open, and three keys are those of the list only");
+  assert.match(b.file(), /\*\* WAITING \[#B\] One/);
+  await press("l", shift("a")); await b.settle();
+  assert.equal(changes().at(-1), `archive -- ${CLOSED}`.replace("-- ", ""));
+  assert.deepEqual([b.notes, b.typed], [[], []]);
+}, { layout: layoutWith(false) }));
+
 const { archive: ARCHIVE, arrange, column_width: columnWidth, drop_target: dropTarget, saved_share: savedShare } = model;
 const { node_shown_QMARK_: nodeShown } = core;
 
@@ -546,7 +567,7 @@ async function fakeBoard(cards, writes = () => ({ ok: true, result: {} })) {
   const b = { cards };
   const out = envelope => ({ code: envelope.ok ? 0 : 1, stderr: "", stdout: JSON.stringify(envelope) });
   const run = (_dir, _command, args) => out(args[0] !== "board" ? writes(args) : { ok: true, result: { root: "/w", memory: true, title: "Board", files: [], total: b.cards.length,
-    columns: STATUSES.map(status => ({ status, cards: b.cards.filter(c => c[1] === status).map(([id, , tags = []]) => ({ id, summary: `Card ${id}`, tags, archivable: status === "DONE" })) })) } });
+    columns: STATUSES.map(status => ({ status, cards: b.cards.filter(c => c[1] === status).map(([id, , tags = []]) => ({ id, key: id, summary: `Card ${id}`, tags, archivable: status === "DONE" })) })) } });
   const a = await app({ layout: layoutWith(false), focus: () => ({ space: "s1", pane: "p1" }), panes: () => [{ pane: "p1", cwd: "/w" }], run });
   const settle = async () => { for (let i = 0; i < 4; i++) await a.settle(); };
   await settle();

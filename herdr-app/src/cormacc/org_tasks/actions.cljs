@@ -2,7 +2,8 @@
   "Pure Nexus actions: each takes the state and returns more actions. Under
   `:host` the state has what the app says at the moment of the dispatch.
   `cormacc.org-tasks.effects` and `herdr.clj.core` perform the rest."
-  (:require [cormacc.org-tasks.foot :as foot]
+  (:require [cormacc.org-tasks.board :as board]
+            [cormacc.org-tasks.foot :as foot]
             [cormacc.org-tasks.model :as m]
             [cormacc.org-tasks.writes :as writes]
             [herdr.clj.core :as core]
@@ -67,12 +68,12 @@
   (when machine [[:project/load-idle]]))
 
 (defn- list-state
-  "The list for what was just read. The first one of a project opens at the selected
-  task."
+  "The list, or the cards of the board, for what was just read. The first one of a project
+  opens at the selected task."
   [{:keys [mode tree-project reveal cursor lost show-cursor] :as state} {:keys [model] :as read}]
   (let [after (merge state read)]
     (cond
-      (not= "tree" mode) nil
+      (= "compact" mode) nil
       ;; A read that failed keeps the list and its question for the next one.
       (nil? model) (foot/kept state after)
       (not (:memory model))
@@ -80,17 +81,20 @@
         (merge none (foot/kept state (merge after none))))
       :else
       (let [project (m/project-id after)
-            same (= project tree-project)
+            ;; Without a cursor, there is nothing to stay on.
+            same (and (= project tree-project) (some? (browser/cursor-id state)))
             target (when (= project (:project reveal)) (:id reveal))
-            rows (m/rows model)
-            opened (if same
-                     (browser/reload-tasks state rows (:selectedId model) target)
-                     (browser/open-tasks state rows (:selectedId model)))
-            list (merge (select-keys opened [:tasks :selected-id :visible-tasks :expanded :cursor])
+            rows (m/rows (:rows model))
+            opened (cond
+                     (and same (= "board" mode)) (board/with-cards after target)
+                     (= "board" mode) (board/open-cards after)
+                     same (browser/reload-tasks state rows (:selectedId model) target)
+                     :else (browser/open-tasks state rows (:selectedId model)))
+            list (merge (select-keys opened [:tasks :selected-id :visible-tasks :expanded :cursor :columns])
                         {:tree-project project :reveal nil
                          :lost (if (= (browser/cursor-id state) (browser/cursor-id opened)) lost (inc lost))
                          :show-cursor (cond
-                                        (or (nil? (:model state)) (not same) target) true
+                                        (or (nil? (:model state)) (not same) target (:show-cursor opened)) true
                                         (some? show-cursor) show-cursor
                                         :else cursor)})]
         (merge list (foot/kept state (merge after list)))))))
@@ -99,7 +103,7 @@
   ;; A later run, a focus change or a write supersedes this result.
   (when (= request busy)
     (let [{:keys [model reason]} (m/parse result pin)
-          read {:model model :reason reason}
+          read {:model model :reason reason :as-of as-of}
           ;; `ot` resolves the project root upwards from the pane's folder.
           root (or (:root pin) (:root model))
           live (m/live? state)]
@@ -107,7 +111,7 @@
        ;; Nexus looks for placeholders in all other data.
        [:state/merge (with-meta
                        (merge read
-                              {:busy nil :as-of as-of
+                              {:busy nil
                                ;; The same pane folder can resolve to another root,
                                ;; whose cards can have the same ids.
                                :drag (when (= (:project drag) (m/project-id (assoc state :model model))) drag)}
@@ -233,7 +237,7 @@
      (when (false? (core/node-shown? (:layout host) (:block host)))
        [:host/run "layout.show" {:id (:block host)}])
      (when-not (expanded? state) [:share/apply])
-     (when (= "tree" view) [:host/run "org-tasks.focus"]))))
+     [:host/run "org-tasks.focus"])))
 
 (defn collapse
   "The compact rows then fit the block to their height."
@@ -289,7 +293,7 @@
       ;; Each mode has its own `ot` command, so the model of the other one goes.
       [[:state/merge (merge (foot/kept state (assoc state :mode now))
                             {:mode now :settled false :drag nil :hovered nil
-                             :busy nil :model nil :missed true})]]
+                             :busy nil :model nil :missed true :text-selected false})]]
 
       (or (not= "compact" now) (nil? px) (nil? layout-px)) nil
       ;; Until the layout has the last fit, another size is only an old one.
@@ -303,7 +307,8 @@
           ;; The button needs it while the widget is hidden.
           (not= pin widget-pin) [[:shared/merge {:widget-pin pin}] [:share/keep] [:size/adopt]]
           :else [[:share/keep] [:size/adopt]])
-        [[:writes/hear] [:project/catch-up] [:editor/sync] [:foot/sync] [:tree/sync] [:writes/run]]))
+        [[:writes/hear] [:project/catch-up] [:editor/sync] [:foot/sync] [:board/follow]
+         [:tree/sync] [:writes/run]]))
 
 (defn fit-rows [{:keys [host] :as state} height]
   (let [px (m/fit-height height pad-y (:zoom host))]
@@ -328,8 +333,15 @@
 ;; card, in which Nexus would look for placeholders.
 
 (defn press-card [state card {:keys [position]}]
-  (when (writes/free? state card)
-    [[:state/merge {:drag (assoc card :from position :at nil :over nil)}]]))
+  [[:state/merge (merge {:dragged false}
+                        (when (writes/free? state card) {:drag (assoc card :from position :at nil :over nil)}))]])
+
+(defn click-card
+  "Make the card of a click the current one. The app sends a click also at the end of a
+  drag that ends on the card, before or after the release."
+  [{:keys [drag dragged]} drawn]
+  (when-not (or dragged (:at drag))
+    [[:tree/click drawn] [:tree/scroll-to-cursor]]))
 
 (defn- target
   "The dragged card as the board draws it, `{:status :card}`, with what is under the
@@ -360,7 +372,8 @@
     (let [{:keys [status card to]} (when (:at drag) (target state pointer))
           card (when card {:id (:id card) :summary (:summary card) :project (:project drag)})]
       (actions
-       [:state/merge {:drag nil}]
+       ;; The press took the keyboard, and a release outside the board has no click.
+       [:state/merge {:drag nil :dragged (some? (:at drag)) :wants-keyboard true}]
        (cond
          (or (nil? card) (nil? to)) nil
          (= to m/archive) [:card/archive card]
@@ -407,5 +420,6 @@
    :board/release drop-card
    :card/hover hover-card
    :card/press press-card
+   :card/click click-card
    :card/select select-card
    :card/archive archive-card})

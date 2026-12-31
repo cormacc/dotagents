@@ -237,22 +237,17 @@
   [{:keys [cursor] :as state}]
   (or (last (take-while #(<= % cursor) (root-cursors state))) cursor))
 
-(defn place-cards
-  "`org-tasks.board/model` columns with each card's cursor value as `:row`."
+(defn card-cursors
+  "Map of card `:key` -> cursor value, for `org-tasks.board/model` columns."
   [state columns]
-  (let [rows (zipmap (:task-tree state) (root-cursors state))]
-    (mapv (fn [column]
-            (update column :cards
-                    (fn [cards] (mapv #(assoc % :row (rows (:node (meta %)))) cards))))
-          columns)))
+  (let [cursors (zipmap (:task-tree state) (root-cursors state))]
+    (into {} (for [{:keys [cards]} columns card cards]
+               [(:key card) (cursors (:node (meta card)))]))))
 
-(defn card-position
-  "`[column card]` indices of the placed card at cursor value `row`, or nil."
-  [columns row]
-  (first (for [[c {:keys [cards]}] (map-indexed vector columns)
-               [i card] (map-indexed vector cards)
-               :when (= row (:row card))]
-           [c i])))
+(defn card-at
+  "Key of the card at `cursor` in the map of `card-cursors`, or nil."
+  [cursors cursor]
+  (some (fn [[key at]] (when (= at cursor) key)) cursors))
 
 (def board-gap 2)
 

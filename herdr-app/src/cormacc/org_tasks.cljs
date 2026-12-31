@@ -5,6 +5,7 @@
   dialog. `ot` owns every task decision."
   (:require ["herdr" :refer [props]]
             [cormacc.org-tasks.actions :as actions]
+            [cormacc.org-tasks.board :as board]
             [cormacc.org-tasks.effects :as effects]
             [cormacc.org-tasks.tree :as tree]
             [cormacc.org-tasks.view :as view]
@@ -25,9 +26,11 @@
    :mode "compact" :px nil :settled false :shape nil :share nil
    ;; How many writes had ended when the model was read, and at the last `:writes/hear`.
    :as-of 0 :heard nil
-   :size nil :hovered nil :drag nil
-   ;; The list, see `org-tasks.browser`, and the project that it is of.
-   :tasks [] :visible-tasks [] :expanded #{} :cursor 0 :selected-id nil :tree-project nil
+   ;; `:dragged` is true after a drag, until the next press.
+   :size nil :hovered nil :drag nil :dragged false
+   ;; The list, see `org-tasks.browser`, and the project that it is of. While the board
+   ;; shows, its cards are the list, and `:columns` has them as they were last drawn.
+   :tasks [] :visible-tasks [] :expanded #{} :cursor 0 :selected-id nil :tree-project nil :columns []
    :new-task nil :move-task nil :remove-confirmation nil :previews 0
    ;; `{:project :id}` of the task that the cursor goes to when a read has it, and how
    ;; often a read has given the cursor another task.
@@ -42,7 +45,7 @@
    ;; The editor's `:terminal`, and whether it has been `:seen` to run.
    :editor nil})
 
-(def ^:private registry (merge actions/registry writes/registry tree/registry))
+(def ^:private registry (merge actions/registry writes/registry tree/registry board/registry))
 
 (def ^:private widget
   {:name "org-tasks"
@@ -55,7 +58,7 @@
    :host effects/host
    :environment effects/environment
    :drawn-state #(dissoc % :source :candidate :busy :request :watched :missed :queue :given :ended :heard :hides :widget-pin
-                         :tasks :tree-project :reveal :previews :details-id :wants-keyboard :text-selected
+                         :columns :dragged :tasks :tree-project :reveal :previews :details-id :wants-keyboard :text-selected
                          :prompting :editor :show-cursor :show-details)
    :view view/widget
    :sync {:keys [:queue :ended :as-of :hides :pin :mode :px :settled :share :shape :missed :cursor :visible-tasks

@@ -18,12 +18,15 @@
 (def ^:private popover (atom nil))
 
 (defn system
-  "The board's ScrollHandle, the pending folder watch, and for the list its keyboard
-  focus, the prompt's text and the ScrollHandles of the rows and of the details."
+  "The ScrollHandles of the board and of its columns, which `ot board` always gives in the
+  same number, with where `show-card` left them; the pending folder watch; the keyboard
+  focus and the prompt's text of the list and the board; and the ScrollHandles of the
+  list's rows and details."
   [cx dispatch!]
   (let [input (.new InputState {})]
     (.on input "submit" (fn [_ cx] (dispatch! cx [[:prompt/submit [:prompt/text]]])))
-    {:scroll (.new ScrollHandle) :watch (atom nil)
+    {:scroll (.new ScrollHandle) :column-scrolls (mapv (fn [_] (.new ScrollHandle)) (range 5))
+     :left-at (atom nil) :watch (atom nil)
      :keyboard (.focus_handle cx) :input input
      :rows-scroll (.new ScrollHandle) :details-scroll (.new ScrollHandle)}))
 
@@ -152,6 +155,19 @@
     (when (or (true? was) (<= top (* m/row-height was) (- end m/row-height)))
       (.scroll_to_item rows-scroll index))))
 
+(defn- show-card
+  "Scroll the board to the column at COLUMN, and that to the card at INDEX. If not ALWAYS,
+  only while all is where this left it: a user who has scrolled since then stays there."
+  [ctx {:keys [scroll column-scrolls left-at]} column index always]
+  (let [places #(mapv (fn [^js handle] (let [at (.offset handle)] [(:x at) (:y at)])) (cons scroll column-scrolls))]
+    (when (or always (= (places) @left-at))
+      (.scroll_to_item scroll column)
+      (.scroll_to_item (nth column-scrolls column) index)
+      ;; The handles say where they are only after the app has drawn.
+      ;; known-limit: a scroll by the user in these 100 ms does not count as one; use an
+      ;; event after the draw if the app gets one.
+      (.after (.-timer (-> ctx :dispatch-data :cx)) 100 (fn [_] (reset! left-at (places)))))))
+
 (defn- scroll-details
   "A ScrollHandle can only show a child, so the details have a marker as their first
   child: put it where the view must reach, for `:details/show`."
@@ -203,6 +219,7 @@
    :prompt/open open-prompt
    :prompt/focus (fn [_ {:keys [input]}] (.focus input))
    :rows/show show-row
+   :card/show show-card
    :details/scroll scroll-details
    :details/show (fn [_ {:keys [details-scroll]}] (.scroll_to_item details-scroll 0))
    :watch/run run-watch

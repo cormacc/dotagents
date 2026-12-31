@@ -36,8 +36,36 @@
        :previews @(:!previews system)
        :run (walk/postwalk #(if (keyword? %) (name %) %) @(:!run system))})))
 
+(def ^:private fixtures
+  (json/parse-stream (io/reader "skills/org-tasks/scripts/test/fixtures/browser/scenarios.json") true))
+
+(defn- run-board
+  "The current card after each key, what the other actions are, and what replaces the last
+  card when it goes."
+  [columns {:keys [card] ks :keys}]
+  (let [step (fn [{:keys [card] :as state} k]
+               (reduce (fn [state [action delta :as whole]]
+                         (case action
+                           :board/card (update state :card #(or (:key (browser/card-beside columns % delta)) %))
+                           :board/column (update state :card #(or (:key (browser/card-across columns % delta)) %))
+                           :board/move-card (update state :run conj ["board/move-card" (browser/status-beside columns card delta)])
+                           (update state :run conj (update whole 0 #(subs (str %) 1)))))
+                       state (browser/board-actions-for-key #(= k %))))
+        states (rest (reductions step {:card card :run []} ks))]
+    {:cards (mapv :card states)
+     :run (:run (last states))
+     :near (mapv :key (browser/cards-near columns (:card (last states))))}))
+
+(deftest board-scenarios
+  (let [{:keys [columns board]} fixtures]
+    (is (seq board))
+    (doseq [scenario board]
+      (testing (:name scenario)
+        (is (= (merge {:run []} (select-keys scenario [:cards :run :near]))
+               (run-board columns scenario)))))))
+
 (deftest scenarios
-  (let [{:keys [tasks scenarios]} (json/parse-stream (io/reader "skills/org-tasks/scripts/test/fixtures/browser/scenarios.json") true)]
+  (let [{:keys [tasks scenarios]} fixtures]
     (is (seq scenarios))
     (doseq [scenario scenarios]
       (testing (:name scenario)

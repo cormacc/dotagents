@@ -283,13 +283,13 @@
 (def row-height 26)
 
 (defn rows
-  "The rows of an `ot tree` model as `org-tasks.browser` reads them. Two tasks can have
-  one id, so the key of a row is its `:id`; `ot` can find only a task whose id is its
-  key."
-  [model]
+  "XS, the rows of `ot tree` or the cards of `ot board`, as `org-tasks.browser` reads
+  tasks. Two tasks can have one id, so the key of a row is its `:id`; `ot` can find only
+  a task whose id is its key."
+  [xs]
   (mapv (fn [{:keys [id key parentKey] :as row}]
           (assoc row :id key :parentId parentKey :addressable (= id key)))
-        (:rows model)))
+        xs))
 
 (defn row [{:keys [tasks]} id]
   (first (filter #(= id (:id %)) tasks)))

@@ -5,7 +5,8 @@
             [cormacc.org-tasks.actions :as actions]
             [cormacc.org-tasks.model :as m]
             [cormacc.org-tasks.tree-view :as tree-view]
-            [herdr.clj.core :as core]))
+            [herdr.clj.core :as core]
+            [org-tasks.browser :as browser]))
 
 (defn- title-control [{:keys [theme]} id label tooltip actions & [active]]
   [:div {:id id :flex-none true :px 6 :rounded 5 :cursor-pointer true
@@ -77,27 +78,37 @@
 ;; Every card has this row, so that the hover controls in it never move a card.
 (def ^:private facts-height 20)
 
+(def ^:private key-hints
+  "jk hl card   HL move it   Shift+arrows priority   Enter show in list   s select   n N new   r retitle   A archive   e edit   p plan   P U publish   b list   Esc close")
+
 (defn- control [theme id label action]
   [:div {:id id :flex-none true :px 6 :py 1 :rounded 5 :text-size 11 :bg (:popover theme)
          :border 1 :border-color (:border theme) :text-color (:muted theme)
          :hover {:bg (:hover theme) :text-color (:foreground theme)} :cursor-pointer true
-         :on {:mouse-down [[:event/stop]] :click [action]}}
+         ;; Without its press, the board gets no click.
+         :on {:mouse-down [[:event/stop]] :click [action [:state/merge {:wants-keyboard true}]]}}
    label])
 
-(defn- draw-card [{:keys [id summary priority tags] :as card} theme project faded controls]
+(defn- draw-card
+  "KEYBOARD is the board's keyboard focus if the card is the current one, so that the app
+  draws its border."
+  [{:keys [id key summary priority tags] :as card} theme project faded controls keyboard]
   ;; No `:replicant/key`: Replicant 2026.07.1 keeps the old content of a keyed
   ;; node that moves and changes in one update, as a card does that gets a
   ;; higher priority, and it does not end on a repeated key.
-  [:v-flex {:view true :id (str "card-" id) :flex-none true :w-full true :px 9 :py 7 :gap 4 :rounded 7
-            :bg (:surface theme) :border 1
-            :border-color (if (:selected card) (:accent theme) (:border theme))
+  [:v-flex {:view true :id (str "card-" key) :flex-none true :w-full true :px 9 :py 7 :gap 4 :rounded 7
+            :bg (if keyboard (:selected theme) (:surface theme)) :border 1 :border-color (:border theme)
+            :track-focus keyboard :focus {:border-color (:accent theme)}
             :opacity (when faded 0.5)
             :on {:mouse-down [[:card/press {:id id :summary summary :project project} [:event/pointer]]]
+                 :click [[:card/click {:project project :id key}]]
                  :hover [[:card/hover id [:event/value]]]}}
-   [:div {:id (str "title-" id) :w-full true :line-height (str title-line "px")
-          :max-h (* title-line title-lines) :overflow-hidden true
-          :text-color (:foreground theme) :tooltip summary}
-    summary]
+   [:h-flex {:w-full true :gap 4 :items-start true :line-height (str title-line "px")}
+    (when (:selected card) [:div {:flex-none true :text-color (:accent theme)} "★"])
+    [:div {:id (str "title-" key) :flex-1 true :min-w 0
+           :max-h (* title-line title-lines) :overflow-hidden true
+           :text-color (:foreground theme) :tooltip summary}
+     summary]]
    [:h-flex {:h facts-height :w-full true :gap 6 :items-center true :overflow-hidden true
              :text-size 11 :text-color (:muted theme)}
     (when priority [:div {:flex-none true} priority])
@@ -113,21 +124,23 @@
 ;; A move of the pointer changes one or two cards, so the others keep their hiccup.
 (def ^:private card-hiccup (core/memo draw-card))
 
-(defn- card-view [theme project {:keys [drag hovered] :as state} {:keys [id] :as card}]
+(defn- card-view [theme project {:keys [drag hovered] :as state} keyboard {:keys [id key] :as card}]
   (let [busy (some? (m/write-of state id))
         dragging (some? (:at drag))]
     (card-hiccup card theme project
                  (or busy (and dragging (= id (:id drag))))
-                 (boolean (and id (= id hovered) (not busy) (not dragging))))))
+                 (boolean (and id (= id hovered) (not busy) (not dragging)))
+                 (when (= key (browser/cursor-id state)) keyboard))))
 
-(defn- column-view [theme project {:keys [drag] :as state} width {:keys [status cards]}]
+(defn- column-view [theme project {:keys [drag] :as state} keyboard width scroll {:keys [status cards]}]
   [:v-flex {:view true :id (str "column-" status) :flex-none true :w width :h-full true
             :bg (when (= status (:over drag)) (:selected theme))}
    [:h-flex {:flex-none true :h 28 :px 10 :gap 6 :items-center true :text-size 11.5 :font-medium true}
     [:div {:text-color (m/status-colour theme status)} status]
     [:div {:text-color (:muted theme)} (str (count cards))]]
-   [:v-flex {:id (str "cards-" status) :flex-1 true :min-h 0 :px 6 :pb 8 :gap 6 :scroll-y {:mode "hover"}}
-    (map #(card-view theme project state %) cards)]])
+   [:v-flex {:id (str "cards-" status) :flex-1 true :min-h 0 :px 6 :pb 8 :gap 6
+             :scroll-y {:mode "hover" :handle scroll}}
+    (map #(card-view theme project state keyboard %) cards)]])
 
 (defn- title-row
   "The first row of the expanded widget and of the popover."
@@ -167,35 +180,40 @@
            :border 1 :border-color (:accent theme) :text-color (:foreground theme)}
      (:summary drag)]))
 
-(defn- board [{:keys [theme] :as env} {:keys [drag size] :as state} scroll]
+(defn- board
+  [{:keys [theme] :as env} {:keys [drag size visible-tasks] :as state} {:keys [scroll column-scrolls keyboard input]}]
   (let [message (m/message state)
         columns (m/columns state)
         width (m/column-width (or (:width size) 0) (max 1 (count columns)))
         archive (and (:at drag) (-> (m/find-card columns (:id drag)) :card :archivable))
         over (= m/archive (:over drag))]
     [:v-flex {:id "org-kanban" :relative true :size-full true :overflow-hidden true :text-size 12.5
-              :on (cond-> {:size-change [[:board/size [:event/size]]]}
+              ;; Without a current card, the keyboard is here.
+              :track-focus (when (or message (empty? visible-tasks)) keyboard)
+              :on (cond-> (tree-view/events state)
                     ;; Only a drag needs the pointer, which moves all the time.
                     drag (assoc :window-mouse-move [[:board/move [:board/pointer]]]
                                 :window-mouse-up [[:board/release [:board/pointer]]]))}
      (title-row env state)
      (if message
-       [:div {:px 10 :text-color (:muted theme)} message]
-       [:div {:id "org-kanban-columns" :flex-1 true :min-h 0 :w-full true :scroll-x {:handle scroll}}
-        [:h-flex {:h-full true :items-stretch true}
-         (map #(column-view theme (m/project-id state) state width %) columns)]])
-     (when archive
+       [:div {:flex-1 true :px 10 :text-color (:muted theme)} message]
+       ;; The handle can show only a child, so the columns are children of the scroll area.
+       [:h-flex {:id "org-kanban-columns" :flex-1 true :min-h 0 :w-full true :items-stretch true
+                 :scroll-x {:handle scroll}}
+        (map #(column-view theme (m/project-id state) state keyboard width %1 %2) column-scrolls columns)])
+     (if archive
        [:h-flex {:id "org-kanban-archive" :flex-none true :h m/archive-height :w-full true
                  :items-center true :justify-center true :border-t 1 :border-color (:border theme)
                  :bg (if over (:selected theme) (:raised theme))
                  :text-color (if over (:foreground theme) (:muted theme))}
-        "Archive"])
+        "Archive"]
+       (tree-view/foot theme state input key-hints))
      (when (:at drag) (ghost theme state))]))
 
-(defn widget [env {:keys [mode] :as state} {:keys [scroll] :as system}]
+(defn widget [env {:keys [mode] :as state} system]
   (case mode
     "tree" (tree-view/tree env state system (title-row env state))
-    "board" (board env state scroll)
+    "board" (board env state system)
     (compact env state)))
 
 (defn button

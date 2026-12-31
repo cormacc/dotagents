@@ -47,23 +47,20 @@
   registry/tui-command-fns)
 
 (defn- board-cards
-  "Placed board columns and the current card's `[column card]`, or nil."
+  "The board's columns, the key of the current card, and the cursor value of each card."
   [state]
-  (let [columns (tasks/place-cards state (:columns (board/model state)))]
-    [columns (tasks/card-position columns (:cursor state))]))
+  (let [columns (:columns (board/model state))
+        cursors (tasks/card-cursors state columns)]
+    [columns (tasks/card-at cursors (:cursor state)) cursors]))
 
-(defn- cursor-to [row]
-  (when row
-    [[:state/assoc :cursor row :remove-confirmation nil]
-     [:tree/scroll-to-cursor]]))
-
-(defn- archive-neighbour
-  "Id of the next card in the current card's column, else the previous one."
-  [state]
-  (let [[columns [c i]] (board-cards state)]
-    (when c
-      (let [cards (:cards (nth columns c))]
-        (some :id (concat (drop (inc i) cards) (reverse (take i cards))))))))
+(defn- to-card
+  "Action that moves the cursor to the card that `find-card` gives."
+  [find-card]
+  (fn [state delta]
+    (let [[columns key cursors] (board-cards state)]
+      (when-let [card (find-card columns key delta)]
+        [[:state/assoc :cursor (cursors (:key card)) :remove-confirmation nil]
+         [:tree/scroll-to-cursor]]))))
 
 (def nexus
   {:nexus/system->state (comp deref :!store)
@@ -169,30 +166,16 @@
        (when (:board? state)
          [[:state/assoc :cursor (tasks/top-level-cursor state)]]))
 
-     :board/card
-     (fn [state delta]
-       (let [[columns [c i]] (board-cards state)]
-         (if c
-           (cursor-to (:row (get (:cards (nth columns c)) (+ i delta))))
-           (cursor-to (:row (first (mapcat :cards columns)))))))
-
-     :board/column
-     (fn [state delta]
-       (let [[columns [c i]] (board-cards state)]
-         (if c
-           (when-let [cards (->> (iterate #(+ % delta) (+ c delta))
-                                 (take-while #(< -1 % (count columns)))
-                                 (keep #(seq (:cards (nth columns %))))
-                                 first)]
-             (cursor-to (:row (nth cards (min i (dec (count cards)))))))
-           (cursor-to (:row (first (mapcat :cards columns)))))))
+     :board/card (to-card browser/card-beside)
+     :board/column (to-card browser/card-across)
 
      :board/move-card
      (fn [state delta]
-       (let [[columns [c]] (board-cards state)]
-         (when-let [status (and c (:status (get columns (+ c delta))))]
-           (when-let [id (browser/cursor-id state)]
-             (browser/command :status {:id id :new-status status} "Status updated.")))))
+       (let [[columns key] (board-cards state)
+             status (browser/status-beside columns key delta)
+             id (browser/cursor-id state)]
+         (when (and status id)
+           (browser/command :status {:id id :new-status status} "Status updated."))))
 
      :task-details/scroll
      (fn [{:keys [details-scroll]} delta]
@@ -248,7 +231,8 @@
      :task/archive
      (fn [state]
        (when-let [id (browser/cursor-id state)]
-         (let [neighbour (when (:board? state) (archive-neighbour state))]
+         (let [[columns key] (when (:board? state) (board-cards state))
+               neighbour (some :id (browser/cards-near columns key))]
            (cond-> (vec (browser/command :archive {:id id :yes true} "Archived."))
              neighbour (update 1 conj [[:tree/reveal-task neighbour]])))))
 

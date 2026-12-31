@@ -1,5 +1,6 @@
 (ns cormacc.org-tasks.tree-view
-  "The hiccup of the task list and of the details of the task at its cursor."
+  "The hiccup of the task list and of the details of the task at its cursor, and what the
+  board has in common with it: the foot row and the events."
   (:require [clojure.string :as str]
             [cormacc.org-tasks.model :as m]
             [herdr.clj.core :as core]
@@ -118,7 +119,9 @@
 (def ^:private key-hints
   "jk move   Enter fold   hl status   Shift+arrows priority   s select   n N new   r retitle   m place   D remove   A archive   e edit   p plan   P U publish   J issues   b board   Esc close")
 
-(defn- foot [theme {:keys [new-task move-task remove-confirmation]} input]
+(defn foot
+  "What the foot row asks, else HINTS."
+  [theme {:keys [new-task move-task remove-confirmation]} input hints]
   [:h-flex {:id "org-tree-foot" :flex-none true :w-full true :h foot-height :px 10 :gap 8 :items-center true
             :overflow-hidden true :border-t 1 :border-color (:border theme)
             :text-size 11.5 :text-color (:muted theme)}
@@ -139,11 +142,22 @@
        (line (:foreground theme)
              (str "Move \"" (:summary move-task) "\": choose a place with j and k, then b before, a after or i inside. Esc cancels"))
 
-       :else (line (:muted theme) key-hints)))])
+       :else (line (:muted theme) hints)))])
+
+(defn events
+  "The events of the view of the list or the board."
+  [{:keys [selected-id lost remove-confirmation] :as state}]
+  {:size-change [[:board/size [:event/size]]]
+   ;; Not `:keyboard/take`: after a press, the app gives the keyboard to its window. A
+   ;; selection of text ends in a click too.
+   :click [[:state/merge {:wants-keyboard true}]]
+   :key-down [[:tree/key {:project (m/project-id state) :lost lost :selected selected-id
+                          :asks (when (:task-id remove-confirmation) (:number remove-confirmation))}
+               [:event/key] [:event/held]]]})
 
 (defn tree
   "The list with the row TITLE above it."
-  [{:keys [theme]} {:keys [size visible-tasks popover selected-id lost remove-confirmation] :as state} {:keys [keyboard input rows-scroll details-scroll]} title]
+  [{:keys [theme]} {:keys [size visible-tasks popover] :as state} {:keys [keyboard input rows-scroll details-scroll]} title]
   (let [message (m/message state)
         empty (or message (empty? visible-tasks))
         {:keys [width height]} (or size {:width 0 :height 0})
@@ -153,13 +167,7 @@
               :bg (when popover (:popover theme)) :text-color (:foreground theme)
               ;; Without a row at the cursor, the keyboard is here.
               :track-focus (when empty keyboard)
-              :on {:size-change [[:board/size [:event/size]]]
-                   ;; Not `:keyboard/take`: after a press, the app gives the keyboard to
-                   ;; its window. A selection of text ends in a click too.
-                   :click [[:state/merge {:wants-keyboard true}]]
-                   :key-down [[:tree/key {:project project :lost lost :selected selected-id
-                                           :asks (when (:task-id remove-confirmation) (:number remove-confirmation))}
-                               [:event/key] [:event/held]]]}}
+              :on (events state)}
      title
      (if empty
        [:div {:id "org-tree-empty" :flex-1 true :px 10 :text-color (:muted theme)}
@@ -173,4 +181,4 @@
          (rows theme project state keyboard)]
         [:div {:flex-none true :bg (:border theme) :w (if wide 1 "100%") :h (if wide "100%" 1)}]
         (details theme project state details-scroll)])
-     (foot theme state input)]))
+     (foot theme state input key-hints)]))

@@ -36,7 +36,9 @@
       (let [k (m/write-key project id) number (inc given)]
         [[:shared/merge
           {:given number
-           :writes (assoc writes k (merge change {:project project :number number :cmd (first args)
+           ;; A step of the priority leaves a card where an earlier command puts it.
+           :writes (assoc writes k (merge (select-keys pending [:status]) change
+                                          {:project project :number number :cmd (first args)
                                                   :left (inc (or (:left pending) 0))
                                                   :ended (or (:ended pending) 0)}))
            :queue (conj queue {:number number :key k :project project :what what :args (m/at-root args root)

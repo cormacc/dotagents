@@ -261,14 +261,18 @@ export async function app({ props = {}, button = false, layout = null, focus, pa
     // A press goes up from the element until something stops it, and so does the click
     // at the release, to the elements that got the press. After its own press handlers,
     // the first element on the way that tracks a focus takes the keyboard; without one,
-    // the app gives it to its window, and so to the terminal.
-    const click = async id => {
+    // the app gives it to its window, and so to the terminal. A release also goes to each
+    // element that listens to the window. With TO, an x, the pointer moves before it;
+    // OUTSIDE the mod, the release is no click.
+    const click = async (id, { to = null, outside = false } = {}) => {
+      const at = (x, button) => ({ position: { x, y: 0 }, local_position: { x, y: 200 }, bounds: { width: 1000, height: 600 }, pressed_button: button });
+      const inWindow = (name, event) => { render(); for (const e of [...drawn]) e.operations.find(o => o[0] === name)?.at(-1)(event, cx); };
       const up = (name, elements, after = () => {}) => {
         const reached = [];
         stopped = false;
         for (const e of elements) {
           reached.push(e);
-          e.operations.find(o => o[0] === name)?.at(-1)({}, cx);
+          e.operations.find(o => o[0] === name)?.at(-1)(at(0, "left"), cx);
           if (stopped) break;
           after(e);
         }
@@ -280,6 +284,10 @@ export async function app({ props = {}, button = false, layout = null, focus, pa
       }).map(idOf);
       keyboard = owner;
       await flush();
+      if (to !== null) inWindow("on_window_mouse_move", at(to, "left"));
+      inWindow("on_window_mouse_up", at(to ?? 0, null));
+      await flush();
+      if (outside) return;
       const clicked = up("on_click", pathTo(id).reverse().filter(e => pressed.includes(idOf(e)) && e.operations.some(o => o[0] === "on_click")));
       assert.ok(clicked.length, `click region ${id} has a handler`);
       await flush();

@@ -452,8 +452,9 @@
 
 (defn- board-lines [state]
   (let [{:keys [pane-h]} (view-dimensions state)
-        columns (tasks/place-cards state (:columns (board/model state)))
-        [current-column current-card] (tasks/card-position columns (tasks/top-level-cursor state))
+        columns (:columns (board/model state))
+        current (tasks/card-at (tasks/card-cursors state columns) (tasks/top-level-cursor state))
+        [current-column current-card] (browser/card-position columns current)
         total (count columns)
         [from n width] (tasks/board-window state total (or current-column 0))
         shown (subvec columns from (+ from n))
@@ -562,25 +563,10 @@
       (or (msg/key-match? m :up) (msg/key-match? m "k")) [[:move-task/cursor -1]]
       :else [])))
 
-(defn- list-key->actions [m]
+(defn- key->actions [{:keys [board?]} m]
   (if (some #(msg/key-match? m %) [:escape "alt+t" "ctrl+c"])
     [[:tui/quit]]
-    (or (browser/actions-for-key #(msg/key-match? m %)) [])))
-
-(defn- board-key->actions
-  "Keys that differ on the board; the rest keep their list meaning."
-  [m]
-  (cond
-    (or (msg/key-match? m "j") (msg/key-match? m :down)) [[:board/card 1]]
-    (or (msg/key-match? m "k") (msg/key-match? m :up)) [[:board/card -1]]
-    (or (msg/key-match? m "l") (msg/key-match? m :right)) [[:board/column 1]]
-    (or (msg/key-match? m "h") (msg/key-match? m :left)) [[:board/column -1]]
-    (msg/key-match? m "L") [[:board/move-card 1]]
-    (msg/key-match? m "H") [[:board/move-card -1]]
-    (msg/key-match? m :enter) [[:board/toggle]]
-    ;; Collapse and details scroll have no pane to act on.
-    (some #(msg/key-match? m %) [:tab " " "ctrl+d" "ctrl+u"]) []
-    :else (list-key->actions m)))
+    (or ((if board? browser/board-actions-for-key browser/actions-for-key) #(msg/key-match? m %)) [])))
 
 (defn msg->actions
   "Translate a charm message into a (possibly empty) vector of nexus actions."
@@ -594,7 +580,7 @@
       [[:tui/quit]] [])
     (and (:move-task state) (msg/key-press? m)) (move-msg->actions state m)
     (:new-task state)    (prompt-msg->actions m)
-    (msg/key-press? m)   (if (:board? state) (board-key->actions m) (list-key->actions m))
+    (msg/key-press? m)   (key->actions state m)
     :else                []))
 
 (defn- poll-cmd []

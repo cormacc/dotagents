@@ -1,7 +1,8 @@
 (ns org-tasks.browser
-  "What the two task browsers have in common: `ot tui`, and the task list of the
-  Herdr app mod `org-tasks`, which compiles this file with Squint. It holds the
-  tree, the pure Nexus actions and the keys; drawing and effects belong to each host.
+  "What the two task browsers have in common: `ot tui`, and the task list and board of
+  the Herdr app mod `org-tasks`, which compiles this file with Squint. It holds the
+  tree, the pure Nexus actions, the ways between the cards of the board, and the keys;
+  drawing and effects belong to each host.
 
   The state has:
   - `:tasks`, every task in depth-first order, with `:id`, `:parentId` and `:summary`;
@@ -218,6 +219,55 @@
    :new-task/cancel cancel-prompt
    :new-task/submit submit-prompt})
 
+;; ── Board ──────────────────────────────────────────────────────────
+
+;; The columns are those of `org-tasks.board/model`. A card has a `:key`, also when its
+;; task has no id. How a host keeps the current card is its own.
+
+(defn card-position
+  "`[column card]`, the indices of the card KEY, or nil."
+  [columns key]
+  (first (keep-indexed (fn [c {:keys [cards]}]
+                         (when-some [i (first (keep-indexed #(when (= key (:key %2)) %1) cards))]
+                           [c i]))
+                       columns)))
+
+(defn- first-card [columns]
+  (first (mapcat :cards columns)))
+
+(defn card-beside
+  "The card DELTA places below the card KEY in its column, or nil. Without a card KEY,
+  the first one of the board."
+  [columns key delta]
+  (if-let [[c i] (card-position columns key)]
+    (get (vec (:cards (nth columns c))) (+ i delta))
+    (first-card columns)))
+
+(defn card-across
+  "The card at the height of the card KEY, or the last one, in the nearest column that
+  has cards, to the right or, with a negative DELTA, to the left; or nil. Without a card
+  KEY, the first one of the board."
+  [columns key delta]
+  (if-let [[c i] (card-position columns key)]
+    (when-let [cards (some #(seq (:cards %))
+                           (if (neg? delta) (reverse (take c columns)) (drop (inc c) columns)))]
+      (nth cards (min i (dec (count cards)))))
+    (first-card columns)))
+
+(defn status-beside
+  "The status DELTA columns from the card KEY, or nil past the first and last one."
+  [columns key delta]
+  (when-let [[c] (card-position columns key)]
+    (:status (get (vec columns) (+ c delta)))))
+
+(defn cards-near
+  "The other cards of the column of the card KEY, in the order in which they replace it
+  as the current one when it goes."
+  [columns key]
+  (when-let [[c i] (card-position columns key)]
+    (let [cards (:cards (nth columns c))]
+      (concat (drop (inc i) cards) (reverse (take i cards))))))
+
 ;; ── Keys ───────────────────────────────────────────────────────────
 
 (def ^:private key-actions
@@ -245,7 +295,27 @@
    [["J"] [[:task/open-issues]]]
    [["b"] [[:board/toggle]]]])
 
+(def ^:private board-key-actions
+  "The keys that differ on the board. Each host defines the actions."
+  [[["j" "down"] [[:board/card 1]]]
+   [["k" "up"] [[:board/card -1]]]
+   [["l" "right"] [[:board/column 1]]]
+   [["h" "left"] [[:board/column -1]]]
+   [["L"] [[:board/move-card 1]]]
+   [["H"] [[:board/move-card -1]]]
+   [["enter"] [[:board/toggle]]]
+   ;; Nothing folds, and there are no details to scroll.
+   [[" " "tab" "ctrl+d" "ctrl+u"] []]])
+
+(defn- lookup [table match?]
+  (some (fn [[ks actions]] (when (some match? ks) actions)) table))
+
 (defn actions-for-key
-  "The actions of the first key that MATCH? accepts, or nil."
+  "The actions in the list of the first key that MATCH? accepts, or nil."
   [match?]
-  (some (fn [[ks actions]] (when (some match? ks) actions)) key-actions))
+  (lookup key-actions match?))
+
+(defn board-actions-for-key
+  "The same on the board, where the other keys keep their meaning in the list."
+  [match?]
+  (or (lookup board-key-actions match?) (actions-for-key match?)))

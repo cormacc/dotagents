@@ -1,7 +1,8 @@
 (ns cormacc.org-tasks.tree
   "The actions of the task list, in addition to those of its foot row and to those of
   `org-tasks.browser`, which it has in common with `ot tui`. The state has the keys that
-  `org-tasks.browser` names."
+  `org-tasks.browser` names. They work on the board too, whose cards are the list while it
+  shows; `cormacc.org-tasks.board` has what differs there."
   (:require [clojure.string :as str]
             [cormacc.org-tasks.foot :as foot]
             [cormacc.org-tasks.model :as m]
@@ -32,22 +33,26 @@
                         [:project/when-awake [:project/load]]]))))
 
 (defn- sync-tree
-  "Follow what the last actions changed: the lists scroll, the details of another task
-  start at their top, and the keyboard goes to an open prompt, or to the list when the
-  user asked for that."
+  "Follow what the last actions changed: the list or the board scrolls, the details of
+  another task start at their top, and the keyboard goes to an open prompt, or to the list
+  or the board when the user asked for that."
   [{:keys [mode details-id new-task prompting wants-keyboard text-selected
            show-cursor show-details cursor tree-project] :as state}]
-  (when (= "tree" mode)
+  (when (not= "compact" mode)
     (let [id (browser/cursor-id state)
-          ;; Two projects can have tasks with the same ids.
-          details (when (some? id) (m/write-key tree-project id))
+          details (cond
+                    ;; The details stay as they are until the list shows again.
+                    (= "board" mode) details-id
+                    ;; Two projects can have tasks with the same ids.
+                    (some? id) (m/write-key tree-project id))
           another (not= details details-id)
           open (some? new-task)]
       (filterv some?
                [[:state/merge (merge {:details-id details :prompting open :wants-keyboard false
                                       :show-cursor nil :show-details false}
                                      (when another {:details-scroll 0 :text-selected false}))]
-                (when (and (some? show-cursor) (some? id)) [:rows/show cursor show-cursor])
+                (when (and (some? show-cursor) (some? id))
+                  (if (= "board" mode) [:board/show-card show-cursor] [:rows/show cursor show-cursor]))
                 (when (or show-details another) [:details/show])
                 (cond
                   (and open (not prompting)) [:prompt/open (:input new-task)]
@@ -77,13 +82,16 @@
         (m/command-text cmd (if create (:summary opts) (:summary (m/row state id))))
         (m/command-args cmd opts)
         ;; A step that waits is a key pressed again, and a new title was typed.
-        {:queues (contains? #{"create" "status" "priority"} cmd)}
+        (merge {:queues (contains? #{"create" "status" "priority"} cmd)}
+               ;; The board draws the card there at once.
+               (when-let [status (:new-status opts)] {:status status}))
         (when (= "record-create" cmd) [[:tree/when-shown (edit state ["edit" id "--plan"])]])]])))
 
 (defn- when-shown
-  "ACTIONS that follow a command or an editor, unless the user has left the list by now."
+  "ACTIONS that follow a command or an editor, unless the user has closed the list and the
+  board by now."
   [{:keys [mode] :as state} & actions]
-  (when (and (= "tree" mode) (m/shown? state)) actions))
+  (when (and (not= "compact" mode) (m/shown? state)) actions))
 
 (defn- archive [state]
   (let [{:keys [id summary archivable]} (browser/cursor-task state)]
@@ -118,8 +126,8 @@
     (mapv (fn [url] [:host/open-url url]) urls)
     [(toast "info" "No linked issue to open")]))
 
-(defn- show-board [{:keys [popover]}]
-  [[(if popover :popover/dock :view/open) "board"]])
+(defn- other-view [{:keys [popover mode]}]
+  [[(if popover :popover/dock :view/open) (if (= "board" mode) "tree" "board")]])
 
 (defn- leave [{:keys [popover]}]
   [(if popover [:popover/close] [:view/collapse])])
@@ -133,9 +141,14 @@
   {:tree/move-cursor #{:view :repeats :moving}
    :task-details/scroll #{:view :repeats :moving}
    :tree/toggle-expansion #{:view :moving}
+   :board/card #{:view :repeats} :board/column #{:view :repeats}
    :task/open-issues #{:view} :link/open #{:view} :board/toggle #{:view}
    :new-task/start #{:beside} :move-task/place #{:beside} :task/remove #{:beside}
-   :task/cycle-status #{:beside} :task/cycle-priority #{:beside}})
+   :task/cycle-status #{:beside} :task/cycle-priority #{:beside} :board/move-card #{:beside}})
+
+(def ^:private list-only
+  "Their question or answer needs what only the list shows."
+  #{:move-task/start :task/remove :task/open-issues})
 
 (defn- kind? [kind [action-name]]
   (contains? (get kinds action-name #{}) kind))
@@ -169,8 +182,11 @@
       (when-some [index (browser/task-index-by-id visible-tasks id)]
         (into [[:state/merge {:cursor index}]] (on-tasks state drawn actions))))))
 
-(defn- key-actions [{:keys [new-task move-task remove-confirmation] :as state} key asks]
-  (let [actions (when-not (m/message state) (browser/actions-for-key #(= key %)))]
+(defn- key-actions [{:keys [mode new-task move-task remove-confirmation] :as state} key asks]
+  (let [actions (when-not (m/message state)
+                  (if (= "board" mode)
+                    (filterv #(not (contains? list-only (first %))) (browser/board-actions-for-key #(= key %)))
+                    (browser/actions-for-key #(= key %))))]
     (cond
       new-task (when (= "escape" key) [[:new-task/cancel]])
       (= "escape" key) (cond
@@ -223,4 +239,4 @@
           :issues/open-linked open-issues
           :link/open open-link
           :tree/select-text (fn [_ selection] [[:state/merge {:text-selected (some? selection)}]])
-          :board/toggle show-board}))
+          :board/toggle other-view}))
