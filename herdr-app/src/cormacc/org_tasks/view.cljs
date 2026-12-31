@@ -134,23 +134,23 @@
   [{:keys [theme] :as env} {:keys [mode model pin machine popover] :as state}]
   ;; The project of this draw, for the controls that act on it.
   (let [on-project (fn [action] [[:tree/click {:project (m/project-id state)} action]])]
-  [:h-flex {:id "org-tasks-title-row" :flex-none true :h m/title-height :px 10 :gap 8
-            :items-center true :text-size 11.5 :text-color (:muted theme)}
-   [:div {:min-w 0 :flex-1 true :truncate true}
-    (str (or (:title model) "Tasks") (when machine (str " on " machine)))]
-   (if popover
-     (list (title-control env "org-tasks-dock" "Dock" "Show the list in the widget" [[:popover/dock "tree"]])
-           (title-control env "org-tasks-close" "Close" "Close the list" [[:popover/close]]))
-     (list (title-control env "org-tasks-tree" "List" "Show the task list" [[:view/open "tree"]] (= "tree" mode))
-           (title-control env "org-tasks-board" "Board" "Show the kanban board" [[:view/open "board"]] (= "board" mode))
-           (title-control env "org-kanban-pin" (if pin "Pinned" "Following")
-                          (if pin
-                            (str "Pinned to " (m/where state) ". Click to follow the focused terminal.")
-                            "Click to pin this project.")
-                          (on-project [:project/toggle-pin]))
-           (when (= "tree" mode)
-             (title-control env "org-tasks-pop-out" "Pop out" "Show the list in a dialog" (on-project [:popover/toggle])))
-           (title-control env "org-tasks-mode" "Collapse" "Show the selected task only" [[:view/collapse]])))]))
+    [:h-flex {:id "org-tasks-title-row" :flex-none true :h m/title-height :px 10 :gap 8
+              :items-center true :text-size 11.5 :text-color (:muted theme)}
+     [:div {:min-w 0 :flex-1 true :truncate true}
+      (str (or (:title model) "Tasks") (when machine (str " on " machine)))]
+     (if popover
+       (list (title-control env "org-tasks-dock" "Dock" "Show the list in the widget" [[:popover/dock "tree"]])
+             (title-control env "org-tasks-close" "Close" "Close the list" [[:popover/close]]))
+       (list (title-control env "org-tasks-tree" "List" "Show the task list" [[:view/open "tree"]] (= "tree" mode))
+             (title-control env "org-tasks-board" "Board" "Show the kanban board" [[:view/open "board"]] (= "board" mode))
+             (title-control env "org-kanban-pin" (if pin "Pinned" "Following")
+                            (if pin
+                              (str "Pinned to " (m/where state) ". Click to follow the focused terminal.")
+                              "Click to pin this project.")
+                            (on-project [:project/toggle-pin]))
+             (when (= "tree" mode)
+               (title-control env "org-tasks-pop-out" "Pop out" "Show the list in a dialog" (on-project [:popover/toggle])))
+             (title-control env "org-tasks-mode" "Collapse" "Show the selected task only" [[:view/collapse]])))]))
 
 (defn- ghost
   "The dragged title, beside the pointer on the side that has more room: the block

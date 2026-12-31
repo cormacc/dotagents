@@ -6,6 +6,17 @@
   (:require [clojure.string :as str]
             [herdr.clj.core :as core]))
 
+;; What shows
+
+(defn live?
+  "False while the widget's block is hidden, although the window shows. The app sends
+  no command to a hidden copy, so it runs nothing. The popover is in no layout."
+  [{:keys [popover host]}]
+  (or popover (not (false? (core/node-shown? (:layout host) (:block host))))))
+
+(defn shown? [state]
+  (and (live? state) (-> state :host :visible)))
+
 ;; Project
 
 (defn toast "The data of a notification." [level body]
@@ -248,13 +259,18 @@
   (or (pos? left) (> ended as-of)))
 
 (defn write-of [{:keys [writes] :as state} id]
-  (when (seq writes)
-    (let [write (get writes (write-key (project-id state) id))]
-      (when (and write (pending? state write)) write))))
+  (when-let [write (get writes (write-key (project-id state) id))]
+    (when (pending? state write) write)))
 
-(defn unsettled? "Has the project any write that the model does not show?" [{:keys [writes] :as state}]
+(defn- project-writes [{:keys [writes] :as state}]
   (let [project (project-id state)]
-    (boolean (some #(and (= project (:project %)) (pending? state %)) (vals writes)))))
+    (filter #(= project (:project %)) (vals writes))))
+
+(defn unsettled "The writes of the project that the model does not show." [state]
+  (filter #(pending? state %) (project-writes state)))
+
+(defn last-command "The number of the last command of the project." [state]
+  (reduce max 0 (map :number (project-writes state))))
 
 (defn columns [{:keys [model writes] :as state}]
   (cond
@@ -263,6 +279,8 @@
     :else (arrange (:columns model) #(write-of state %))))
 
 ;; List
+
+(def row-height 26)
 
 (defn rows
   "The rows of an `ot tree` model as `org-tasks.browser` reads them. Two tasks can have

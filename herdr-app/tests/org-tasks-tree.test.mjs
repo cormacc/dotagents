@@ -284,7 +284,7 @@ test("the widget shows the list or the board, remembers which, and gives the key
 }));
 
 test("a press in the list gives it the keyboard, and a click names its row", () => tasks(async b => {
-  await b.command("tree"); await b.settle(); await b.endTerminal();
+  await b.command("tree"); await b.settle(); await b.blur();
   await b.press("j");
   assert.deepEqual(b.typed, ["j"], "control: the terminal has the keyboard");
   await b.click(`task-${TWO}`);

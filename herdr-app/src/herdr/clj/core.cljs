@@ -16,8 +16,9 @@
   - `:view`, a function of the environment, the state and the system to hiccup;
   - `:drawn-state`, a function that drops the state that the view does not use, so
     that a change of it draws nothing;
-  - `:sync`, `{:keys :actions}`: the actions run before an update when the environment
-    or one of these keys of the state has another value than after their last run;
+  - `:sync`, `{:keys :actions}`: the actions run before an update when the environment,
+    one of these keys of the state or the copies of the mod have changed since their
+    last run;
   - `:timers`, pairs of ms and actions, and `:commands`, a map of command to actions;
   - `:close`, a function that runs when the app drops this copy;
   - `:passing`, true for a copy that the app soon drops, such as a dialog.
@@ -339,6 +340,9 @@
 (defn- wake-copies! []
   (doseq [^js copy (js/Array.from (.values copies))] (.wake copy)))
 
+(defn- only-passing? []
+  (every? #(.-passing ^js %) (js/Array.from (.values copies))))
+
 (def ^:private effects
   {:state/merge (fn [_ {:keys [state]} changes] (swap! state merge changes))
    :state/assoc (fn [_ {:keys [state]} & kvs] (swap! state merge (apply hash-map kvs)))
@@ -486,7 +490,7 @@
   (run [this cx actions event]
     (let [host (merge (snapshot)
                       {:copy copy :copies (js/Set. (.keys copies))
-                       :lasting (or (not (.-passing this)) (every? #(.-passing ^js %) (js/Array.from (.values copies))))}
+                       :lasting (or (not (.-passing this)) (only-passing?))}
                       (when-let [more (:host mod-spec)] (more)))]
       (nexus/dispatch nexus (assoc system :host host) (assoc system :cx cx :event event) actions)))
 
@@ -519,7 +523,7 @@
   ;; after 50 ms, but other calls after 500 ms.
   (refresh [this cx]
     (let [{:keys [keys actions]} (:sync mod-spec)
-          inputs (fn [env] [env (select-keys (.-state this) keys)])
+          inputs (fn [env] [env (select-keys (.-state this) keys) (vec (.keys copies))])
           before (or seen (.observe this))
           sync? (and actions (not= (inputs before) synced))
           ;; The actions read the app as it is at this moment, which can differ from

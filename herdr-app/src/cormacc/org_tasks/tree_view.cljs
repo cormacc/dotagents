@@ -6,7 +6,6 @@
             [org-tasks.browser :as browser]))
 
 (def ^:private foot-height 28)
-(def ^:private row-height 26)
 (def ^:private side-by-side "The least width with the details beside the list." 900)
 (def ^:private list-share 0.45)
 (def ^:private clear "#00000000")
@@ -26,7 +25,7 @@
 (defn- draw-row
   [{:keys [id status summary priority selected depth progressText blocked] :as row}
    theme project {:keys [cursor expanded busy muted keyboard]}]
-  [:h-flex {:view true :id (str "task-" id) :flex-none true :w-full true :h row-height :pr 10 :gap 6
+  [:h-flex {:view true :id (str "task-" id) :flex-none true :w-full true :h m/row-height :pr 10 :gap 6
             :items-center true :overflow-hidden true
             :border-l 2 :border-color clear
             ;; The keyboard is with the cursor's row, so that the app draws the mark.
@@ -106,13 +105,13 @@
 
 (def ^:private details-hiccup (core/memo draw-details))
 
-(defn- details [theme project {:keys [details-scroll] :as state} handle]
+(defn- details [theme project {:keys [details-scroll selected-id] :as state} handle]
   [:div {:id "org-tree-details" :relative true :flex-1 true :min-w 0 :min-h 0
          :scroll-y {:mode "hover" :handle handle}}
    ;; What `:details/scroll` shows.
    [:div {:absolute true :left 0 :top details-scroll :w 1 :h 1}]
    (when-let [task (browser/cursor-task state)]
-     (details-hiccup task theme {:project project :id (:id task)}))])
+     (details-hiccup task theme {:project project :id (:id task) :selected selected-id}))])
 
 ;; Foot
 
@@ -144,7 +143,7 @@
 
 (defn tree
   "The list with the row TITLE above it."
-  [{:keys [theme]} {:keys [size visible-tasks popover] :as state} {:keys [keyboard input rows-scroll details-scroll]} title]
+  [{:keys [theme]} {:keys [size visible-tasks popover selected-id lost remove-confirmation] :as state} {:keys [keyboard input rows-scroll details-scroll]} title]
   (let [message (m/message state)
         empty (or message (empty? visible-tasks))
         {:keys [width height]} (or size {:width 0 :height 0})
@@ -158,7 +157,8 @@
                    ;; Not `:keyboard/take`: after a press, the app gives the keyboard to
                    ;; its window. A selection of text ends in a click too.
                    :click [[:state/merge {:wants-keyboard true}]]
-                   :key-down [[:tree/key {:project project :id (when-not empty (browser/cursor-id state))}
+                   :key-down [[:tree/key {:project project :lost lost :selected selected-id
+                                           :asks (when (:task-id remove-confirmation) (:number remove-confirmation))}
                                [:event/key] [:event/held]]]}}
      title
      (if empty

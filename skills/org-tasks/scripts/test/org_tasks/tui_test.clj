@@ -599,10 +599,10 @@
     (is (= {:summary "Root"} (browser/create-opts :sibling nil "Root"))))
   (testing "child hands ot --relative-to/--as child"
     (is (= {:summary "Kid" :relative-to "p1" :as :child}
-           (browser/create-opts :child {:id "p1" :local true} "Kid"))))
+           (browser/create-opts :child "p1" "Kid"))))
   (testing "sibling hands ot --relative-to/--as sibling (ot derives parent/after/source)"
     (is (= {:summary "Sib" :relative-to "c1" :as :sibling}
-           (browser/create-opts :sibling {:id "c1" :parentId "p1" :sourcePath "/x/plan.org"} "Sib")))))
+           (browser/create-opts :sibling "c1" "Sib")))))
 
 (defn- feed-keys [opts state msgs]
   (reduce (fn [s m] (first (tui/update-fn opts s m))) state msgs))

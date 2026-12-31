@@ -2,8 +2,8 @@
   "What the org-tasks actions do to the app and to `ot`, with the `system` below in
   addition to the keys of `herdr.clj.core`."
   (:require ["gpui-base" :refer [InputState ScrollHandle]]
-            ["herdr" :refer [closeOverlay exec focused home layout notify openOverlay props
-                             readTextFile setShared shared watchFolder]]
+            ["herdr" :refer [closeOverlay exec home layout notify openOverlay props
+                             readTextFile setShared shared terminals watchFolder]]
             [clojure.string :as str]
             [cormacc.org-tasks.model :as m]
             [herdr.clj.core :as core]))
@@ -30,11 +30,20 @@
 (defn- block [] (or (:block (props)) "org-tasks"))
 (defn- last-view [] (if (= "tree" (shared view-key)) "tree" "board"))
 
+(defn- running "The addresses of all terminals." [] (set (map :address (terminals))))
+
+;; Layout props may name the local `ot` executable. The default is the
+;; home-installed skill script by absolute path, like the quota mod's `oh`: a
+;; desktop-started app's PATH can omit the user's shell PATH additions.
+;; Another machine always runs its own home-installed `ot`.
+(defn- local-ot []
+  (or (:ot (props)) (str (home) "/.agents/skills/org-tasks/scripts/ot")))
+
 (defn host
   "What the actions need of the app, in addition to `herdr.clj.core/snapshot`."
   []
   {:block (block) :shares (shared shares-key) :view (last-view) :popover (some? @popover)
-   :ot (:ot (props))})
+   :ot (local-ot) :terminals (running)})
 
 (defn environment
   "What the view or `:layout/sync` depends on, in addition to `herdr.clj.core/environment`."
@@ -42,22 +51,15 @@
   (let [layout (layout) block (block)
         size (fn [id] (:size (core/find-node layout id)))]
     {:size (size block) :body (size "work-body") :shown (core/node-shown? layout block)
-     :view (last-view)
-     ;; It shows when an editor's dialog closes.
-     :terminal (:terminal (focused))}))
-
-;; Layout props may name the local `ot` executable. The default is the
-;; home-installed skill script by absolute path, like the quota mod's `oh`: a
-;; desktop-started app's PATH can omit the user's shell PATH additions.
-;; Another machine always runs its own home-installed `ot`.
-(defn- local-ot [ot]
-  (or ot (:ot (props)) (str (home) "/.agents/skills/org-tasks/scripts/ot")))
+     :view (last-view) :popover (some? @popover)
+     ;; They show when an editor ends.
+     :terminals (running)}))
 
 (defn- failed-start [prefix e]
   {:code 127 :stdout "" :stderr (str prefix (or (some-> e .-message) e))})
 
 (defn- ^:async run-local [args dir ot]
-  (let [path (local-ot ot)]
+  (let [path (or ot (local-ot))]
     (try
       (js-await (exec path (into-array args) {:cwd dir}))
       (catch :default e
@@ -91,7 +93,7 @@
 (defn- edit [ctx {:keys [dispatch!]} args dir machine]
   (core/task! ctx
     (^:async fn [cx]
-      (let [argv (if machine (flatten (m/remote-ot args)) (into [(local-ot nil)] args))
+      (let [argv (if machine (flatten (m/remote-ot args)) (into [(local-ot)] args))
             {:keys [terminal error]} (js-await (core/open-terminal! argv dir machine))]
         (if terminal
           (dispatch! cx [[:state/merge {:editor {:terminal terminal :seen false}}]])
@@ -125,6 +127,15 @@
   (.set_value input text)
   (.set_selected_range input {:start 0 :end (count text)})
   (.focus input))
+
+(defn- show-row
+  "Scroll to the row INDEX. After a read, WAS is the row that the cursor had, else true: a
+  user who has scrolled away from it stays there."
+  [_ {:keys [rows-scroll]} index was]
+  (let [top (:y (.offset rows-scroll))
+        end (+ top (:height (.viewport_size rows-scroll)))]
+    (when (or (true? was) (<= top (* m/row-height was) (- end m/row-height)))
+      (.scroll_to_item rows-scroll index))))
 
 (defn- scroll-details
   "A ScrollHandle can only show a child, so the details have a marker as their first
@@ -176,7 +187,7 @@
    :keyboard/take (fn [_ {:keys [keyboard]}] (.focus keyboard))
    :prompt/open open-prompt
    :prompt/focus (fn [_ {:keys [input]}] (.focus input))
-   :rows/show (fn [_ {:keys [rows-scroll]} index] (.scroll_to_item rows-scroll index))
+   :rows/show show-row
    :details/scroll scroll-details
    :details/show (fn [_ {:keys [details-scroll]}] (.scroll_to_item details-scroll 0))
    :watch/run run-watch

@@ -51,7 +51,7 @@ export const apply = (layout, runs) => {
   }
 };
 
-// `button` adds a button copy to the one with `props`.
+// `button` adds a button copy, with its props if there are any, to the one with `props`.
 export async function app({ props = {}, button = false, layout = null, focus, panes, spaces = [{ id: "s1", machine: null }], bindings = [], zoom = 1, run: runOt = otArgs, readText = async () => "#!/usr/bin/env bash\n", checking = false, hc = async () => ({ code: 0, stdout: JSON.stringify({ address: "t42" }), stderr: "" }) }) {
   const timers = [], overlays = [], notes = [], hcCalls = [], execCalls = [], runs = [], watched = [], watches = [], cancels = [], urls = [], shown = [], asked = [];
   let visible = true, scrolled = 0, viewport = { width: 1600, height: 900 };
@@ -102,7 +102,7 @@ export async function app({ props = {}, button = false, layout = null, focus, pa
   // What the app says; a change of it draws the mod's own View again. The app draws
   // no hidden copy, and draws it when it shows.
   // A copy starts when it first shows.
-  const starting = [props, ...(button ? [{ part: "button" }] : [])];
+  const starting = [props, ...(button ? [{ ...button, part: "button" }] : [])];
   let main = null;
   const frame = () => {
     for (const p of [...starting]) if (p.part || !hidden(layout)) {
@@ -113,7 +113,7 @@ export async function app({ props = {}, button = false, layout = null, focus, pa
     for (const copy of [...copies]) {
       const { outer } = copy;
       if (!copy.live()) { copy.said = null; continue; }
-      const now = JSON.stringify([layout, viewport, terminal, sharedState]);
+      const now = JSON.stringify([layout, viewport, terminal, [...running], sharedState]);
       if (now !== copy.said || outer.dirty) {
         copy.said = now;
         outer.dirty = false;
@@ -136,9 +136,8 @@ export async function app({ props = {}, button = false, layout = null, focus, pa
       if (name === "operations") return target.operations;
       if (name === "record") return target;
       return (...args) => {
-        // An event runs in the View that drew the element; then comes a frame. After a
-        // press the app gives the keyboard to its window, and so to the terminal.
-        if (String(name).startsWith("on_")) args = args.map(a => typeof a === "function" ? (...e) => { const run = alive(owner, a); run(...e); if (name === "on_mouse_down") keyboard = null; frame(); } : a);
+        // An event runs in the View that drew the element; then comes a frame.
+        if (String(name).startsWith("on_")) args = args.map(a => typeof a === "function" ? (...e) => { const run = alive(owner, a); run(...e); frame(); } : a);
         target.operations.push([name, ...args]);
         if (name === "child" && args[0] instanceof Entity) sink.push(args[0]);
         if (name === "when" && args[0]) args[1](proxy);
@@ -150,18 +149,22 @@ export async function app({ props = {}, button = false, layout = null, focus, pa
   const t = { foreground: "#000000", muted: "#777777", dim: "#999999", ansi3: "#aa8800",
               ansi4: "#0055ff", blocked: "#ff8800", ansi2: "#00aa00", selected: "#dddddd", accent: "#0000ff" };
   let pendingExec = [];
-  // The app opens and closes overlays after the call. A terminal in one has the
-  // keyboard, and `focused()` names it.
+  // The app opens and closes overlays after the call. A terminal in one runs, and has
+  // the keyboard; `focused()` names it only while it has.
   let terminal = null;
+  const running = new Set(["t1"]);
   const open = (id, spec) => {
     const content = spec.layout?.content ?? {};
-    if (content.terminal) terminal = content.terminal;
+    if (content.terminal) { terminal = content.terminal; running.add(terminal); keyboard = null; }
     else if (content.mod) start({ ...content.props, overlay: id });
   };
   const close = id => {
     const at = copies.findIndex(c => c.props.overlay === id);
     if (at < 0) return;
-    const [copy] = copies.splice(at, 1);
+    closeCopy(copies[at]);
+  };
+  const closeCopy = copy => {
+    copies.splice(copies.indexOf(copy), 1);
     within(copy.outer, () => copy.instance.close?.(cx));
     end(copy.outer);
     keyboard = null;
@@ -173,7 +176,8 @@ export async function app({ props = {}, button = false, layout = null, focus, pa
     focus() { assert.ok(!rendering); keyboard = this; }
     on(event, f) { const run = alive(this.owner, f); this.handlers[event] = () => { run({}, cx); frame(); }; }
   }
-  const scrollHandle = () => ({ offset: () => ({ x: scrolled, y: 100 }), viewport_size: () => ({ width: 500, height: 300 }), content_size: () => ({ width: 500, height: 420 }),
+  // A test can scroll to another `y`.
+  const scrollHandle = () => ({ y: 100, offset() { return { x: scrolled, y: this.y }; }, viewport_size: () => ({ width: 500, height: 300 }), content_size: () => ({ width: 500, height: 420 }),
                                 scroll_to_item(index) { this.index = index; asked.push(this); } });
   const exports = {
     "gpui-kit": { View: class {}, div: element, svg: element },
@@ -183,7 +187,7 @@ export async function app({ props = {}, button = false, layout = null, focus, pa
       exec: (cmd, args, opts) => { execCalls.push([cmd, args, opts]); let p; try { p = Promise.resolve(runOt(opts.cwd, cmd, args, opts)); } catch (e) { p = Promise.reject(e); } pendingExec.push(p.catch(() => {})); const owner = current; const settled = f => v => { if (owner.released) return new Promise(() => {}); current = owner; return f(v); }; return p.then(settled(v => v), settled(e => { throw e; })); },
       readTextFile: readText,
       hc: args => { hcCalls.push(args); return hc(args); },
-      home: () => "/home/fixture", focused: () => terminal ? { ...focus(), pane: null, terminal, cwd: "/elsewhere" } : focus(), panes: () => panes(), spaces: () => spaces,
+      home: () => "/home/fixture", focused: () => terminal ? { ...focus(), pane: null, terminal, cwd: "/elsewhere" } : focus(), terminals: () => [...running].map(address => ({ address })), panes: () => panes(), spaces: () => spaces,
       theme: () => t, keys: () => bindings, props: () => current.copy.props, layout: () => { if (hidden(layout)) for (const c of copies) c.said = null; return layout; },
       shared: key => sharedState[key], setShared: (key, value) => { sharedState[key] = value; }, settings: () => ({ zoom }),
       run: (name, args) => { runs.push([name, args]); if (name.startsWith("org-tasks.")) dispatch(name.slice("org-tasks.".length)); },
@@ -247,20 +251,26 @@ export async function app({ props = {}, button = false, layout = null, focus, pa
     };
     const idOf = e => e.operations.find(o => o[0] === "id")?.[1];
     // A press goes up from the element until something stops it, and so does the click
-    // at the release, to the elements that got the press.
+    // at the release, to the elements that got the press. After its own press handlers,
+    // the first element on the way that tracks a focus takes the keyboard; without one,
+    // the app gives it to its window, and so to the terminal.
     const click = async id => {
-      const up = (name, elements) => {
+      const up = (name, elements, after = () => {}) => {
         const reached = [];
         stopped = false;
         for (const e of elements) {
-          if (stopped) break;
           reached.push(e);
           e.operations.find(o => o[0] === name)?.at(-1)({}, cx);
+          if (stopped) break;
+          after(e);
         }
         return reached;
       };
-      const pressed = up("on_mouse_down", pathTo(id).reverse()).map(idOf);
-      keyboard = null;
+      let owner = null;
+      const pressed = up("on_mouse_down", pathTo(id).reverse(), e => {
+        owner ??= e.operations.find(o => o[0] === "track_focus" || (o[0] === "state" && o[1] instanceof Input))?.[1] ?? null;
+      }).map(idOf);
+      keyboard = owner;
       await flush();
       const clicked = up("on_click", pathTo(id).reverse().filter(e => pressed.includes(idOf(e)) && e.operations.some(o => o[0] === "on_click")));
       assert.ok(clicked.length, `click region ${id} has a handler`);
@@ -308,14 +318,16 @@ export async function app({ props = {}, button = false, layout = null, focus, pa
     typed.push(k);
   };
   const input = () => (assert.ok(keyboard instanceof Input, "a prompt has the keyboard"), keyboard);
-  const endTerminal = async () => { terminal = null; keyboard = null; frame(); await flush(); };
+  // Something else takes the keyboard: the terminal of a pane, or a palette.
+  const blur = async () => { terminal = null; keyboard = null; frame(); await flush(); };
+  const endTerminal = async () => { running.delete("t42"); running.delete("editor"); await blur(); };
   const setVisible = v => { visible = v; if (main) main.outer.dirty = true; };
   // Keep each `timer.after` until the returned function runs, as when the app is busy.
   const hold = () => { held = []; return () => { const runs = held; held = null; for (const run of runs) run(); }; };
   const setScrolled = x => { scrolled = x; };
   const setViewport = v => { viewport = v; };
-  return { sharedState, setViewport, setScrolled, view, render, settle, tick, poll, refresh, command, click, event, element: find, popover, key, typed, input, endTerminal,
-           closeOverlay: close, copies, urls, shown, flush, cx, overlays, notes, hcCalls, execCalls, runs, watched, watches, cancels, timers, entities, hold, setVisible, elements: drawnElements };
+  return { sharedState, setViewport, setScrolled, view, render, settle, tick, poll, refresh, command, click, event, element: find, popover, key, typed, input, blur, endTerminal,
+           closeOverlay: close, closeCopy, frame, copies, urls, shown, flush, cx, overlays, notes, hcCalls, execCalls, runs, watched, watches, cancels, timers, entities, hold, setVisible, elements: drawnElements };
 }
 
 export const words = ops => ops.filter(o => o[0] === "child" && typeof o[1] === "string").map(o => o[1]);
@@ -337,7 +349,7 @@ export const { model, core, browser } = await (async () => {
   const stubs = { "gpui-kit": ["View", "div", "svg"], "gpui-base": ["Input", "InputState", "ScrollHandle", "TextView", "h_flex", "v_flex"] };
   const mod = new vm.SourceTextModule(BUNDLE);
   await mod.link(name => {
-    const names = stubs[name] ?? ["checking", "closeOverlay", "exec", "focused", "hc", "home", "keys", "layout", "nextCommand", "notify", "openOverlay", "panes", "props", "readTextFile", "run", "settings", "setShared", "shared", "spaces", "theme", "watchFolder", "window"];
+    const names = stubs[name] ?? ["checking", "closeOverlay", "exec", "focused", "hc", "home", "keys", "layout", "nextCommand", "notify", "openOverlay", "panes", "props", "readTextFile", "run", "settings", "setShared", "shared", "spaces", "terminals", "theme", "watchFolder", "window"];
     return new vm.SyntheticModule(names, function () { for (const n of names) this.setExport(n, class {}); });
   });
   await mod.evaluate();

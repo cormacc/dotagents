@@ -29,15 +29,17 @@
    ;; The list, see `org-tasks.browser`, and the project that it is of.
    :tasks [] :visible-tasks [] :expanded #{} :cursor 0 :selected-id nil :tree-project nil
    :new-task nil :move-task nil :remove-confirmation nil :previews 0
-   ;; The task that the cursor goes to when a read has it.
-   :reveal nil
+   ;; `{:project :id}` of the task that the cursor goes to when a read has it, and how
+   ;; often a read has given the cursor another task.
+   :reveal nil :lost 0
    ;; The task that the details are of, and where their scroll marker is.
    :details-id nil :details-scroll 0
-   :show-cursor false :show-details false
+   ;; `:show-cursor` is true, or the row that the cursor had before a read.
+   :show-cursor nil :show-details false
    ;; `:text-selected` is true while a text of the details is selected, which then
    ;; needs the keyboard for the copy key.
    :wants-keyboard false :text-selected false :prompting false
-   ;; The editor's `:terminal`, and whether its dialog has been `:seen`.
+   ;; The editor's `:terminal`, and whether it has been `:seen` to run.
    :editor nil})
 
 (def ^:private registry (merge actions/registry writes/registry tree/registry))
@@ -52,12 +54,12 @@
    :placeholders effects/placeholders
    :host effects/host
    :environment effects/environment
-   :drawn-state #(dissoc % :source :candidate :busy :request :watched :missed :queue :ended :heard
+   :drawn-state #(dissoc % :source :candidate :busy :request :watched :missed :queue :given :ended :heard :hides
                          :tasks :tree-project :reveal :previews :details-id :wants-keyboard :text-selected
                          :prompting :editor :show-cursor :show-details)
    :view view/widget
-   :sync {:keys [:queue :ended :mode :px :settled :share :shape :missed
-                 :cursor :visible-tasks :new-task :wants-keyboard :editor :show-cursor :show-details]
+   :sync {:keys [:queue :ended :as-of :hides :mode :px :settled :share :shape :missed :cursor :visible-tasks
+                 :new-task :remove-confirmation :wants-keyboard :editor :show-cursor :show-details]
           :actions [[:layout/sync]]}
    ;; The first picks up focus changes without a command; file changes arrive
    ;; through a watch.
@@ -83,6 +85,8 @@
 ;; been hidden since the app started.
 (def ^:private button
   {:name "org-tasks"
+   ;; The number of the last search for the project of a popover.
+   :state {:finding 0}
    :shared writes/shared
    :actions registry
    :effects effects/registry
@@ -90,7 +94,7 @@
    :environment effects/environment
    :view (fn [env _ _] (view/button env))
    :drawn-state (fn [_] nil)
-   :sync {:keys [:queue] :actions [[:writes/run]]}
+   :sync {:keys [:queue] :actions [[:project/note-hide] [:writes/run]]}
    :commands {"select" [[:popover/toggle-hidden]]
               "board" [[:view/open-hidden "board"]]
               "tree" [[:view/open-hidden "tree"]]}})

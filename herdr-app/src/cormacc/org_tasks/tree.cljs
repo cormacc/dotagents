@@ -19,35 +19,40 @@
 (defn- reveal [state id]
   (conj (browser/reveal-task state id) [:tree/scroll-to-cursor]))
 
-(defn- after-load [{:keys [reveal] :as state}]
-  (if (and reveal (m/row state reveal))
-    [[:state/merge {:reveal nil}] [:tree/reveal-task reveal]]
-    [[:tree/scroll-to-cursor]]))
+(defn- sync-editor
+  "The end of an editor's terminal gives the keyboard back to the list, if it shows.
+  `focused()` names the terminal only while it has the keyboard, which a palette takes."
+  [{:keys [editor host]}]
+  (when editor
+    (let [runs (contains? (:terminals host) (:terminal editor))]
+      (cond
+        runs (when-not (:seen editor) [[:state/merge {:editor (assoc editor :seen true)}]])
+        (:seen editor) [[:state/merge {:editor nil :text-selected false}]
+                        [:tree/when-shown [:state/merge {:wants-keyboard true}]]
+                        [:project/when-awake [:project/load]]]))))
 
 (defn- sync-tree
   "Follow what the last actions changed: the lists scroll, the details of another task
   start at their top, and the keyboard goes to an open prompt, or to the list when the
-  user asked for that or closed an editor's dialog."
-  [{:keys [mode details-id new-task prompting wants-keyboard text-selected editor host
-           show-cursor show-details cursor] :as state}]
+  user asked for that."
+  [{:keys [mode details-id new-task prompting wants-keyboard text-selected
+           show-cursor show-details cursor tree-project] :as state}]
   (when (= "tree" mode)
-    (let [id (or (browser/cursor-id state) nil)
-          open (some? new-task)
-          terminal (:terminal (:focus host))
-          closed (and (:seen editor) (not= terminal (:terminal editor)))]
+    (let [id (browser/cursor-id state)
+          ;; Two projects can have tasks with the same ids.
+          details (when (some? id) (m/write-key tree-project id))
+          another (not= details details-id)
+          open (some? new-task)]
       (filterv some?
-               [[:state/merge (cond-> {:details-id id :prompting open :wants-keyboard false
-                                       :show-cursor false :show-details false}
-                                (not= id details-id) (assoc :details-scroll 0 :text-selected false)
-                                closed (assoc :editor nil)
-                                (and editor (= terminal (:terminal editor))) (assoc :editor (assoc editor :seen true)))]
-                (when (and show-cursor id) [:rows/show cursor])
-                (when (or show-details (not= id details-id)) [:details/show])
+               [[:state/merge (merge {:details-id details :prompting open :wants-keyboard false
+                                      :show-cursor nil :show-details false}
+                                     (when another {:details-scroll 0 :text-selected false}))]
+                (when (and (some? show-cursor) (some? id)) [:rows/show cursor show-cursor])
+                (when (or show-details another) [:details/show])
                 (cond
                   (and open (not prompting)) [:prompt/open (:input new-task)]
                   (and open wants-keyboard) [:prompt/focus]
-                  (or closed (and wants-keyboard (not text-selected))) [:keyboard/take])
-                (when closed [:project/load])]))))
+                  (and wants-keyboard (not text-selected)) [:keyboard/take])]))))
 
 ;; Commands of `ot`
 
@@ -60,18 +65,25 @@
   [state cmd {:keys [id] :as opts} _message]
   (let [create (= "create" cmd)
         id (or id (browser/cursor-id state))
-        why (or (m/refusal state (if create (:relative-to opts) id))
-                ;; What waits can put more into the subtree than its confirmation says.
-                (when (and (= "remove" cmd) (m/unsettled? state))
-                  "Not removed, because an earlier change has not ended"))]
-    (if why
-      [(toast "info" why)]
+        why (m/refusal state (if create (:relative-to opts) id))]
+    (cond
+      why [(toast "info" why)]
+      ;; It would clear what the other one selects.
+      ;; known-limit: `ot` clears any selection, also one that another program makes at
+      ;; this moment; use a conditional clear if `ot` gets one.
+      (and (:clear opts) (some #(= "select" (:cmd %)) (m/unsettled state))) nil
+      :else
       [[:card/write {:id (if create "" id) :project (m/project-id state)}
         (m/command-text cmd (if create (:summary opts) (:summary (m/row state id))))
         (m/command-args cmd opts)
         ;; A step that waits is a key pressed again, and a new title was typed.
         {:queues (contains? #{"create" "status" "priority"} cmd)}
-        (when (= "record-create" cmd) [(edit state ["edit" id "--plan"])])]])))
+        (when (= "record-create" cmd) [[:tree/when-shown (edit state ["edit" id "--plan"])]])]])))
+
+(defn- when-shown
+  "ACTIONS that follow a command or an editor, unless the user has left the list by now."
+  [{:keys [mode] :as state} & actions]
+  (when (and (= "tree" mode) (m/shown? state)) actions))
 
 (defn- archive [state]
   (let [{:keys [id summary archivable]} (browser/cursor-task state)]
@@ -114,39 +126,50 @@
 
 ;; Keys and clicks
 
-(def ^:private views "These change nothing, so they need no task that `ot` can name."
-  #{:tree/move-cursor :tree/toggle-expansion :task-details/scroll :task/open-issues :link/open :board/toggle})
-(def ^:private beside "These do not change the task at the cursor, or wait for its unfinished command."
-  #{:new-task/start :move-task/place :task/cycle-status :task/cycle-priority})
-(def ^:private repeats #{:tree/move-cursor :task-details/scroll})
-;; While the place of a move is chosen, only these keep their meaning.
-(def ^:private move-actions #{:tree/move-cursor :tree/toggle-expansion :task-details/scroll})
+(def ^:private kinds
+  "`:view` changes nothing, so it needs no task that `ot` can name. `:beside` does not
+  change the task at the cursor, or waits for its unfinished command. `:repeats` works
+  with a held key, and `:moving` while the place of a move is chosen."
+  {:tree/move-cursor #{:view :repeats :moving}
+   :task-details/scroll #{:view :repeats :moving}
+   :tree/toggle-expansion #{:view :moving}
+   :task/open-issues #{:view} :link/open #{:view} :board/toggle #{:view}
+   :new-task/start #{:beside} :move-task/place #{:beside} :task/remove #{:beside}
+   :task/cycle-status #{:beside} :task/cycle-priority #{:beside}})
+
+(defn- kind? [kind [action-name]]
+  (contains? (get kinds action-name #{}) kind))
 
 (defn- on-task
   "Do ACTION on the task at the cursor, if a command can run on it."
   [state action]
-  (let [kind (first action) id (browser/cursor-id state) why (m/refusal state id)]
+  (let [id (browser/cursor-id state) why (m/refusal state id)]
     (cond
-      (contains? views kind) [action]
+      (kind? :view action) [action]
       why [(toast "info" why)]
-      (and (some? id) (not (contains? beside kind)) (m/write-of state id)) nil
+      (and (some? id) (not (kind? :beside action)) (m/write-of state id)) nil
       :else [action])))
 
-;; The view gives each event the project, and the task if there is one, that it was
-;; drawn with, as `{:project :id}`: a reload can bring others before the next draw.
+;; A read can bring other data before the next draw, so the view gives each event what
+;; it was drawn with: the `:project`; for a click the `:id` of its task, if it has one,
+;; and for a key `:lost`, how often a read had moved the cursor to another task; and the
+;; `:selected` task, which decides what `:task/select` does.
+
+(defn- on-tasks [{:keys [selected-id]} {:keys [selected]} actions]
+  (for [action actions
+        :when (or (not= :task/select (first action)) (= selected selected-id))]
+    [:tree/on-task action]))
 
 (defn- click-drawn
   "Do ACTIONS for a click, with the cursor on its task."
-  [{:keys [visible-tasks] :as state} {:keys [project id]} & actions]
+  [{:keys [visible-tasks] :as state} {:keys [project id] :as drawn} & actions]
   (when (= project (m/project-id state))
     (if (nil? id)
       actions
       (when-some [index (browser/task-index-by-id visible-tasks id)]
-        (into [[:state/merge (cond-> {:cursor index}
-                               (not= index (:cursor state)) (assoc :remove-confirmation nil))]]
-              (map (fn [action] [:tree/on-task action]) actions))))))
+        (into [[:state/merge {:cursor index}]] (on-tasks state drawn actions))))))
 
-(defn- key-actions [{:keys [new-task move-task remove-confirmation] :as state} key]
+(defn- key-actions [{:keys [new-task move-task remove-confirmation] :as state} key asks]
   (let [actions (when-not (m/message state) (browser/actions-for-key #(= key %)))]
     (cond
       new-task (when (= "escape" key) [[:new-task/cancel]])
@@ -154,28 +177,27 @@
                          remove-confirmation [[:state/assoc :remove-confirmation nil]]
                          move-task [[:move-task/cancel]]
                          :else [[:tree/leave]])
-      (and (:task-id remove-confirmation) (= "enter" key)) [[:task/remove]]
+      (or (and asks (= "enter" key))
+          (and remove-confirmation (= :task/remove (ffirst actions)))) (or (foot/confirm state asks) [])
       move-task (case key
                   "b" [[:move-task/place :before]]
                   "a" [[:move-task/place :after]]
                   "i" [[:move-task/place :parent]]
-                  (when (contains? move-actions (ffirst actions)) actions))
+                  (when (some #(kind? :moving %) actions) actions))
       :else actions)))
 
 (defn- press-key
-  "The cursor can have moved since the draw, by an earlier key. But when the project or
-  the task that was drawn is gone, the key does nothing, except Esc."
-  [{:keys [new-task] :as state} {:keys [project id]} key held]
-  (when-let [actions (key-actions state key)]
-    (let [gone (or (not= project (m/project-id state)) (and (some? id) (nil? (m/row state id))))
-          own (or new-task (= "escape" key))]
-      ;; A selected text in the details can have the keyboard.
-      (into [[:event/stop] [:keyboard/take]]
-            (cond
-              (and held (not (contains? repeats (ffirst actions)))) []
-              own actions
-              gone []
-              :else (map (fn [action] [:tree/on-task action]) actions))))))
+  "The cursor can have moved since the draw by an earlier key. But when a read has
+  changed the project or the task at the cursor, the key does nothing, except Esc."
+  [{:keys [new-task lost] :as state} {:keys [project asks] :as drawn} key held]
+  (when-let [actions (key-actions state key asks)]
+    ;; A selected text in the details can have the keyboard.
+    (into [[:event/stop] [:keyboard/take]]
+          (cond
+            (and held (not-any? #(kind? :repeats %) actions)) []
+            (or new-task (= "escape" key)) actions
+            (or (not= project (m/project-id state)) (not= lost (:lost drawn))) []
+            :else (on-tasks state drawn actions)))))
 
 (def registry
   (merge browser/actions
@@ -184,10 +206,11 @@
           :tree/reveal-task reveal
           :tree/on-task on-task
           :tree/click click-drawn
-          :tree/loaded after-load
+          :editor/sync sync-editor
           :tree/sync sync-tree
           :tree/key press-key
           :tree/leave leave
+          :tree/when-shown when-shown
           :command/run run-command
           ;; A line of `ot tui` is about 24 px here.
           :task-details/scroll (fn [_ lines] [[:details/scroll (* 24 lines)]])

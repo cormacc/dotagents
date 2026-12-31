@@ -16,15 +16,6 @@
 (defn- actions [& xs] (filterv some? xs))
 (defn- toast [level body] [:host/notify (m/toast level body)])
 
-(defn- live?
-  "False while the widget's block is hidden, although the window shows. The app sends
-  no command to a hidden copy, so it runs nothing. The popover is in no layout."
-  [{:keys [popover host]}]
-  (or popover (not (false? (core/node-shown? (:layout host) (:block host))))))
-
-(defn- shown? [state]
-  (and (live? state) (-> state :host :visible)))
-
 (defn- focused-project [{:keys [host]}]
   (m/project (:focus host) (:panes host) (:spaces host)))
 
@@ -33,16 +24,22 @@
 (defn when-awake
   "ACTIONS if this copy may read the tasks, else a note for `catch-up`; a run in
   flight can be older than what this copy misses. The app keeps a hidden copy running
-  but gives it no pointer event, so a drag ends, and so does the question of a removal,
-  which the user no longer sees. A copy that is not live also drops its watch."
+  but gives it no pointer event, so a drag ends. A copy that is not live also drops its
+  watch."
   [state & then]
-  (if (shown? state)
+  (if (m/shown? state)
     then
-    (actions [:state/merge {:missed true :busy nil :drag nil :hovered nil :remove-confirmation nil}]
-             (when-not (live? state) [:watch/stop]))))
+    (actions [:state/merge {:missed true :busy nil :drag nil :hovered nil}]
+             (when-not (m/live? state) [:watch/stop]))))
+
+(defn note-hide
+  "By the button, because the app draws no hidden widget: one that shows again within a
+  second has seen nothing of it."
+  [{:keys [hides] :as state}]
+  (when-not (m/live? state) [[:shared/merge {:hides (inc hides)}]]))
 
 (defn catch-up [{:keys [missed] :as state}]
-  (when (and missed (shown? state))
+  (when (and missed (m/shown? state))
     [[:state/merge {:missed false}] [:project/follow] [:project/load-idle]]))
 
 (defn load-project
@@ -70,52 +67,57 @@
   (when machine [[:project/load-idle]]))
 
 (defn- list-state
-  "The list for the MODEL just read. The first one of a project opens at the
-  selected task."
-  [{:keys [mode tree-project remove-confirmation] :as state} model]
-  (if (and (= "tree" mode) (:memory model))
-    (let [project (m/project-id (assoc state :model model))
-          same (= project tree-project)
-          read (if same browser/reload-tasks browser/open-tasks)
-          list (-> (read state (m/rows model) (:selectedId model))
-                   (select-keys [:tasks :selected-id :visible-tasks :expanded :cursor])
-                   (assoc :tree-project project))]
-      (if same
-        (assoc list :remove-confirmation (foot/kept remove-confirmation (merge state {:model model} list)))
-        (merge list foot/nothing {:reveal nil})))
-    ;; A prompt and a move wait for a read that succeeds.
-    {:remove-confirmation nil}))
+  "The list for what was just read. The first one of a project opens at the selected
+  task."
+  [{:keys [mode tree-project reveal cursor lost show-cursor] :as state} {:keys [model] :as read}]
+  (let [after (merge state read)]
+    (if (and (= "tree" mode) (:memory model))
+      (let [project (m/project-id after)
+            same (= project tree-project)
+            target (when (= project (:project reveal)) (:id reveal))
+            rows (m/rows model)
+            opened (if same
+                     (browser/reload-tasks state rows (:selectedId model) target)
+                     (browser/open-tasks state rows (:selectedId model)))
+            list (merge (select-keys opened [:tasks :selected-id :visible-tasks :expanded :cursor])
+                        {:tree-project project :reveal nil
+                         :lost (if (= (browser/cursor-id state) (browser/cursor-id opened)) lost (inc lost))
+                         :show-cursor (cond
+                                        (or (nil? (:model state)) (not same) target) true
+                                        (some? show-cursor) show-cursor
+                                        :else cursor)})]
+        (merge list (foot/kept state (merge after list))))
+      (foot/kept state after))))
 
-(defn loaded [{:keys [machine watched busy drag mode] :as state} {:keys [request pin result as-of]}]
+(defn loaded [{:keys [machine watched busy drag] :as state} {:keys [request pin result as-of]}]
   ;; A later run, a focus change or a write supersedes this result.
   (when (= request busy)
     (let [{:keys [model reason]} (m/parse result pin)
+          read {:model model :reason reason}
           ;; `ot` resolves the project root upwards from the pane's folder.
           root (or (:root pin) (:root model))
-          live (live? state)]
+          live (m/live? state)]
       (actions
        ;; Nexus looks for placeholders in all other data.
        [:state/merge (with-meta
-                       (merge {:busy nil
-                               :reason reason
-                               :model model
-                               :as-of as-of
+                       (merge read
+                              {:busy nil :as-of as-of
                                ;; The same pane folder can resolve to another root,
                                ;; whose cards can have the same ids.
                                :drag (when (= (:project drag) (m/project-id (assoc state :model model))) drag)}
-                              (list-state state model)
+                              (list-state state read)
                               (when-not live {:missed true}))
                        {:nexus/skip-interpolation true})]
-       (when (= "tree" mode) [:tree/loaded])
        (when (and live (not machine) root (not= root watched))
          [:watch/start root])))))
 
 (defn follow
   "Read the focus again, only while it owns the project's identity."
   [{:keys [pin host editor] :as state}]
-  ;; The folder of an editor's terminal is that of the file, and its dialog is not a
-  ;; place to work.
-  (when-not (or pin (and editor (= (:terminal editor) (:terminal (:focus host)))))
+  (when-not (or pin (foot/asks? state)
+                ;; The folder of an editor's terminal is that of the file, and its dialog
+                ;; is not a place to work.
+                (and editor (= (:terminal editor) (:terminal (:focus host)))))
     (let [p (focused-project state)
           {:keys [switch? memo]} (m/settle state p (m/focus-source (:focus host)))]
       (actions [:state/merge memo]
@@ -123,20 +125,26 @@
 
 (defn switch [_ {:keys [dir machine reason]}]
   (actions
-   [:state/merge (merge foot/nothing
-                        {:busy nil
-                         :dir (or dir nil) :machine (or machine nil) :reason (or reason nil) :model nil
-                         :drag nil :hovered nil})]
-   [:watch/stop]
-   [:project/load]))
+   [:state/merge {:busy nil
+                  :dir (or dir nil) :machine (or machine nil) :reason (or reason nil) :model nil
+                  :drag nil :hovered nil}]
+   [:project/reload]))
 
-(defn toggle-pin [{:keys [pin reason model machine host] :as state}]
+(defn toggle-pin
+  "A pin keeps the project, and so the model and what the foot row asks. The next
+  `follow` after an unpin sees another terminal, and does not wait for it to hold."
+  [{:keys [pin reason model machine host] :as state}]
   (if (and (not pin) (or reason (not (:memory model)) (not (:root model))))
     [(toast "info" "Cannot pin without resolved task memory")]
-    (let [pin (when-not pin {:root (:root model) :machine machine})]
+    (let [root (:root (or pin model))
+          stays (or (not pin) (foot/asks? state))]
       ;; Focus can move while pinned, so no earlier candidate is relevant.
-      [[:state/merge {:pin pin :candidate nil :source (m/focus-source (:focus host))}]
-       [:project/switch (if pin {:dir (:root pin) :machine (:machine pin)} (focused-project state))]])))
+      [[:state/merge {:pin (when-not pin {:root root :machine machine}) :dir root :candidate nil
+                      :source (when-not stays (m/focus-source (:focus host)))}]
+       (if stays [:project/reload] [:project/switch (focused-project state)])])))
+
+(defn reload-project "Without what an earlier watch or run of it brings." [_]
+  [[:watch/stop] [:project/load]])
 
 (defn start-watch [_ root]
   [[:watch/stop] [:state/merge {:watched root}] [:watch/run root]])
@@ -169,22 +177,27 @@
     :else (open-popover state (:root (or pin model)) machine)))
 
 (defn toggle-hidden-popover
-  "The same for a hidden widget, by the button, on the project of the focused terminal."
-  [{:keys [host] :as state}]
-  (when-not (live? state)
-    (let [{:keys [dir machine reason]} (focused-project state)]
-      (cond
-        (:popover host) [[:popover/close]]
-        reason [(toast "info" reason)]
-        :else [[:ot/find {:args (load-args "compact") :dir dir :machine machine}]]))))
+  "The same for a hidden widget, by the button, on the project of the focused terminal.
+  Each command supersedes the search of the one before."
+  [{:keys [host finding] :as state}]
+  (let [finding (inc finding)
+        {:keys [dir machine reason]} (focused-project state)]
+    (actions
+     [:state/merge {:finding finding}]
+     (cond
+       (m/live? state) nil
+       (:popover host) [:popover/close]
+       reason (toast "info" reason)
+       :else [:ot/find {:finding finding :args (load-args "compact") :dir dir :machine machine}]))))
 
-(defn found [{:keys [host] :as state} {:keys [dir machine result]}]
+(defn found [{:keys [host] :as state} {:keys [finding dir machine result]}]
   (let [{:keys [model] :as read} (m/parse result nil)
         message (m/message (merge read {:dir dir :machine machine}))]
-    (cond
-      message [(toast "info" message)]
-      ;; Another command can have opened it.
-      (not (:popover host)) (open-popover state (:root model) machine))))
+    ;; The widget can show by now, or another command have opened the popover.
+    (when-not (or (not= finding (:finding state)) (m/live? state) (:popover host))
+      (if message
+        [(toast "info" message)]
+        (open-popover state (:root model) machine)))))
 
 (defn dock
   "Show VIEW in the widget instead of the popover."
@@ -230,7 +243,7 @@
   "Show a hidden widget with VIEW. The button does this, because the app sends no
   command to a hidden copy; a shown widget gets the same command itself."
   [state view]
-  (when-not (live? state) [[:view/open view]]))
+  (when-not (m/live? state) [[:view/open view]]))
 
 (defn apply-share [{:keys [host] :as state}]
   (let [share (m/saved-share (:shares host) (:shape host))]
@@ -266,8 +279,9 @@
     (cond
       (not= now (:mode state))
       ;; Each mode has its own `ot` command, so the model of the other one goes.
-      [[:state/merge (merge foot/nothing {:mode now :settled false :drag nil :hovered nil
-                                          :busy nil :model nil :missed true})]]
+      [[:state/merge (merge (foot/kept state (assoc state :mode now))
+                            {:mode now :settled false :drag nil :hovered nil
+                             :busy nil :model nil :missed true})]]
 
       (or (not= "compact" now) (nil? px) (nil? layout-px)) nil
       ;; Until the layout has the last fit, another size is only an old one.
@@ -277,7 +291,7 @@
 
 (defn sync-layout [{:keys [popover]}]
   (into (if popover [] [[:share/keep] [:size/adopt]])
-        [[:writes/hear] [:project/catch-up] [:tree/sync] [:writes/run]]))
+        [[:writes/hear] [:project/catch-up] [:editor/sync] [:foot/sync] [:tree/sync] [:writes/run]]))
 
 (defn fit-rows [{:keys [host] :as state} height]
   (let [px (m/fit-height height pad-y (:zoom host))]
@@ -350,7 +364,9 @@
 (def registry
   {:project/when-awake when-awake
    :project/catch-up catch-up
+   :project/note-hide note-hide
    :project/load load-project
+   :project/reload reload-project
    :project/load-idle load-idle
    :project/refresh-local refresh-local
    :project/poll-remote poll-remote

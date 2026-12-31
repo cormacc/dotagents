@@ -67,18 +67,19 @@
     (assoc state :cursor (or (task-index-by-id (:visible-tasks state) selected-id) 0))))
 
 (defn reload-tasks
-  "STATE with TASKS read again. The cursor stays on its task, whose new parents
-  expand, or keeps its place in the list when that task is gone."
-  [state tasks selected-id]
-  (let [id (cursor-id state)
+  "STATE with TASKS read again. The cursor goes to the task TARGET if there is one, else
+  it stays on its task. The parents of that task expand. When it is gone, the cursor
+  keeps its place in the list."
+  [state tasks selected-id & [target]]
+  (let [id (if (and target (task-index-by-id tasks target)) target (cursor-id state))
         read (with-visible-tasks
                (assoc state :tasks tasks :selected-id selected-id :remove-confirmation nil))
-        at (fn [state] (when id (task-index-by-id (:visible-tasks state) id)))
-        state (if (at read)
-                read
-                (with-visible-tasks (update read :expanded into (ancestor-ids tasks id))))]
-    (assoc state :cursor (max 0 (min (dec (count (:visible-tasks state)))
-                                     (or (at state) (:cursor state) 0))))))
+        at (fn [state] (when id (task-index-by-id (:visible-tasks state) id)))]
+    (if-some [index (at read)]
+      (assoc read :cursor index)
+      (let [state (with-visible-tasks (update read :expanded into (ancestor-ids tasks id)))]
+        (assoc state :cursor (max 0 (min (dec (count (:visible-tasks state)))
+                                         (or (at state) (:cursor state) 0))))))))
 
 ;; ── Actions ────────────────────────────────────────────────────────
 
@@ -182,10 +183,10 @@
    with a cursor task we hand it `--relative-to <id> --as sibling|child` and
    let it derive parent/after/local/source; with no cursor task we create a
    top-level task."
-  [kind task summary]
+  [kind relative-to summary]
   (merge {:summary summary}
-         (when task
-           {:relative-to (:id task)
+         (when relative-to
+           {:relative-to relative-to
             :as (if (= kind :child) :child :sibling)})))
 
 (defn- submit-prompt [state]
@@ -198,7 +199,7 @@
       :else (into [[:state/assoc :new-task nil]]
                   (if (= kind :retitle)
                     (command :retitle {:id id :summary summary} "Task retitled.")
-                    (command :create (create-opts kind (when id {:id id}) summary) "Task created."))))))
+                    (command :create (create-opts kind id summary) "Task created."))))))
 
 (def actions
   {:tree/move-cursor move-cursor
