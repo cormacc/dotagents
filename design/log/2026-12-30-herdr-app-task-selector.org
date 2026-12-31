@@ -58,7 +58,7 @@ The details show, in one scrolling area: the title at 15 px, which wraps; the st
 - Pop out opens the project that the widget shows.
 - A command on a task without an id, or with the id of another task, gives a notification.
 - A held key repeats only a move or a scroll. On X11 the app does not mark a repeat, so there a press without a release before it counts as one.
-- When a reload gives the cursor another task, no key but a move, a scroll and Esc acts for half a second: the user pressed it for what was on the screen before. The task of the user's own command, such as a new one, is no surprise and does not wait.
+- When a reload or an archive gives the cursor another task, no key but a move, a scroll and Esc acts for half a second: the user pressed it for what was on the screen before. The task of the user's own command, such as a new one, is no surprise and does not wait.
 - A click in the body leaves the keyboard with the list, unless it selects text, which the copy key needs.
 
 ** Keys
