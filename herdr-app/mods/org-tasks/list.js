@@ -158,8 +158,11 @@ export class List {
 
   select(cx, task) {
     if (!task.selected) return this.change(cx, task, "select");
-    // `ot` takes no task here, so another one can have the selection by now.
-    if (task.project === projectId(this.state) && this.state.model.rows?.some(r => r.id === task.id && r.selected))
+    // `ot` takes no task here, so another one can have the selection by now, or get it
+    // from a command before this one.
+    const { model, writes } = this.state;
+    if (task.project === projectId(this.state) && model.rows?.some(r => r.id === task.id && r.selected)
+        && !writes.some(r => r.project === task.project && r.args[0] === "select"))
       this.writes.add(cx, task, `deselect "${task.summary}"`, ["select", "--clear"]);
   }
 

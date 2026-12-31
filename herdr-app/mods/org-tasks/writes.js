@@ -3,7 +3,7 @@
 import { notify, run } from "herdr";
 import { cardKey } from "./board-state.js";
 import { popover } from "./host.js";
-import { runIn } from "./ot.js";
+import { ot, runIn } from "./ot.js";
 import { STALE } from "./store.js";
 
 // The commands that have not ended, the copy that runs each project's commands with
@@ -23,7 +23,7 @@ async function drain(project, copy) {
   let request;
   while ((request = unfinished.find(r => r.project === project))) {
     runners.set(project, { copy, request });
-    const result = await runIn(project, request.args, request.words);
+    const result = await runIn(project, request.args, request.words, request.ot);
     if (result.reason) notify({ title: "Org tasks", body: `Cannot ${request.what}: ${result.reason}`, level: "error" });
     end(request, result);
   }
@@ -78,7 +78,9 @@ export class Writes {
   // another command of its card. `then` gets the result in this copy, before the reload.
   add(cx, card, what, args, { words = [], change = null, step = false, then = null } = {}) {
     if (!this.free(card, step)) return;
-    const request = { key: cardKey(card.project, card.id), project: card.project, what, args, words, change, then, by: this };
+    const request = { key: cardKey(card.project, card.id), project: card.project, what, args, words, change, then, by: this,
+                      // The copy that runs it can have other props.
+                      ot: ot() };
     unfinished = [...unfinished, request];
     for (const copy of copies) copy.state.update(copy.cx, { writes: [...copy.state.writes, request] });
     // A popover can close at any time, which ends its tasks, so another copy runs it.

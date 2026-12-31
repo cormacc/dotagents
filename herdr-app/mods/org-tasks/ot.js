@@ -14,8 +14,7 @@ export const READS = { compact: COMPACT, board: ["board", "--format", "json"], t
 
 // A start failure is reported as not installed only when the file is absent;
 // a failed check is not proof of absence.
-async function runLocal(args, dir) {
-  const path = ot();
+async function runLocal(args, dir, path) {
   return exec(path, args, { cwd: dir })
     .catch(async e => await readTextFile(path).then(text => text === null, () => false)
       ? { missing: path }
@@ -32,12 +31,12 @@ async function runRemote(args, dir, machine) {
 }
 
 // The result of `ot` with `args` in a project's folder; it never rejects.
-export const runOt = (args, dir, machine) => machine ? runRemote(args, dir, machine) : runLocal(args, dir);
+export const runOt = (args, dir, machine, path = ot()) => machine ? runRemote(args, dir, machine) : runLocal(args, dir, path);
 
 // The model or the reason of `ot` with `args`, and `words` that can look like options,
 // in `project` (a `projectId`). Without `--root`, `ot` uses a parent project when this
 // one is gone.
-export async function runIn(project, args, words = []) {
+export async function runIn(project, args, words = [], path = ot()) {
   const { machine, root } = projectPlace(project);
-  return parse(await runOt([...args, "--root", root, "--format", "json", ...(words.length ? ["--", ...words] : [])], root, machine));
+  return parse(await runOt([...args, "--root", root, "--format", "json", ...(words.length ? ["--", ...words] : [])], root, machine, path));
 }

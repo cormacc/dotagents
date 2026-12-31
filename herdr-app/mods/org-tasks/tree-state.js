@@ -19,11 +19,13 @@ export function reveal(rows, expanded, key) {
   return { cursor: key, expanded: all, place: visibleRows(rows, all).findIndex(r => r.key === key) };
 }
 
-// The task `key` and all that is under it, as a text to compare with another reload.
-export function subtree(rows, key) {
+// What a removal of the task `key` changes, as a text to compare with another reload:
+// all that is under it, and the other tasks that wait for a part of it.
+export function removal(rows, key) {
   const under = new Set([key]);
   for (const r of rows) if (under.has(r.parentKey)) under.add(r.key);
-  return JSON.stringify(rows.filter(r => under.has(r.key)));
+  const inside = rows.filter(r => under.has(r.key)), urls = new Set(inside.map(r => `task:${r.id}`));
+  return JSON.stringify([inside, rows.filter(r => !under.has(r.key) && r.facts.some(f => urls.has(f.url))).map(r => r.key)]);
 }
 
 // May the foot row go on asking what it asks? These are all the rules of the design that
@@ -42,7 +44,7 @@ export function holds({ asking, listed, left, model, cursor, expanded, writes })
   // A new command of the project.
   if (writes.some(r => r.project === task.project && !asking.writes.includes(r))) return false;
   // A change of what the preview shows.
-  return asking.subtree === null || asking.subtree === subtree(model.rows, task.key);
+  return asking.removal === null || asking.removal === removal(model.rows, task.key);
 }
 
 // The list's state for the rows of a reload. The cursor stays on its task, or goes to

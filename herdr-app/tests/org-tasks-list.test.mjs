@@ -262,6 +262,7 @@ test("a confirmation is for one task and its present subtree", async () => {
     };
     await cancels("a collapse", () => b.click(`toggle-${CHILD}`));
     await cancels("a new subtask", () => b.edit(TASKS.replace("**** TODO Deep", heading(4, "TODO", "New", "88888888-8888-4888-8888-888888888888") + "**** TODO Deep")));
+    await cancels("a new blocker of another task", () => b.edit(TASKS.replace(`:CUSTOM_ID: ${OTHER}\n`, `:CUSTOM_ID: ${OTHER}\n:BLOCKED-BY: task:${CHILD}\n`)));
     await cancels("a failed reload", () => { broken = true; b.refresh(); });
     await cancels("the popover", async () => { await (await b.popped()).key("escape"); await b.settle(); b.instance.list.asks.focus(); });
     await cancels("a hidden widget", async () => { b.block.hidden = true; b.tick(); await b.flush(); await b.inline(); });
@@ -364,6 +365,37 @@ test("Deselect clears only the selection of its own task", () => start(async b =
   await b.click(`task-${OTHER}`); await b.click("org-tasks-select"); await b.settle();
   assert.deepEqual(b.calls(), ["select --clear"], "control");
 }, { selected: PARENT }));
+
+test("Deselect does not wait behind a selection that it would clear", async () => {
+  let go = null;
+  await start(async b => {
+    await b.inline(); await b.press("j");
+    for (const name of ["s", "k", "s"]) { await b.key(name); await b.flushQueue(); b.render(); }
+    assert.ok(go, "control: the first command still runs");
+    go(); await b.flushQueue();
+    assert.deepEqual(b.calls(), [`select ${OTHER}`]);
+  }, { selected: PARENT, run: (cwd, _c, args) => args[0] === "select" ? new Promise(r => { go = () => r(otRun(cwd, args)); }) : otRun(cwd, args) });
+});
+
+test("Pop out opens the project that a question keeps", async () => {
+  let focus = null;
+  await start(async b => {
+    const other = join(b.dir, "other");
+    mkdirSync(other); writeFileSync(join(other, "TASKS.org"), TASKS);
+    await b.inline(); await b.press("m");
+    focus = { terminal: "t2", space: "s1", cwd: other };
+    for (let i = 0; i < 3; i++) { b.tick(); await b.settle(); }
+    assert.equal((await b.popped()).props.root, b.dir);
+  }, { focus: () => focus });
+});
+
+test("a change of the popover runs with its ot, whatever copy runs it", () => start(async b => {
+  const p = await b.popped();
+  b.block.hidden = true; b.tick(); await b.settle();
+  await b.press("l", p); await b.settle();
+  const paths = b.execCalls.filter(c => c[1][0] === "status").map(c => c[0]);
+  assert.deepEqual(paths, ["/custom/ot"]);
+}, { props: { ot: "/custom/ot" } }));
 
 test("a command on a task that ot cannot address says so", () => start(async b => {
   await b.inline();

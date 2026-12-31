@@ -83,10 +83,10 @@ export default class OrgTasks extends View {
     const { project, size, state } = this;
     return {
       select: cx => {
-        // The focus can have moved since the last poll. A confirmation would keep the
-        // project, so it ends first.
-        state.update(cx, RELEASED);
+        // The focus can have moved since the last poll. What the foot row asks keeps the
+        // project, for the popover too, so a confirmation ends after this.
         project.follow(cx);
+        state.update(cx, RELEASED);
         cx.spawn(() => togglePopover(state));
       },
       board: cx => size.toggle(cx, "board"),
