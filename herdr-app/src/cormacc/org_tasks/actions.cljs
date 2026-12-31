@@ -71,7 +71,14 @@
   task."
   [{:keys [mode tree-project reveal cursor lost show-cursor] :as state} {:keys [model] :as read}]
   (let [after (merge state read)]
-    (if (and (= "tree" mode) (:memory model))
+    (cond
+      (not= "tree" mode) nil
+      ;; A read that failed keeps the list and its question for the next one.
+      (nil? model) (foot/kept state after)
+      (not (:memory model))
+      (let [none {:tree-project nil :tasks [] :visible-tasks [] :cursor 0}]
+        (merge none (foot/kept state (merge after none))))
+      :else
       (let [project (m/project-id after)
             same (= project tree-project)
             target (when (= project (:project reveal)) (:id reveal))
@@ -86,8 +93,7 @@
                                         (or (nil? (:model state)) (not same) target) true
                                         (some? show-cursor) show-cursor
                                         :else cursor)})]
-        (merge list (foot/kept state (merge after list))))
-      (foot/kept state after))))
+        (merge list (foot/kept state (merge after list)))))))
 
 (defn loaded [{:keys [machine watched busy drag] :as state} {:keys [request pin result as-of]}]
   ;; A later run, a focus change or a write supersedes this result.

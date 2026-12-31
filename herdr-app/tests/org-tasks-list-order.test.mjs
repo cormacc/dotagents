@@ -17,7 +17,7 @@ async function list(f, { hidden = false, remote = false, rows = TASKS, open = tr
   const run = async (_dir, command, args) => {
     if (command === "sh") args = args.slice(3);
     if (/^(tree|board|compact)$/.test(args[0])) {
-      const read = s.error ? { code: 1, stdout: "", stderr: "bad" } : compact(s.root, { rows: s.rows, selectedId: s.selected ?? (s.rows.some(r => r.id === "B") ? "B" : null) });
+      const read = s.error ? { code: 1, stdout: "", stderr: "bad" } : compact(s.root, { rows: s.rows, ...(s.memory === false ? { memory: false } : {}), selectedId: s.selected ?? (s.rows.some(r => r.id === "B") ? "B" : null) });
       if (s.gate?.of.test(args[0])) await s.gate.promise;
       return read;
     }
@@ -73,9 +73,7 @@ test("a removal is of the subtree that its impact is of", () => list(async b => 
   go = b.hold();
   await b.press(D, "k", "j"); await go();
   assert.match(b.foot(), /^jk move/, "the cursor left and came back");
-  await b.press(D); await b.read({ rows: [...grown, row("Other")] });
-  assert.match(b.foot(), /^Remove "B"/, "another task changes nothing");
-  await b.read({ rows: [...TASKS, row("Other")] });
+  await b.press(D); await b.read({ rows: TASKS });
   await b.press("enter");
   assert.equal(removes(b).length, 0, "it changed after the answer");
 }));
@@ -89,12 +87,22 @@ test("the question of a removal ends when the user cannot see it", () => list(as
   assert.match(b.foot(), /^jk move/, "a read failed");
 }, { button: false }));
 
-test("a reload in which a task starts to wait for the subtree ends the question", () => list(async b => {
-  const waits = label => [...TASKS.slice(0, 2), { ...TASKS[2], facts: [{ label, text: "B", url: "task:B" }] }];
-  await b.press(D); await b.read({ rows: waits("Issue") });
-  assert.match(b.foot(), /^Remove "B"/, "control: another fact");
-  await b.read({ rows: waits("Blocked by") }); await b.press("enter");
-  assert.deepEqual([/^jk move/.test(b.foot()), removes(b).length], [true, 0], "the removal would prune the blocker");
+test("a reload that changes any task ends the question of a removal", () => list(async b => {
+  // `ot` also prunes blockers that name no whole id, which the facts show as text.
+  for (const more of [{ facts: [{ label: "Blocked by", text: "task:B" }] }, { summary: "C 2" }]) {
+    await b.press(D); await b.read();
+    assert.match(b.foot(), /^Remove "B"/, "control: a read without a change");
+    await b.read({ rows: [...TASKS.slice(0, 2), { ...TASKS[2], ...more }] }); await b.press("enter");
+    assert.deepEqual([/^jk move/.test(b.foot()), removes(b).length], [true, 0]);
+    await b.press("enter"); await b.read({ rows: TASKS });
+  }
+}));
+
+test("a project that has lost its tasks asks nothing", () => list(async b => {
+  await b.press("r"); await b.read({ memory: false, rows: [] });
+  assert.equal(b.view["new-task"], null);
+  b.s.root = "/b"; await b.go("/b", "next");
+  assert.equal(b.view.dir, "/b", "the widget follows again");
 }));
 
 test("a removal is previewed after the unfinished commands of the project", () => list(async b => {
@@ -232,6 +240,16 @@ test("the end of the copy that runs a command does not stop the queue", () => li
   assert.deepEqual([b.writes.length, left.queue.length], [2, 0]);
 }));
 
+test("each command of a copy that ends is accounted for once", () => list(async b => {
+  const go = b.hold();
+  await b.press("l", "l"); b.s.root = "/b"; await b.go("/b", "next"); await b.press("j", "l", "l");
+  const { runner } = b.view.queue[0];
+  b.closeCopy(b.copies.find(c => c.instance.copy === runner)); await go();
+  const left = b.copies.find(c => c.props.part === "button").instance.state;
+  assert.deepEqual([left.queue.length, left.ended, Object.values(left.writes).map(w => w.left)], [0, 4, [0, 0]]);
+  assert.equal(b.notes.length, 2, "one for each command that was lost");
+}));
+
 test("a change that another copy runs uses the ot of the copy that made it", () => list(async b => {
   await b.command("select"); await b.settle();
   block(b.layout).hidden = true;
@@ -315,6 +333,8 @@ test("a command that opens a widget that never showed keeps it open when its row
   const measured = b.element("org-tasks-rows").operations.find(o => o[0] === "on_size_change")[1];
   apply(b.layout, b.runs); measured({ height: 60 }, b.cx); await b.settle();
   assert.ok(b.element("org-tree-rows"));
+  await b.press("j");
+  assert.deepEqual([b.typed, b.cursor()], [[], "C"], "it has the keyboard");
 }, { hidden: true, open: false }));
 
 test("the widget does not follow the focus while the foot row asks something", () => list(async b => {
@@ -377,6 +397,8 @@ test("an open prompt has the keyboard after the editor", () => list(async b => {
 test("a palette over the editor is not its end", () => list(async b => {
   await b.press("e"); await b.blur(); await b.read({ rows: [...TASKS, row("Z")] }); await b.press("j");
   assert.deepEqual([b.typed, b.cursor()], [["j"], "B"]);
+  b.drawn("org-tree", "on_key_down")(typed("j")); await b.settle();
+  assert.equal(b.cursor(), "B", "a key that reaches the list under the editor");
   const reads = b.execCalls.length;
   await b.endTerminal(); await b.settle(); await b.press("j");
   assert.deepEqual([b.typed, b.cursor()], [["j"], "C"]);

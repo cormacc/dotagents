@@ -188,9 +188,12 @@
 
 (defn- press-key
   "The cursor can have moved since the draw by an earlier key. But when a read has
-  changed the project or the task at the cursor, the key does nothing, except Esc."
-  [{:keys [new-task lost] :as state} {:keys [project asks] :as drawn} key held]
-  (when-let [actions (key-actions state key asks)]
+  changed the project or the task at the cursor, the key does nothing, except Esc. No
+  key acts under an open editor: a palette that closes over it gives the keyboard to
+  the list."
+  [{:keys [new-task lost editor host] :as state} {:keys [project asks] :as drawn} key held]
+  (when-let [actions (when-not (and editor (contains? (:terminals host) (:terminal editor)))
+                       (key-actions state key asks))]
     ;; A selected text in the details can have the keyboard.
     (into [[:event/stop] [:keyboard/take]]
           (cond

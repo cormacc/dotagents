@@ -44,12 +44,11 @@ export const layoutWith = (hidden = false, size = { weight: 1 }) => ({ id: "root
   { id: "work-body" }, { id: "org-tasks", hidden, size }] }] });
 export const block = layout => layout.children[0].children[1];
 // Do what the app does with the mod's resize and show commands.
-export const apply = (layout, runs) => {
-  for (const [name, { px, weight } = {}] of runs.splice(0)) {
-    if (name === "layout.resize") block(layout).size = weight === undefined ? { px } : { weight };
-    if (name === "layout.show") block(layout).hidden = false;
-  }
+const act = (layout, [name, { px, weight } = {}]) => {
+  if (name === "layout.resize") block(layout).size = weight === undefined ? { px } : { weight };
+  if (name === "layout.show") block(layout).hidden = false;
 };
+export const apply = (layout, runs) => { for (const run of runs.splice(0)) act(layout, run); };
 
 // `button` adds a button copy, with its props if there are any, to the one with `props`.
 export async function app({ props = {}, button = false, layout = null, focus, panes, spaces = [{ id: "s1", machine: null }], bindings = [], zoom = 1, run: runOt = otArgs, readText = async () => "#!/usr/bin/env bash\n", checking = false, hc = async () => ({ code: 0, stdout: JSON.stringify({ address: "t42" }), stderr: "" }) }) {
@@ -104,12 +103,16 @@ export async function app({ props = {}, button = false, layout = null, focus, pa
   // A copy starts when it first shows.
   const starting = [props, ...(button ? [{ ...button, part: "button" }] : [])];
   let main = null;
-  const frame = () => {
+  // A copy starts when its block first shows.
+  const begin = () => {
     for (const p of [...starting]) if (p.part || !hidden(layout)) {
       starting.splice(starting.indexOf(p), 1);
       const copy = start(p);
       if (p === props) main = copy;
     }
+  };
+  const frame = () => {
+    begin();
     for (const copy of [...copies]) {
       const { outer } = copy;
       if (!copy.live()) { copy.said = null; continue; }
@@ -190,7 +193,11 @@ export async function app({ props = {}, button = false, layout = null, focus, pa
       home: () => "/home/fixture", focused: () => terminal ? { ...focus(), pane: null, terminal, cwd: "/elsewhere" } : focus(), terminals: () => [...running].map(address => ({ address })), panes: () => panes(), spaces: () => spaces,
       theme: () => t, keys: () => bindings, props: () => current.copy.props, layout: () => { if (hidden(layout)) for (const c of copies) c.said = null; return layout; },
       shared: key => sharedState[key], setShared: (key, value) => { sharedState[key] = value; }, settings: () => ({ zoom }),
-      run: (name, args) => { runs.push([name, args]); if (name.startsWith("org-tasks.")) dispatch(name.slice("org-tasks.".length)); },
+      run: (name, args) => {
+        runs.push([name, args]);
+        // The app does these in order, so the command finds a widget that was shown before it.
+        if (name.startsWith("org-tasks.")) { if (layout) for (const r of runs) if (r[0] === "layout.show") act(layout, r); begin(); dispatch(name.slice("org-tasks.".length)); }
+      },
       openOverlay: o => { overlays.push(o); const id = `o${overlays.length}`; queueMicrotask(() => open(id, o)); return id; },
       closeOverlay: id => { queueMicrotask(() => close(id)); return null; }, notify: n => notes.push(n),
       nextCommand: () => current.copy.next(),

@@ -47,14 +47,14 @@
   change. The app drops the result of a run with its copy, as when the layout changes."
   [{:keys [queue host]}]
   (when (:lasting host)
-    (mapcat (fn [project]
-              (let [{:keys [runner] :as request} (first (filter #(= project (:project %)) queue))]
-                (cond
-                  (nil? runner) [[:writes/start request]]
-                  (not (contains? (:copies host) runner))
-                  [[:card/written (assoc request :result {:code 1 :stderr "its widget closed before the end"})]
-                   [:writes/run]])))
-            (distinct (map :project queue)))))
+    (let [firsts (map (fn [project] (first (filter #(= project (:project %)) queue)))
+                      (distinct (map :project queue)))
+          lost (first (filter (fn [{:keys [runner]}] (and runner (not (contains? (:copies host) runner)))) firsts))]
+      (if lost
+        ;; It changes the queue, so look at the others after it.
+        [[:card/written (assoc lost :result {:code 1 :stderr "its widget closed before the end"})]
+         [:writes/run]]
+        (mapv (fn [request] [:writes/start request]) (remove :runner firsts))))))
 
 (defn start-write [{:keys [queue host]} {:keys [number] :as request}]
   [[:shared/merge {:queue (mapv #(if (= number (:number %)) (assoc % :runner (:copy host)) %) queue)}]

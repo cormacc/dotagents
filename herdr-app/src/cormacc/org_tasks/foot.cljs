@@ -25,16 +25,10 @@
       (js/JSON.stringify [(m/project-id state) id (m/last-command state) (when-not popover hides)]))))
 
 (defn- subject
-  "What a removal at the cursor takes away: the task, its subtree, and the tasks that
-  wait for a part of it, which lose that blocker."
-  [{:keys [tasks] :as state}]
-  (let [id (browser/cursor-id state)
-        [task & below] (drop-while #(not= id (:id %)) tasks)
-        subtree (into [task] (take-while #(> (:depth %) (:depth task))) below)
-        urls (set (map #(str "task:" (:id %)) subtree))
-        waits (filter (fn [{:keys [facts]}] (some #(and (= "Blocked by" (:label %)) (contains? urls (:url %))) facts))
-                      tasks)]
-    (js/JSON.stringify [subtree (mapv :id waits)])))
+  "All tasks, because only `ot` knows what a removal takes away: a subtree, and each
+  blocker on a part of it."
+  [{:keys [tasks]}]
+  (js/JSON.stringify tasks))
 
 (defn- stands?
   "Is the question of the removal still the one that was asked? It has a `:subject` from
@@ -48,7 +42,7 @@
   - another view or project ends each question;
   - another ground or subject ends that of a removal: a cursor that moved, a new command
     of the project, a hidden widget, an open popover, a read that failed, or a changed
-    subtree or blocker."
+    task."
   [before after]
   (cond
     (or (not= (:mode before) (:mode after)) (not= (:tree-project before) (:tree-project after)))
