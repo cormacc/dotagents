@@ -211,18 +211,19 @@ gitlab-cli-skills: these examples fail on glab 1.138.0, and upstream =main= at 2
 
 convert-documents-to-markdown (firecrawl/anydoc): the skill tells the agent to rerun with =--ocr hosted=, which uploads the document to Firecrawl, without a consent step. Ask for: "Ask the user before you use it."
 
-** STARTED Add kanban board to org-tasks :org_tasks:herdr_app:
+** DONE Add kanban board to org-tasks :org_tasks:herdr_app:
+CLOSED: [2026-12-30 Wed 20:46]
 :PROPERTIES:
 :CUSTOM_ID: 9cdc958c-de2c-400a-9a07-5fde4ecf1468
 :CREATED: [2026-12-30 Wed 11:42]
 :STARTED: [2026-12-30 Wed 11:53]
-:HANDOFF: The herdr-app board is now the expanded view of the task widget. Next: the owner checks it on xps15 in portrait and landscape, then close this task.
 :END:
 :LOGBOOK:
 - Created [2026-12-30 Wed 11:42]
 - State "STARTED" from "TODO" [2026-12-30 Wed 11:53]
 - State "WAITING" from "STARTED" [2026-12-30 Wed 13:39]
 - State "STARTED" from "WAITING" [2026-12-30 Wed 13:39]
+- State "DONE" from "STARTED" [2026-12-30 Wed 20:46]
 :END:
 #+IMPORT: [[plan:2026-12-30-org-tasks-kanban-board.org]]
 Show the task graph as a kanban board, in the terminal and in the Herdr app. The `ot` CLI owns the board logic; the herdr-app mod is a thin UI layer on it, as the `org-tasks` widget is on `ot compact --format json`.
@@ -233,16 +234,17 @@ Scope:
 - `ot` dependency update :: update the CLI dependencies as part of this work: charm.clj (pinned at 0.2.71; Clojars had 0.2.126 on 2026-12-30), bling and nexus. Each version is pinned in `skills/org-tasks/scripts/ot` and in the root `bb.edn` and `deps.edn`; keep the three equal.
 - herdr-app kanban widget :: a board that can be pinned at the top right of the tab bar, with Files and Changes. It renders the `ot` model and calls `ot` for each change, and holds no task logic. Reuse the project-following, pinning and remote-machine behaviour of `herdr-app/mods/org-tasks/`.
 
-** STARTED Rewrite the herdr-app org-tasks widget with Squint and Replicant :org_tasks:herdr_app:
+** DONE Rewrite the herdr-app org-tasks widget with Squint and Replicant :org_tasks:herdr_app:
+CLOSED: [2026-12-30 Wed 20:46]
 :PROPERTIES:
 :CUSTOM_ID: 5e9ac985-7005-4869-bb27-52bb6c44d4a4
 :CREATED: [2026-12-30 Wed 14:08]
 :STARTED: [2026-12-30 Wed 14:08]
-:HANDOFF: Built on branch herdr-app-org-tasks-cljs. Next: the owner tries it on xps15, then decides on the merge.
 :END:
 :LOGBOOK:
 - Created [2026-12-30 Wed 14:08]
 - State "STARTED" from "TODO" [2026-12-30 Wed 14:08]
+- State "DONE" from "STARTED" [2026-12-30 Wed 20:46]
 :END:
 #+IMPORT: [[plan:2026-12-30-herdr-app-org-tasks-squint.org]]
 Rewrite `herdr-app/mods/org-tasks/` in ClojureScript that Squint compiles to one tracked module, with Replicant for the views and Nexus for the actions. The behaviour stays the same.
