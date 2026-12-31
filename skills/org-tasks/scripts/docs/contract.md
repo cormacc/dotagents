@@ -45,6 +45,7 @@ This document defines the JSON / EDN contract for `ot --format json|edn` and its
 - Optional top-level `help` is an array of contextual hints, separate from `result` or `error`. `list` suggests `show <id>` and carries explicit `--root`, `--tasks` and `--archive` selectors with shell-quoted values; text mode appends `Next:` lines. Argument errors include the resolved command's concise reference, or `ot --help` when unresolved. Domain errors and ordinary confirmations do not gain hints. Error envelopes remain on stderr.
 - The process exit code is `0` on success, `1` on domain failure, and `2` on argument or option parse failure.
 - Registry positional arguments and value-taking options default to strings, so text such as `1e3` is preserved. Explicit boolean, numeric, enum, and repeatable coercions take precedence, both before and after command names. A dash-led body must use `--body=<text>`; the separate-argument form remains unsupported.
+- A command that `ot` does not have fails with `unknown-command` and exit 2. Older versions print the help and exit 0 instead.
 - Surplus positional arguments fail with `argument-error` before the selected command handler runs. The message echoes the surplus tokens. The error uses an already-parsed `--format json|edn`; options after surplus input are not parsed or recovered.
 
 #### `conflict`
