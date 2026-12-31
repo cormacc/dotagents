@@ -203,14 +203,19 @@
   "Flatten a wire-task tree (output of `task->wire`) to a vector of
   `{:parentId ...}`-bearing rows in depth-first walker order. Skips
   `children` / `importChildren` in the emitted rows but preserves all
-  scalar fields."
+  scalar fields.
+
+  A task with the id of one of its ancestors gets no `:parentId`: consumers
+  walk up the parents by id, and would not end."
   [wire-tasks]
-  (letfn [(walk [tasks parent-id]
-            (mapcat (fn [t]
-                      (cons (-> t
-                                (dissoc :children :importChildren)
-                                (assoc :parentId parent-id))
-                            (concat (walk (:children t) (:id t))
-                                    (walk (:importChildren t) (:id t)))))
+  (letfn [(walk [tasks parent-id above]
+            (mapcat (fn [{:keys [id] :as t}]
+                      (let [repeats? (contains? above id)
+                            above (cond-> above id (conj id))]
+                        (cons (-> t
+                                  (dissoc :children :importChildren)
+                                  (assoc :parentId (when-not repeats? parent-id)))
+                              (concat (walk (:children t) id above)
+                                      (walk (:importChildren t) id above)))))
                     tasks))]
-    (vec (walk wire-tasks nil))))
+    (vec (walk wire-tasks nil #{}))))

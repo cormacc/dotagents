@@ -254,3 +254,17 @@
             (assert-locality! parts content)
             (assert-noncanonical-target-layout! content)
             (is (str/includes? content ":LOCAL_NOTE: value"))))))))
+
+(deftest promotion-keeps-the-child-of-a-parent-without-logbook
+  ;; The parent's new drawer goes to the line of the child's heading.
+  (with-temp-dir
+    (fn [root]
+      (let [path (str (fs/path root "TASKS.org"))
+            parent-id "22222222-2222-4333-8444-555555555552"]
+        (spit path (str "* Improvements\n** TODO Parent\n:PROPERTIES:\n:CUSTOM_ID: " parent-id "\n:END:\n"
+                        "*** TODO Target\n:PROPERTIES:\n:CUSTOM_ID: " target-id "\n:END:\nBody\n"))
+        (is (zero? (:exit (run-cli! "--root" root "status" target-id "STARTED"))))
+        (is (= ["* Improvements" "** STARTED Parent" ":PROPERTIES:" ":END:" ":LOGBOOK:" ":END:"
+                "*** STARTED Target" ":PROPERTIES:" ":END:" ":LOGBOOK:" ":END:" "Body"]
+               (remove #(re-find #"^(:CUSTOM_ID|:STARTED|- State)" %)
+                       (str/split-lines (slurp path)))))))))

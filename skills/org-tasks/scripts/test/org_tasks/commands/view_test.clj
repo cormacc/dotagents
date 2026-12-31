@@ -195,3 +195,14 @@
     (is (= [true] (archivable [(node "a")])))
     (is (= [false] (archivable [(node nil)])))
     (is (= [false false] (archivable [(node "a") (node "a")])))))
+
+(deftest a-subtask-with-the-id-of-its-ancestor-does-not-hang-a-view
+  (with-temp-dir
+    (fn [root]
+      (spit (str (fs/path root "TASKS.org"))
+            (str "* Improvements\n" (board-task "1" "TODO Parent") (board-task "2" "TODO Child" :level 3)
+                 (board-task "1" "TODO Twin of the parent" :level 4)))
+      (spit (str (fs/path root "TASKS.local.org")) (str "#+SELECTED: " (board-id "1") "\n"))
+      (doseq [command ["list" "compact" "board"]]
+        (let [result (deref (future (run-cli! "--root" root command)) 10000 nil)]
+          (is (= 0 (:exit result)) command))))))
