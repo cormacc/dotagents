@@ -34,6 +34,25 @@
         (is (= nil (second (edit "--file" "../outside.org"))
                (second (edit linked-plan-child-id "--plan"))))))))
 
+(deftest a-window-goes-to-the-chosen-editor-or-to-emacs
+  (with-temp-dir
+    (fn [root]
+      (let [client (str (fs/path root "client")) code (str (fs/path root "code"))
+            script (fn [path body]
+                     (spit path (str "#!/usr/bin/env bash\n" body "\n"))
+                     (fs/set-posix-file-permissions path "rwxr-xr-x"))
+            open (fn [env] (binding [editor/*getenv* (assoc env "EMACSCLIENT_BINARY" client)]
+                             (editor/open-window! {} "/f.org" 3)))]
+        (script code "exit 0")
+        (script client "[ \"$1 $2 $3\" = '-a false --eval' ] && echo '[nil nil]'")
+        (is (true? (open {"EDITOR" "vim"})) "Emacs goes before EDITOR")
+        (is (false? (open {"OT_EDITOR" "vim"})) "a chosen terminal editor has no window")
+        (is (true? (open {"OT_EDITOR" code})))
+        (script client "echo nil")
+        (is (false? (open {"OT_EDITOR" "emacsclient -t"})) "no graphical frame")
+        (script client "exit 1")
+        (is (false? (open {})) "no server")))))
+
 (deftest emacs-edits-in-the-terminal
   (is (= ["emacsclient" "-t" "-a" "" "+3" "/f"]
          (editor/terminal-argv {:binary "emacsclient" :kind :emacs} "/f" 3)))

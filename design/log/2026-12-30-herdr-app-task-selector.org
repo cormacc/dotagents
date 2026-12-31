@@ -15,7 +15,7 @@ Two variants follow this design, for a comparison: JavaScript (branch =herdr-app
 - The mod :: owns collapse, cursor, prompts, layout and colours. It holds no rule about tasks.
 
 ** Where it shows
-- Popover :: a dialog of 80% of the window's width and height, with a layout of one block, because the app takes Esc from a dialog of a mod. The block is a second copy of the mod with the prop =part: "popover"= and the project's =root= and =machine=. It stays on that project, as a pinned widget does. A click beside it closes it.
+- Popover :: a dialog of 80% of the window's width and height, with a layout of one block, because the app takes Esc from a dialog of a mod. The block is a second copy of the mod with the prop =part: "popover"= and the project's =root= and =machine=. It stays on that project, as a pinned widget does. It is modal: a click beside it does nothing.
 - Inline :: the expanded widget, in place of the board and with the same saved height. =shared= keeps which of the two views, List or Board, was last used.
 - The two are one view: the same drawing and behaviour, with other controls in the title row.
 
@@ -26,7 +26,7 @@ Two variants follow this design, for a comparison: JavaScript (branch =herdr-app
 | =org-tasks.tree= | ctrl-alt-shift-l | cmd-alt-l | Show the list in the widget, or collapse the widget when it shows the list. |
 | =org-tasks.board= | ctrl-alt-shift-k | cmd-alt-k | The same for the board. From the list, it changes to the board. |
 | =org-tasks.pin= | ctrl-alt-p | cmd-alt-t | No change. |
-- =org-tasks.select= also works while the widget is hidden: the button copy opens the popover on the project of the focused terminal. The widget stays hidden, and the changes that the popover makes still run.
+- =org-tasks.select= also works while the widget is hidden: the button copy opens the popover on the pinned project, else on that of the focused terminal. The widget stays hidden, and the changes that the popover makes still run.
 - =org-tasks.tree= shows a hidden widget, through the button copy, as =org-tasks.board= does.
 - A click on the compact rows opens the popover. Expand opens the last used view.
 - =org-tasks.select= without a project that has task memory gives a notification with the reason.
@@ -76,7 +76,7 @@ They are those of =ot tui=, while the view has the keyboard:
 | D | Remove: =ot remove --dry-run --prune-blockers= gives the impact in the foot row; D or Enter confirms. Only on a removable row. |
 | A | Archive, only on an archivable row. |
 | P, U | Publish, unpublish. |
-| e, p | Edit the task; edit its plan, or create one when it has none. The editor runs in a terminal in a dialog, through =ot edit=, on the project's machine. |
+| e, p | Edit the task; edit its plan, or create one when it has none. On this computer the file opens in an open Emacs or VS Code window, through =ot edit --window=. Without one, and for another machine, the editor runs in a terminal in a dialog, on the project's machine. |
 | J | Open the linked issues. |
 | b | Show the board in the widget. |
 | Esc | Cancel a prompt, confirmation or move. Else close the popover or collapse the widget. |
@@ -94,6 +94,8 @@ The =org-tasks= mod draws the task list itself, in a popover and in the expanded
 - Any change of the tasks ends the confirmation of a removal :: A first version compared the subtree and the blockers that it knew. =ot= also prunes a blocker that names a prefix of an id, so the mod cannot know what goes.
 - The widget keeps its project while the foot row asks something :: Otherwise text for a prompt goes to the terminal when a tool changes the folder.
 - The ClojureScript variant shares =browser.cljc= with =ot tui= :: The tree, the pure Nexus actions and the key table have two users. Drawing, the move picker, scrolling and the editor differ by host and stay apart.
+
+- A local file opens in the owner's Emacs window, and a remote one in a terminal Emacs on its machine :: The owner always has a window open, and the remote machines have the same Emacs configuration. TRAMP from the local Emacs does not revert a buffer that an agent or =ot= changes on the remote machine, and needs an SSH name for each Herdr machine.
 
 * Implementation
 - The app takes Esc from a dialog of a mod, but not from a dialog with a layout, so the popover is a layout of one block.
@@ -126,4 +128,3 @@ Code lines without comments, docstrings and blank lines:
 
 * Open questions
 - Which variant goes to =main=?
-- Must Pop out collapse the widget, and must Dock pin the project of the popover?
