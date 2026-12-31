@@ -263,6 +263,7 @@ test("a confirmation is for one task and its present subtree", async () => {
     await cancels("a collapse", () => b.click(`toggle-${CHILD}`));
     await cancels("a new subtask", () => b.edit(TASKS.replace("**** TODO Deep", heading(4, "TODO", "New", "88888888-8888-4888-8888-888888888888") + "**** TODO Deep")));
     await cancels("a new blocker of another task", () => b.edit(TASKS.replace(`:CUSTOM_ID: ${OTHER}\n`, `:CUSTOM_ID: ${OTHER}\n:BLOCKED-BY: task:${CHILD}\n`)));
+    await cancels("a change of a task that the preview does not name", () => b.edit(TASKS.replace("** DONE Closed", "** DONE Closed 2")));
     await cancels("a failed reload", () => { broken = true; b.refresh(); });
     await cancels("the popover", async () => { await (await b.popped()).key("escape"); await b.settle(); b.instance.list.asks.focus(); });
     await cancels("a hidden widget", async () => { b.block.hidden = true; b.tick(); await b.flush(); await b.inline(); });
@@ -498,6 +499,9 @@ test("p edits a new plan from the popover, and the list gets the keyboard back",
     focus = { terminal: "t42", space: "s1" }; running = ["t42"]; b.release(); b.refocus(); await b.settle();
     focus = { space: "s1" }; b.refocus(); await b.settle();
     assert.ok(!b.typing(), "the palette over the editor does not end it");
+    p.instance.list.asks.focus(); await b.press("s", p);
+    assert.equal(b.calls().length, 1, "a key under the editor does nothing");
+    b.release();
     // The app gives the keyboard to the dialog's frame when the editor ends.
     running = []; b.refocus(); await b.settle();
     assert.ok(b.typing());

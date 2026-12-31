@@ -97,7 +97,9 @@ export class Project {
   }
 
   install(cx, { model = null, reason = null }) {
-    const { machine, pin, drag, writes, missed, mode } = this.state, project = projectId({ machine, model });
+    const { machine, pin, drag, writes, missed, mode, model: before } = this.state, project = projectId({ machine, model });
+    // Rows without a change stay the same object, by which a question knows them.
+    if (model?.rows && JSON.stringify(model.rows) === JSON.stringify(before?.rows)) model.rows = before.rows;
     this.state.update(cx, {
       busy: null, model, reason, missed: missed || !live(),
       // A finished write reloads, which supersedes each earlier run, so this model has it.

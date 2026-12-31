@@ -67,6 +67,11 @@ export class List {
     notify({ title: "Org tasks", body: row.id ? `Another task has the id of "${row.summary}"` : `"${row.summary}" has no id`, level: "info" });
   }
 
+  editorRuns() {
+    const { editor } = this.state;
+    return editor !== null && terminals().some(t => t.address === editor.address);
+  }
+
   // Follow the cursor, an ended editor and a request for the keyboard.
   sync(cx) {
     const { state } = this, { listed, cursor, place, seen, editor } = state;
@@ -82,7 +87,7 @@ export class List {
     this.asks.sync(cx);
     if (editor) {
       // The editor can lose the keyboard before it ends, such as to the palette.
-      const runs = terminals().some(t => t.address === editor.address);
+      const runs = this.editorRuns();
       if (runs && !editor.seen) state.update(cx, { editor: { ...editor, seen: true } });
       // The app gives the keyboard to the dialog's frame or to a terminal, not back here.
       if (!runs && editor.seen) state.update(cx, { editor: null, wantsKeys: true });
@@ -105,6 +110,8 @@ export class List {
 
   // `asked` is the question on the screen.
   key(cx, e, asked) {
+    // A palette that closes over an open editor gives the keyboard to the list below.
+    if (this.editorRuns()) return;
     const pressed = keyName(e), name = ALIASES[pressed] ?? pressed, moves = REPEATS.has(name), at = this.drawn;
     const act = command => this.act(cx, at, command);
     if (this.asks.key(cx, name, e.is_held, moves, act, asked) || (e.is_held && !moves)) return;

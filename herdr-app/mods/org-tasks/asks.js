@@ -3,7 +3,7 @@
 import { InputState } from "gpui-base";
 import { notify } from "herdr";
 import { runIn } from "./ot.js";
-import { removal, removalText } from "./tree-state.js";
+import { removalText } from "./tree-state.js";
 
 const PLACES = { b: ["--before", "before"], a: ["--after", "after"], i: ["--parent", "inside"] };
 
@@ -102,15 +102,15 @@ export class Asks {
 
   remove(cx, task) {
     const { expanded, writes } = this.state;
-    if (task.removable && this.open(cx, task, { kind: "remove", expanded: JSON.stringify(expanded), writes, removal: null, text: null })) this.sync(cx);
+    if (task.removable && this.open(cx, task, { kind: "remove", expanded: JSON.stringify(expanded), writes, rows: null, text: null })) this.sync(cx);
   }
 
   // Get the preview of a removal when the model has all commands of the project. It
   // belongs to the tasks from before it, so it cannot hide a change.
   sync(cx) {
     const { asking: asked, model, writes } = this.state, task = asked?.task;
-    if (asked?.kind !== "remove" || asked.removal !== null || writes.some(r => r.project === task.project)) return;
-    const asking = { ...asked, removal: removal(model.rows, task.key) };
+    if (asked?.kind !== "remove" || asked.rows !== null || writes.some(r => r.project === task.project)) return;
+    const asking = { ...asked, rows: model.rows };
     this.state.update(cx, { asking });
     cx.spawn(async cx => {
       const { model: impact, reason } = await runIn(task.project, ["remove", task.id, "--dry-run", "--prune-blockers"]);
