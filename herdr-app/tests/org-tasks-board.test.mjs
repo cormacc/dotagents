@@ -630,7 +630,7 @@ test("a press without a release before it is a repeat, unless the keyboard was e
   // X11 gives the presses of a held key without a mark.
   for (let i = 0; i < 3; i++) { await b.key("shift-a", false, false); await b.settle(); }
   assert.deepEqual(changes(b), [`archive ${ONE}`]);
-  b.unfocus(); b.render(); await b.click(`card-${TWO}`);
+  b.pass(500); b.unfocus(); b.render(); await b.click(`card-${TWO}`);
   await b.keys("shift-a");
   assert.deepEqual(changes(b).slice(1), [`archive ${TWO}`]);
 }, { tasks: DONES }));
@@ -640,7 +640,7 @@ test("a refused archive makes the card the current one again, unless the user mo
   const run = (cwd, _command, args) => args[0] === "archive" ? new Promise(r => { refuse = () => r({ code: 1, stdout: "", stderr: "no" }); }) : otRun(cwd, args);
   await board(async b => {
     for (const [moves, at] of [[[], ONE], [["j", "k"], TWO]]) {
-      await b.click(`card-${ONE}`); await b.key("shift-a");
+      b.pass(500); await b.click(`card-${ONE}`); await b.key("shift-a");
       assert.equal(b.current(), TWO, "control: the next card");
       for (const key of moves) await b.key(key);
       refuse(); await b.settle();
@@ -671,9 +671,10 @@ test("after an archive the next card of the column is the current one, at once",
   const more = ["66666666-6666-4666-8666-666666666666", "77777777-7777-4777-8777-777777777777"];
   const tasks = "* Improvements\n" + heading(2, "TODO", "One", ONE) + [CLOSED, ...more].map((id, i) => heading(2, "DONE", `Done ${i}`, id)).join("");
   await board(async b => {
-    const archive = async () => { await b.key("shift-a"); const at = b.current(); finish(); await b.settle(); assert.equal(b.current(), at); return at; };
+    const archive = async () => { b.pass(500); await b.key("shift-a"); await b.key("shift-a"); const at = b.current(); finish(); await b.settle(); assert.equal(b.current(), at); return at; };
     await b.click(`card-${more[0]}`);
     assert.deepEqual([await archive(), await archive(), await archive()], [more[1], CLOSED, ONE], "the next one, the one before, the first of the board");
+    assert.equal(b.calls().filter(c => c.startsWith("archive")).length, 3, "a second quick press archives no unseen card");
     assert.ok(!b.file().includes("DONE"));
   }, { tasks, run: (cwd, _command, args) => args[0] === "archive" ? new Promise(r => { finish = () => r(otRun(cwd, args)); }) : otRun(cwd, args) });
 });

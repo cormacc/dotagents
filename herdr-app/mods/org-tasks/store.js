@@ -51,7 +51,7 @@ export class State {
   opens = null;
   // The id of the task that gets the cursor when a reload has it.
   sought = null;
-  // When a reload gave the cursor another task than the user knew of, ms.
+  // When a reload or an archive gave the cursor another task than the user knew of, ms.
   jumped = 0;
   // The cursor that the scroll areas of the list follow already.
   seen = { listed: null, cursor: null, place: -1 };
@@ -86,7 +86,7 @@ export class State {
     Object.assign(this, changes);
     if (this.mode === "board" && ["model", "writes", "cursor"].some(k => k in changes))
       Object.assign(this, placeCard(this));
-    if (changes.model && listed !== null && (this.listed !== listed || this.cursor !== cursor) && this.cursor !== sought) this.jumped = Date.now();
+    if ((changes.model || changes.writes) && listed !== null && (this.listed !== listed || this.cursor !== cursor) && this.cursor !== sought) this.jumped = Date.now();
     if (this.asking && !holds(this)) this.asking = null;
     if (changed) cx.notify();
   }
