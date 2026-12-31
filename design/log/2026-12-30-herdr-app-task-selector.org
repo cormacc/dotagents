@@ -7,7 +7,7 @@
 * Intent
 The popover of the =org-tasks= mod runs =ot tui= in a terminal. A terminal cannot render an Org body well, starts slowly and does not look like the rest of the app. Replace it with a view that the mod draws, which also fits in the widget at the foot of the window, as the board does.
 
-Two variants follow this design, for a comparison: JavaScript (branch =herdr-app-task-selector-js=) and ClojureScript (branch =herdr-app-task-selector-cljs=). Behaviour and appearance are the same in both. The structure of the code is free.
+Two variants followed this design, for a comparison: JavaScript (branch =herdr-app-task-selector-js=) and ClojureScript (branch =herdr-app-task-selector-cljs=). Behaviour and appearance are the same in both. The structure of the code is free.
 
 * Design
 ** Division of work
@@ -108,9 +108,10 @@ A held key repeats only j, k, h, l and the arrows. The other keys of the list do
 - A text filter of the list.
 
 * Summary
-The =org-tasks= mod draws the task list itself, in a popover and in the expanded widget, in place of =ot tui= in a terminal. =ot tree= gives the rows, and each body as Markdown, which the app renders. =ot edit= opens a task, its plan or a project file in a terminal editor. The two variants, JavaScript and ClojureScript, follow one design and passed the same live script. The choice between them is open.
+The =org-tasks= mod draws the task list itself, in a popover and in the expanded widget, in place of =ot tui= in a terminal. =ot tree= gives the rows, and each body as Markdown, which the app renders. =ot edit= opens a task, its plan or a project file in a terminal editor. The two variants, JavaScript and ClojureScript, follow one design and passed the same live script. The ClojureScript variant is the canonical one, on =main=.
 
 * Decisions
+- The ClojureScript variant is the canonical one :: The owner decided this on 2026-12-31, after both variants were complete. It is larger and slower than the JavaScript one, but it shares its rules with =ot tui= and its runtime with later mods. The JavaScript variant stays on its branch for reference.
 - =ot= converts Org to Markdown, not the mod :: One converter serves both variants and other machines, and the app has a native Markdown view.
 - =ot tree= gives all bodies at once :: A read for each cursor move takes about 0.25 s, more on another machine. The result for 300 tasks takes 0.28 s and 250 kB.
 - Any change of the tasks ends the confirmation of a removal :: A first version compared the subtree and the blockers that it knew. =ot= also prunes a blocker that names a prefix of an id, so the mod cannot know what goes.
@@ -150,6 +151,3 @@ Code lines without comments, docstrings and blank lines:
 | Change of =ot tui= | 0 | -212 |
 
 The keys of the board had two rounds of review by GPT-6.3 Astra for each variant. The fixes of the second round have tests, but no review of their own.
-
-* Open questions
-- Which variant goes to =main=?

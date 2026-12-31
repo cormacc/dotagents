@@ -314,7 +314,7 @@ Repro: save as `repro.clj`, then run `clojure -Sdeps '{:deps {no.cjohansen/repli
 :CUSTOM_ID: 383e7ca1-b7d6-45bd-96cd-52246e8137c6
 :CREATED: [2026-12-30 Wed 21:43]
 :STARTED: [2026-12-30 Wed 21:43]
-:HANDOFF: Both variants are complete and reviewed on herdr-app-task-selector-js and herdr-app-task-selector-cljs. Next: the owner tries both and chooses one for main.
+:HANDOFF: The ClojureScript variant is on main. Next: the owner uses it, also on macOS and with a remote project, then closes this task.
 :END:
 :LOGBOOK:
 - Created [2026-12-30 Wed 21:43]
