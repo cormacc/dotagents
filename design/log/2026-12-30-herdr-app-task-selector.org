@@ -115,7 +115,7 @@ The =org-tasks= mod draws the task list itself, in a popover and in the expanded
 - =ot tree= gives all bodies at once :: A read for each cursor move takes about 0.25 s, more on another machine. The result for 300 tasks takes 0.28 s and 250 kB.
 - Any change of the tasks ends the confirmation of a removal :: A first version compared the subtree and the blockers that it knew. =ot= also prunes a blocker that names a prefix of an id, so the mod cannot know what goes.
 - The widget keeps its project while the foot row asks something :: Otherwise text for a prompt goes to the terminal when a tool changes the folder.
-- The ClojureScript variant shares =browser.cljc= with =ot tui= :: The tree, the pure Nexus actions and the key table have two users. Drawing, the move picker, scrolling and the editor differ by host and stay apart.
+- The ClojureScript variant shares =browser.cljc= with =ot tui= :: The tree, the pure Nexus actions, the ways between the cards of the board and both key tables have two users. Drawing, the move picker, scrolling and the editor differ by host and stay apart.
 
 - A local file opens in the owner's Emacs window, and a remote one in a terminal Emacs on its machine :: The owner always has a window open, and the remote machines have the same Emacs configuration. TRAMP from the local Emacs does not revert a buffer that an agent or =ot= changes on the remote machine, and needs an SSH name for each Herdr machine.
 
@@ -134,19 +134,22 @@ The =org-tasks= mod draws the task list itself, in a popover and in the expanded
 - Not checked: macOS, a real remote machine, and use on a real desktop.
 
 Script time for each event, in ms, medians of three alternated rounds in the app at 1080x1920. JavaScript is first, ClojureScript second. It leaves out the app's own layout and painting.
-| Tasks | Cursor key in the list | Board hover | Board drag | Opening the list |
-|---+---+---+---+---|
-| 32 | 2.8 / 16.4 | 1.1 / 4.5 | 2.3 / 6.9 | 7 / 78 |
-| 108 | 7.2 / 21.2 | 2.5 / 6.3 | 4.6 / 8.3 | 10 / 145 |
-| 308 | 16.2 / 27.7 | 5.7 / 8.9 | 9.6 / 11.1 | 19 / 256 |
+| Tasks | Cursor key in the list | Key on the board | Board hover | Board drag | Opening the board |
+|---+---+---+---+---+---|
+| 32 | 2.8 / 16.4 | 4.2 / 14.9 | 1.3 / 4.6 | 2.8 / 7.5 | 8 / 73 |
+| 108 | 7.2 / 21.2 | 10.6 / 21.1 | 3.0 / 6.8 | 5.4 / 8.4 | 12 / 114 |
+| 308 | 16.2 / 27.7 | 22.2 / 29.9 | 7.3 / 10.2 | 12.4 / 10.9 | 21 / 217 |
+The list was measured before the board had keys, the board after.
 
 Code lines without comments, docstrings and blank lines:
 | | JavaScript | ClojureScript |
 |---+---+---|
-| Task code of the mod | 1246 | 1368 |
-| Generic runtime | 0 | 385 |
-| Shared with =ot tui= | 0 | 182 |
-| Change of =ot tui= | 0 | -182 |
+| Task code of the mod | 1402 | 1510 |
+| Generic runtime | 0 | 398 |
+| Shared with =ot tui= | 0 | 225 |
+| Change of =ot tui= | 0 | -212 |
+
+The keys of the board had two rounds of review by GPT-6.3 Astra for each variant. The fixes of the second round have tests, but no review of their own.
 
 * Open questions
 - Which variant goes to =main=?
