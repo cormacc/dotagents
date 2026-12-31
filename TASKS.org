@@ -233,6 +233,7 @@ Scope:
 - `ot` dependency update :: update the CLI dependencies as part of this work: charm.clj (pinned at 0.2.71; Clojars had 0.2.126 on 2026-12-30), bling and nexus. Each version is pinned in `skills/org-tasks/scripts/ot` and in the root `bb.edn` and `deps.edn`; keep the three equal.
 - herdr-app kanban widget :: a board that can be pinned at the top right of the tab bar, with Files and Changes. It renders the `ot` model and calls `ot` for each change, and holds no task logic. Reuse the project-following, pinning and remote-machine behaviour of `herdr-app/mods/org-tasks/`.
 
+<<<<<<< HEAD
 ** STARTED Rewrite the herdr-app org-tasks widget with Squint and Replicant :org_tasks:herdr_app:
 :PROPERTIES:
 :CUSTOM_ID: 5e9ac985-7005-4869-bb27-52bb6c44d4a4
@@ -308,14 +309,19 @@ Repro: save as `repro.clj`, then run `clojure -Sdeps '{:deps {no.cjohansen/repli
 #+end_src
 
 ** STARTED Replace the ot tui popover of the herdr-app widget with a native task selector :org_tasks:herdr_app:
+=======
+** WAITING Replace the ot tui popover of the herdr-app widget with a native task selector :org_tasks:herdr_app:
+>>>>>>> ot-tree
 :PROPERTIES:
 :CUSTOM_ID: 383e7ca1-b7d6-45bd-96cd-52246e8137c6
 :CREATED: [2026-12-30 Wed 21:43]
 :STARTED: [2026-12-30 Wed 21:43]
+:HANDOFF: Both variants are complete and reviewed on herdr-app-task-selector-js and herdr-app-task-selector-cljs. Next: the owner tries both and chooses one for main.
 :END:
 :LOGBOOK:
 - Created [2026-12-30 Wed 21:43]
 - State "STARTED" from "TODO" [2026-12-30 Wed 21:43]
+- State "WAITING" from "STARTED" [2026-12-31 Thu 05:18]
 :END:
 #+IMPORT: [[plan:2026-12-30-herdr-app-task-selector.org]]
 Draw the task list, the task's details and its commands in the org-tasks mod, as a popover and as a third view of the widget at the foot of the window. Two variants, JavaScript and ClojureScript, follow one UI design, so that they can be compared.
@@ -391,6 +397,7 @@ In `bb scripts/test-herdr-app.bb`, the first `ot` run of a test file fails about
 
 - 240 starts of `ot board`, six at a time from a shell, did not fail, so the cause is not known. The class path cache `.cpcache` was not rewritten that day.
 - An earlier review saw the same test fail once in about 36 runs, before the ClojureScript rewrite of the mod.
+- Cause, found on 2026-12-31: Babashka writes its class path cache in place. A start that has no cache for it, as in a new cache folder or after a dependency update, can leave a partial file for a parallel start. With an empty cache, 17 of 60 starts in groups of four failed; with a warm one, none. The test runner warms its cache since then. The first starts of `ot` after an update of its dependencies can still fail once.
 - The failure can also reach the widget, the TUI or an agent that starts `ot` at the same moment. The widget then shows the error until its next refresh.
 
 Outcome: the cause is known, and parallel starts of `ot` do not fail.
