@@ -29,11 +29,11 @@
 (defn- card
   "What every view shows of a task: the card of `ot board`, the row of `ot tree`.
   PATH has the positions of the node and its parents, which make the key of a task
-  that has no id, or one that another task has."
+  that has no id, or one that another task has. The space is in no id."
   [{:keys [selected-id]} find-task unique-id? path {:keys [id status] :as node}]
   (let [{:keys [done total] :as counts} (compact/progress (descendants-of node))
         counted? (pos? total)]
-    {:key (if (unique-id? id) id (str/join "." path))
+    {:key (if (unique-id? id) id (str "at " (str/join "." path)))
      :id id
      :idPrefix (task/id-prefix id)
      :status status
@@ -75,12 +75,16 @@
         roots (:task-tree state)
         card (card-of state)
         paths (zipmap roots (map vector (range)))
+        ;; The selected task can be a subtask, which has no card.
+        selected (when-some [id (:selected-id state)]
+                   (first (filter (fn [root] (some #(= id (:id %)) (cons root (descendants-of root)))) roots)))
         by-status (group-by :status roots)]
     {:title (str/join " :: " (remove nil? ["Board" folder]))
      :root root
      :folder folder
      :memory memory
      :selectedId (:selected-id state)
+     :selectedCard (when selected (:key (card (paths selected) selected)))
      :total (count roots)
      :columns (vec (for [status lifecycle/status-cycle
                          :let [nodes (ordered status (get by-status status))]]
