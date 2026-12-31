@@ -233,7 +233,6 @@ Scope:
 - `ot` dependency update :: update the CLI dependencies as part of this work: charm.clj (pinned at 0.2.71; Clojars had 0.2.126 on 2026-12-30), bling and nexus. Each version is pinned in `skills/org-tasks/scripts/ot` and in the root `bb.edn` and `deps.edn`; keep the three equal.
 - herdr-app kanban widget :: a board that can be pinned at the top right of the tab bar, with Files and Changes. It renders the `ot` model and calls `ot` for each change, and holds no task logic. Reuse the project-following, pinning and remote-machine behaviour of `herdr-app/mods/org-tasks/`.
 
-<<<<<<< HEAD
 ** STARTED Rewrite the herdr-app org-tasks widget with Squint and Replicant :org_tasks:herdr_app:
 :PROPERTIES:
 :CUSTOM_ID: 5e9ac985-7005-4869-bb27-52bb6c44d4a4
@@ -308,10 +307,7 @@ Repro: save as `repro.clj`, then run `clojure -Sdeps '{:deps {no.cjohansen/repli
 (System/exit 0)
 #+end_src
 
-** STARTED Replace the ot tui popover of the herdr-app widget with a native task selector :org_tasks:herdr_app:
-=======
 ** WAITING Replace the ot tui popover of the herdr-app widget with a native task selector :org_tasks:herdr_app:
->>>>>>> ot-tree
 :PROPERTIES:
 :CUSTOM_ID: 383e7ca1-b7d6-45bd-96cd-52246e8137c6
 :CREATED: [2026-12-30 Wed 21:43]
