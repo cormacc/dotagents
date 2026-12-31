@@ -394,6 +394,7 @@ The kanban board view model. Native hosts render the JSON and keep only presenta
   "folder": "~/project",
   "memory": true,
   "selectedId": null,
+  "selectedCard": null,
   "total": 1,
   "columns": [{"status": "TODO", "count": 1,
                "cards": [{"key": "…", "id": "…", "idPrefix": "9cdc958c", "status": "TODO", "summary": "…",
@@ -409,6 +410,7 @@ The kanban board view model. Native hosts render the JSON and keep only presenta
 | `title` | `Board :: <folder>`. |
 | `root` / `folder` / `memory` / `files` | As in [`ot compact`](#ot-compact---width-n). |
 | `selectedId` | The persisted selection, or null. It can be a subtask, in which case no card is selected. |
+| `selectedCard` | The `key` of the card that is the selected task or has it below, or null. |
 | `total` | The number of cards. |
 | `columns` | Always TODO, STARTED, WAITING, DONE and CANCELLED, in that order, also when empty. `count` is the number of `cards`. |
 | `cards` | One for each top-level task in `TASKS.org`, `TASKS.local.org` and the files that they import at file level; archived tasks and subtasks are not cards. Open columns are ordered by priority, A first and unset last, then by file order. Closed columns are ordered by the most recent `CLOSED:` timestamp first. |

@@ -162,11 +162,14 @@
         (is (= #{"Newer" "Older" "Undated"}
                (set (map :summary (filter :archivable (vals cards))))))
         (is (true? (:local (get cards "Local cancelled"))))
-        (is (= (board-id "3") (:selectedId r)))
+        (is (= [(board-id "3") (board-id "3")] ((juxt :selectedId :selectedCard) r)))
         (is (= root (:root r)))
         (is (true? (:memory r)))
         (is (str/starts-with? (:title r) "Board :: "))
         (is (some #{(str (fs/path root "design" "log" "plan.org"))} (:files r))))
+      (testing "a selected subtask has the card of its top-level task"
+        (run-cli! "--root" root "select" (board-id "a"))
+        (is (= [(board-id "a") (board-id "6")] ((juxt :selectedId :selectedCard) (board-json root)))))
       (testing "archivable matches what ot archive accepts"
         (let [refused (run-cli! "--root" root "archive" (board-id "c"))
               accepted (run-cli! "--root" root "archive" (board-id "7"))]
@@ -230,7 +233,7 @@
                     (fs/real-path root) "/a%2520b%20c.org>) and gone.org, task:gone.")
                (:markdown parent)))
         (is (= "> **Handoff:** Run `bb test` next\n\nBody" (:markdown other)))
-        (is (= [["4"] ["5"]] (map (juxt :key) twins)) "an ambiguous id is no key")
+        (is (= [["at 4"] ["at 5"]] (map (juxt :key) twins)) "an ambiguous id is no key")
         (is (= [false false] (map :archivable twins)))))))
 
 (deftest a-subtask-with-the-id-of-its-ancestor-does-not-hang-a-view
