@@ -232,3 +232,14 @@
         (is (= "> **Handoff:** Run `bb test` next\n\nBody" (:markdown other)))
         (is (= [["4"] ["5"]] (map (juxt :key) twins)) "an ambiguous id is no key")
         (is (= [false false] (map :archivable twins)))))))
+
+(deftest a-subtask-with-the-id-of-its-ancestor-does-not-hang-a-view
+  (with-temp-dir
+    (fn [root]
+      (spit (str (fs/path root "TASKS.org"))
+            (str "* Improvements\n" (board-task "1" "TODO Parent") (board-task "2" "TODO Child" :level 3)
+                 (board-task "1" "TODO Twin of the parent" :level 4)))
+      (spit (str (fs/path root "TASKS.local.org")) (str "#+SELECTED: " (board-id "1") "\n"))
+      (doseq [command ["list" "compact" "board" "tree"]]
+        (let [result (deref (future (run-cli! "--root" root command)) 10000 nil)]
+          (is (= 0 (:exit result)) command))))))
