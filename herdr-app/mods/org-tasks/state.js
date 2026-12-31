@@ -123,6 +123,8 @@ export function parse(result, pin = null) {
   return parsed;
 }
 
+const TOO_OLD = "ot is too old for this view: update the dotagents checkout on the project's machine";
+
 function parseResult(result) {
   if (result.missing) return { reason: notInstalled(result.missing) };
   if (result.code !== 0) {
@@ -137,6 +139,8 @@ function parseResult(result) {
     const envelope = JSON.parse(result.stdout);
     return envelope.ok ? { model: envelope.result } : { reason: `ot failed: ${envelope.error?.message ?? "unknown error"}` };
   } catch {
+    // An older `ot`, as on another machine, answers a command that it lacks with its help.
+    if (/^ot \S+ org-tasks command-line/.test(result.stdout)) return { reason: TOO_OLD };
     const head = String(result.stdout ?? "").trim().slice(0, 80) || String(result.stderr ?? "").trim().slice(0, 80);
     return { reason: `ot returned unreadable output: ${head || "(empty)"}` };
   }
