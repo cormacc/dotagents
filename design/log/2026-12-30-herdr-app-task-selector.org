@@ -86,7 +86,44 @@ They are those of =ot tui=, while the view has the keyboard:
 - A text filter of the list.
 
 * Summary
+The =org-tasks= mod draws the task list itself, in a popover and in the expanded widget, in place of =ot tui= in a terminal. =ot tree= gives the rows, and each body as Markdown, which the app renders. =ot edit= opens a task, its plan or a project file in a terminal editor. The two variants, JavaScript and ClojureScript, follow one design and passed the same live script. The choice between them is open.
 
-* Plan
+* Decisions
+- =ot= converts Org to Markdown, not the mod :: One converter serves both variants and other machines, and the app has a native Markdown view.
+- =ot tree= gives all bodies at once :: A read for each cursor move takes about 0.25 s, more on another machine. The result for 300 tasks takes 0.28 s and 250 kB.
+- Any change of the tasks ends the confirmation of a removal :: A first version compared the subtree and the blockers that it knew. =ot= also prunes a blocker that names a prefix of an id, so the mod cannot know what goes.
+- The widget keeps its project while the foot row asks something :: Otherwise text for a prompt goes to the terminal when a tool changes the folder.
+- The ClojureScript variant shares =browser.cljc= with =ot tui= :: The tree, the pure Nexus actions and the key table have two users. Drawing, the move picker, scrolling and the editor differ by host and stay apart.
 
 * Implementation
+- The app takes Esc from a dialog of a mod, but not from a dialog with a layout, so the popover is a layout of one block.
+- A mod command goes to each shown copy, and to none that is hidden. The button copy, which always shows, stands in for a hidden widget, and runs the changes of a popover without one.
+- The app ends the tasks of a copy with it. The queue of changes thus belongs to the module, and a copy that lasts runs it.
+- GPUI gives the keyboard to the tracked element after its press handlers, so a handler that focuses another element must do so later.
+- =focused()= names the terminal of a dialog only while it has the keyboard. =terminals()= says if it still runs.
+- A =ScrollHandle= reveals only a child, so a scroll by key moves an invisible one.
+- In shared =.cljc=, Squint keywords are strings, and maps and sets are not functions.
+
+* Validation
+- Each variant had three rounds of independent review by GPT-6.3 Astra, the second also by Opus 5.6, and the reviews found errors that the tests had missed. Each finding above P3 has a test that fails without its fix, or a reason why it was rejected.
+- =bb test= passes on both branches. In the app 0.1.21 under Xvfb, one script did a status step, a retitle, two new tasks, a confirmed removal, typing in the terminal after a close, a selection and a change to the board and back, with the same result in both.
+- Not checked: macOS, a real remote machine, and use on a real desktop.
+
+Script time for each event, in ms, medians of three alternated rounds in the app at 1080x1920. JavaScript is first, ClojureScript second. It leaves out the app's own layout and painting.
+| Tasks | Cursor key in the list | Board hover | Board drag | Opening the list |
+|---+---+---+---+---|
+| 32 | 2.8 / 16.4 | 1.1 / 4.5 | 2.3 / 6.9 | 7 / 78 |
+| 108 | 7.2 / 21.2 | 2.5 / 6.3 | 4.6 / 8.3 | 10 / 145 |
+| 308 | 16.2 / 27.7 | 5.7 / 8.9 | 9.6 / 11.1 | 19 / 256 |
+
+Code lines without comments, docstrings and blank lines:
+| | JavaScript | ClojureScript |
+|---+---+---|
+| Task code of the mod | 1246 | 1368 |
+| Generic runtime | 0 | 385 |
+| Shared with =ot tui= | 0 | 182 |
+| Change of =ot tui= | 0 | -182 |
+
+* Open questions
+- Which variant goes to =main=?
+- Must Pop out collapse the widget, and must Dock pin the project of the popover?
