@@ -27,10 +27,14 @@ export async function togglePopover(shown) {
     const read = shown.model || shown.reason || !dir ? shown : { dir, machine, ...parse(await runOt(COMPACT, dir, machine), pin) };
     const text = message(read);
     if (text !== null) return void notify({ title: "Org tasks", body: text, level: "info" });
-    overlay = openOverlay({ kind: "dialog", width: 0.8, height: 0.8, layout: { type: "block",
+    overlay = openOverlay({ kind: "dialog", modal: true, width: 0.8, height: 0.8, layout: { type: "block",
       content: { mod: "org-tasks", props: { ...props(), part: "popover", root: read.model.root, machine } } } });
   } finally { opening = false; }
 }
 
-// The project of the focused terminal, for a copy that shows none.
-export const focusedProject = () => project(focused(), panes(), spaces());
+// What the button opens for a hidden widget: the project of the widget's pin, else that
+// of the focused terminal.
+let pinned = null;
+export const keepPin = pin => { pinned = pin; };
+export const hiddenProject = () => pinned ? { dir: pinned.root, machine: pinned.machine, pin: pinned }
+  : project(focused(), panes(), spaces());

@@ -14,7 +14,7 @@ import { compactView } from "./compact-view.js";
 import { live, popover, windowShape } from "./host.js";
 import { List } from "./list.js";
 import { listView } from "./list-view.js";
-import { closed, closePopover, focusedProject, opened, togglePopover } from "./popover.js";
+import { closed, closePopover, hiddenProject, keepPin, opened, togglePopover } from "./popover.js";
 import { Project } from "./project.js";
 import { RELEASED, State } from "./store.js";
 import { Writes } from "./writes.js";
@@ -66,7 +66,7 @@ export default class OrgTasks extends View {
   // in for it.
   buttonCommands() {
     return {
-      select: cx => live() || cx.spawn(() => togglePopover(focusedProject())),
+      select: cx => live() || cx.spawn(() => togglePopover(hiddenProject())),
       board: () => openHidden("board"),
       tree: () => openHidden("tree"),
       "open-board": () => openHidden("board"),
@@ -115,7 +115,10 @@ export default class OrgTasks extends View {
 
   // Follow what the layout and the window say now.
   sync(cx) {
-    if (!popover()) this.size.sync(cx);
+    if (!popover()) {
+      this.size.sync(cx);
+      keepPin(this.state.pin);
+    }
     this.writes.sync(cx);
     this.list.sync(cx);
     this.project.catchUp(cx);

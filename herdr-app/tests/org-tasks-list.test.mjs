@@ -13,7 +13,7 @@ const TASKS = "#+LINK: jira https://jira.test/browse/%s\n* Improvements\n"
   + heading(2, "STARTED", "Parent", PARENT) + heading(3, "TODO", "Child", CHILD) + heading(4, "TODO", "Deep", DEEP) + heading(3, "TODO", "Second", SECOND)
   + heading(2, "TODO", "Other", OTHER).replace(":END:", ":LINKED_ISSUES: [[jira:AB-1]]\n:END:") + `See [[task:${DEEP}][deep]].\n`
   + heading(2, "DONE", "Closed", CLOSED);
-const read = command => ["compact", "board", "tree"].includes(command);
+const read = command => ["compact", "board", "tree", "edit"].includes(command);
 
 // Run `f` with a widget on a scratch project, on `machine` or this computer.
 async function start(f, { selected = "", machine = null, hidden = false, tasks = TASKS, focus = null, ...opts } = {}) {
@@ -65,8 +65,8 @@ const shows = (copy, id) => copy.render().some(o => o[0] === "id" && o[1] === id
 test("select opens one popover on the widget's project, with the keyboard, and closes it", () => start(async b => {
   const p = await b.popped();
   assert.equal(b.overlays.length, 1);
-  const { kind, width, height, layout: { content } } = b.overlays[0];
-  assert.deepEqual([kind, width, height, content.mod, content.props.root, content.props.machine], ["dialog", 0.8, 0.8, "org-tasks", b.dir, null]);
+  const { kind, modal, width, height, layout: { content } } = b.overlays[0];
+  assert.deepEqual([kind, modal, width, height, content.mod, content.props.root, content.props.machine], ["dialog", true, 0.8, 0.8, "org-tasks", b.dir, null]);
   assert.deepEqual(b.calls(() => false), ["compact", "tree"]);
   assert.deepEqual(rows(p), ["[Parent]", "Other", "Closed"]);
   await b.press("j", p);
@@ -509,6 +509,35 @@ test("p edits a new plan from the popover, and the list gets the keyboard back",
   }, { focus: () => focus, terminals: () => running });
 });
 
+test("a local file opens in an editor window, without a terminal, and an error says so", async () => {
+  let answer = { code: 0, stderr: "", stdout: JSON.stringify({ ok: true, result: { opened: true } }) };
+  await start(async b => {
+    await b.inline(); await b.press("e");
+    assert.deepEqual(b.calls(c => c !== "edit"), [`edit ${PARENT} --window`]);
+    answer = { code: 1, stdout: "", stderr: "broken" }; await b.press("e");
+    assert.equal(b.notes.length, 1);
+    assert.deepEqual([b.hcCalls.length, b.overlays.length, b.view.editor], [0, 0, null]);
+    await b.press("j"); assert.equal(rows(b)[1], "[Other]", "the list goes on");
+  }, { run: (cwd, _c, args) => args[0] === "edit" ? answer : otRun(cwd, args) });
+});
+
+test("select for a hidden widget opens the project of its pin", async () => {
+  let focus = null;
+  await start(async b => {
+    const other = join(b.dir, "other");
+    mkdirSync(other); writeFileSync(join(other, "TASKS.org"), TASKS);
+    for (const pinned of [true, false]) {
+      b.block.hidden = false; b.render(); await b.settle(); await b.command("pin"); await b.settle();
+      assert.equal(Boolean(b.view.pin), pinned, "control");
+      b.block.hidden = true; b.tick(); await b.settle();
+      focus = { terminal: "t2", space: "s1", cwd: other };
+      const p = await b.popped();
+      assert.equal(p.props.root, pinned ? b.dir : other);
+      await b.command("select"); await b.settle(); focus = null;
+    }
+  }, { focus: () => focus });
+});
+
 test("a hidden widget keeps neither the ended commands nor the editor of a new plan", async () => {
   let finish;
   await start(async b => {
@@ -568,8 +597,9 @@ test("a link opens by its scheme", () => start(async b => {
   link("https://example.com/", b.cx);
   await b.press("shift-j");
   assert.deepEqual(b.opened, ["https://example.com/", "https://jira.test/browse/AB-1"]);
-  link("file:/p/a%20b.txt", b.cx); await b.settle();
-  assert.equal(b.hcCalls[0].slice(-5).join("|"), `edit|--file|/p/a b.txt|--root|${b.dir}`);
+  writeFileSync(join(b.dir, "a b.txt"), "");
+  link(`file:${b.dir}/a%20b.txt`, b.cx); await b.settle();
+  assert.equal(b.hcCalls[0].slice(-5).join("|"), `edit|--file|${b.dir}/a b.txt|--root|${b.dir}`);
   link("mailto:a@b.c", b.cx); link("task:gone", b.cx);
   assert.equal(b.notes.length, 2);
   link(`task:${DEEP}`, b.cx); await b.settle();
