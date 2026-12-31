@@ -132,8 +132,12 @@
    {:cmds [] :fn (fn [{:keys [opts args] :as result}]
                    (validate-options! opts registry/global-spec nil)
                    (when (seq args)
-                     (out/emit-error opts {:code "unknown-command"
-                                           :message (str "Unknown command: " (str/join " " args))} 2))
+                     ;; The options after an unknown command are not parsed yet.
+                     (let [[words options] (split-with #(not (str/starts-with? % "-")) args)
+                           {:keys [format]} (cli/parse-opts options {:coerce {:format :keyword}})]
+                       (out/emit-error (cond-> opts format (assoc :format format))
+                                       {:code "unknown-command"
+                                        :message (str "Unknown command: " (str/join " " words))} 2)))
                    (help-cmd result))}))
 
 ;; ── Error handling ────────────────────────────────────────────────
